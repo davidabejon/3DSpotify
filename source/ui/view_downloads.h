@@ -3,9 +3,11 @@
  *
  * Bottom screen: one list of what is downloading, queued, failed and on
  * the card, in sections (downloads_view_logic.h), with the covers as
- * thumbnails. A on a row: cancel what is queued or under way (a second A
+ * thumbnails. A on a row: cancel a track queued or under way (a second A
  * while "Press A again to cancel" shows), try a failed one again, or open
- * a downloaded track or album in the Home tab. X removes any row, asking
+ * a downloaded track, or an album or playlist downloaded or on its way
+ * (its tracks not on the card yet dimmed), in the Home tab. X removes (or
+ * cancels) any row, asking
  * the same way. Y pauses or resumes the whole queue. The stylus taps a row
  * to focus it, taps the focused one to act, and drags the list.
  *

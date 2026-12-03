@@ -10,7 +10,8 @@
  *   Failed        every track that failed, in queue order
  *   Downloaded    albums and playlists with nothing left waiting (whole,
  *                 or short of the tracks that failed), and the tracks on
- *                 the card that none of those holds, newest first
+ *                 the card that no album or playlist holds (not even one
+ *                 still downloading), newest first
  * A section with nothing in it is left out, header and all.
  *
  * Bottom screen, between the tab bar (32) and the button bar (216): the
@@ -223,8 +224,10 @@ static inline void dlv_build(dlv_list *l, const dl_index *idx, int pending,
 		if (!waiting[c])
 			scratch[n++] = (dlv_done_item){ idx->colls[c].added_at,
 			                                DLV_COLL, (int16_t)c };
+	/* A collection's tracks are its row's, also while the rest of it is
+	 * still on its way: never loose rows of their own. */
 	for (int t = 0; t < idx->track_count; t++)
-		if (idx->tracks[t].state == DL_DONE && !in_done[t])
+		if (idx->tracks[t].state == DL_DONE && !in_done[t] && !in_waiting[t])
 			scratch[n++] = (dlv_done_item){ idx->tracks[t].added_at,
 			                                DLV_TRACK, (int16_t)t };
 	if (n > 0) {

@@ -1648,9 +1648,10 @@ static void test_downloads_manager_list(void)
 
 	/* In progress: a1. Queued: the collection being resolved, the album
 	 * that waits (for q1), then q2 on its own: q1 is the album's row.
-	 * Failed: f1. Downloaded, newest first: d1 (300), the playlist (250),
-	 * d2 (104), lone (50); p1 and p2 are the playlist's row, and d1 is a
-	 * row of its own, since its album still waits. */
+	 * Failed: f1. Downloaded, newest first: the playlist (250), d2 (104),
+	 * lone (50); p1 and p2 are the playlist's row, and d1 the album's,
+	 * although the album still waits: a collection's tracks never show
+	 * loose while the rest of it downloads. */
 	struct { int kind, section, index; } want[] = {
 		{ DLV_HEADER, DLV_SEC_ACTIVE, DLV_SEC_ACTIVE },
 		{ DLV_TRACK, DLV_SEC_ACTIVE, 5 },
@@ -1661,7 +1662,6 @@ static void test_downloads_manager_list(void)
 		{ DLV_HEADER, DLV_SEC_FAILED, DLV_SEC_FAILED },
 		{ DLV_TRACK, DLV_SEC_FAILED, 2 },
 		{ DLV_HEADER, DLV_SEC_DONE, DLV_SEC_DONE },
-		{ DLV_TRACK, DLV_SEC_DONE, 3 },
 		{ DLV_COLL, DLV_SEC_DONE, 1 },
 		{ DLV_TRACK, DLV_SEC_DONE, 4 },
 		{ DLV_TRACK, DLV_SEC_DONE, 8 },
@@ -1674,11 +1674,11 @@ static void test_downloads_manager_list(void)
 		assert(l.entries[i].index == want[i].index);
 	}
 	assert(l.rows[DLV_SEC_ACTIVE] == 1 && l.rows[DLV_SEC_QUEUED] == 3 &&
-	       l.rows[DLV_SEC_FAILED] == 1 && l.rows[DLV_SEC_DONE] == 4);
+	       l.rows[DLV_SEC_FAILED] == 1 && l.rows[DLV_SEC_DONE] == 3);
 	/* Headers and rows one under the other. */
 	assert(l.entries[0].y == 0 && l.entries[1].y == DLV_HEADER_H);
 	assert(l.entries[2].y == DLV_HEADER_H + LIST_PITCH);
-	assert(l.height == 4 * DLV_HEADER_H + 9 * LIST_PITCH);
+	assert(l.height == 4 * DLV_HEADER_H + 8 * LIST_PITCH);
 
 	/* The focus skips the headers and stops at the ends. */
 	bool bumped;
@@ -1687,9 +1687,9 @@ static void test_downloads_manager_list(void)
 	assert(dlv_move(&l, 5, 1, &bumped) == 7);
 	assert(dlv_move(&l, 3, -1, &bumped) == 1);
 	assert(dlv_move(&l, 1, -1, &bumped) == 1 && bumped);
-	assert(dlv_move(&l, 12, 1, &bumped) == 12 && bumped);
+	assert(dlv_move(&l, 11, 1, &bumped) == 11 && bumped);
 	assert(dlv_clamp_focus(&l, 6) == 7);
-	assert(dlv_clamp_focus(&l, 99) == 12);
+	assert(dlv_clamp_focus(&l, 99) == 11);
 	assert(dlv_clamp_focus(&l, -3) == 1);
 
 	/* Scrolling: the first row of a section brings its header; the list
@@ -1697,9 +1697,9 @@ static void test_downloads_manager_list(void)
 	int max = dlv_max_scroll(&l);
 	assert(max == SP_1 + l.height - dlv_view_h());
 	assert(dlv_scroll_to(&l, 1, 200) == 0);
-	int s = dlv_scroll_to(&l, 12, 0);
+	int s = dlv_scroll_to(&l, 11, 0);
 	assert(s == max);
-	assert(dlv_row_whole(&l, 12, s) && !dlv_row_whole(&l, 1, s));
+	assert(dlv_row_whole(&l, 11, s) && !dlv_row_whole(&l, 1, s));
 	s = dlv_scroll_to(&l, 7, max);
 	assert(s == l.entries[6].y);
 	assert(dlv_clamp_scroll(&l, -5) == 0 && dlv_clamp_scroll(&l, 9999) == max);

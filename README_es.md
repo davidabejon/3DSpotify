@@ -344,7 +344,9 @@ la SD y escuchar sin conexión.
 - **Ajustes → Descargas** (el gestor): todas las descargas por estado (en curso, en cola,
   con error, descargadas), con el espacio ocupado y el libre en la SD.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
-    cancela una descarga en cola o en curso, reintenta una con error o abre una descargada.
+    cancela una canción en cola o en curso, reintenta una con error o abre una descargada.
+    Un álbum o playlist que aún se descarga también se abre: sus canciones que faltan salen
+    sombreadas y se van activando según llegan.
   - <span style="background-color: #3FA2FF; color: black; padding: 2px 4px; border-radius: 2px;">X</span>
     borra la fila resaltada.
   - Cancelar y borrar piden una segunda pulsación del mismo botón.

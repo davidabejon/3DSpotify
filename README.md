@@ -331,7 +331,9 @@ without a connection.
 - **Settings → Downloads** (the manager): every download by state (downloading, queued,
   failed, downloaded), with the space used and free on the SD card.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
-    cancels a queued or running download, retries a failed one, or opens a downloaded one.
+    cancels a queued or running song, retries a failed one, or opens a downloaded one. An
+    album or playlist still downloading opens too: its songs not downloaded yet are dimmed
+    and fill in as they arrive.
   - <span style="background-color: #3FA2FF; color: black; padding: 2px 4px; border-radius: 2px;">X</span>
     removes the highlighted row.
   - Cancelling and removing ask for a second press of the same button.

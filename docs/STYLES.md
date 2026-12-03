@@ -1261,8 +1261,13 @@ botones con el foco en «Descargas».
 - Miniatura: la portada de la SD o de la red (§5.3); sin ella, la nota (el corazón para
   Canciones que te gustan). A la derecha, el estado: reloj, error o
   check, en el color secundario de la fila.
-- A: en curso o en cola, cancelar; con error, reintentar; descargada, abrir su detalle en
-  «Inicio» (cambia a esa pestaña). X: borrar cualquier fila (en cola, cancelarla). Cancelar
+- A: una canción en curso o en cola, cancelar; con error, reintentar; descargada, abrir su
+  detalle en «Inicio» (cambia a esa pestaña). Un álbum o playlist, descargado o aún
+  descargándose («Descargando 8 de 12»), se abre igual: su copia de la SD (§7.14) con todas
+  sus canciones, las que aún no han llegado sombreadas y sin poder reproducirse, que se van
+  activando según se descargan. Las canciones de un álbum o playlist nunca salen sueltas en
+  «Descargadas», tampoco mientras el resto se descarga: las representa su fila. X: borrar
+  cualquier fila (en cola, cancelarla). Cancelar
   y borrar piden una segunda pulsación del mismo botón sobre la misma fila mientras la
   burbuja «Pulsa A otra vez para cancelar» / «Pulsa X otra vez para borrar» se ve (2 s).
   Y: pausar o reanudar toda la cola; la etiqueta dice lo que hará y una burbuja confirma.

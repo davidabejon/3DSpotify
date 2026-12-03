@@ -504,7 +504,11 @@ static dlv_action activate(void)
 	snprintf(uri, sizeof(uri), "%s", entry_uri(focus));
 	if (!uri[0])
 		return DLV_ACTION_NONE;
-	switch (e->section) {
+	/* An album or playlist on its way opens like a downloaded one: its
+	 * tracks, those not on the card yet dimmed, filling in as they come.
+	 * X cancels it. */
+	bool coll_on_its_way = e->section == DLV_SEC_QUEUED && e->kind == DLV_COLL;
+	switch (coll_on_its_way ? DLV_SEC_DONE : e->section) {
 	case DLV_SEC_ACTIVE:
 	case DLV_SEC_QUEUED:
 		if (!armed(KEY_A, uri)) {
@@ -796,7 +800,10 @@ static void draw_bar(const dlv_look *look)
 	int n = 0;
 	if (look->focus >= 0) {
 		const C2D_Text *a;
-		switch (list.entries[look->focus].section) {
+		const dlv_entry *e = &list.entries[look->focus];
+		/* An album or playlist on its way opens (activate). */
+		bool opens = e->section == DLV_SEC_QUEUED && e->kind == DLV_COLL;
+		switch (opens ? DLV_SEC_DONE : e->section) {
 		case DLV_SEC_ACTIVE:
 		case DLV_SEC_QUEUED:
 			a = &hint_cancel;
