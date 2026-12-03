@@ -1,0 +1,111 @@
+/* A downloaded album or playlist against what it holds now on the service:
+ * how many of its tracks the copy on the card lacks, and how many it keeps
+ * that the list no longer has. Pure C with no 3DS headers, tested in
+ * tests/native_logic_test.c.
+ *
+ * Tracks are compared as sets of gids, never as totals: a track removed
+ * and another added leave the same total; the service's total counts
+ * episodes and local files, which are never downloaded; and a track the
+ * service would not name never reaches the index. Those, and the ones the
+ * user deleted from the download, are the collection's exclusions
+ * (downloads_logic.h): they never count as missing. */
+#ifndef SYNC_LOGIC_H
+#define SYNC_LOGIC_H
+
+#include "downloads_logic.h"
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+	int missing;   /* on the service, not on the card nor left out */
+	int extra;     /* on the card, no longer on the service */
+} sync_diff;
+
+static inline int sync_gid_cmp(const void *a, const void *b)
+{
+	return memcmp(a, b, 16);
+}
+
+static inline bool sync_sorted_has(const uint8_t (*set)[16], int n,
+                                   const uint8_t gid[16])
+{
+	return n > 0 && bsearch(gid, set, (size_t)n, 16, sync_gid_cmp) != NULL;
+}
+
+/* `remote`: the list on the service, in its order (duplicates count once);
+ * `local`: the collection's tracks on the card; `excl`: its exclusions.
+ * Sorted copies go in `scratch`, which needs room for nr + nl + ne, and
+ * the lookups are binary searches: 500 against 500 is n log n, not n * m,
+ * on this console. Both counts are -1 when `scratch` is too small. */
+static inline sync_diff sync_compare(const uint8_t (*remote)[16], int nr,
+                                     const uint8_t (*local)[16], int nl,
+                                     const uint8_t (*excl)[16], int ne,
+                                     uint8_t (*scratch)[16], int scratch_max)
+{
+	sync_diff d = { 0, 0 };
+	if (nr < 0 || nl < 0 || ne < 0 || nr + nl + ne > scratch_max) {
+		d.missing = d.extra = -1;
+		return d;
+	}
+	uint8_t (*known)[16] = scratch;
+	uint8_t (*listed)[16] = scratch + nl + ne;
+	if (nl > 0)
+		memcpy(known, local, (size_t)nl * 16);
+	if (ne > 0)
+		memcpy(known + nl, excl, (size_t)ne * 16);
+	if (nr > 0)
+		memcpy(listed, remote, (size_t)nr * 16);
+	if (nl + ne > 1)
+		qsort(known, (size_t)(nl + ne), 16, sync_gid_cmp);
+	if (nr > 1)
+		qsort(listed, (size_t)nr, 16, sync_gid_cmp);
+	for (int i = 0; i < nr; i++) {
+		if (i > 0 && memcmp(listed[i], listed[i - 1], 16) == 0)
+			continue;
+		if (!sync_sorted_has((const uint8_t (*)[16])known, nl + ne,
+		                     listed[i]))
+			d.missing++;
+	}
+	for (int i = 0; i < nl; i++)
+		if (!sync_sorted_has((const uint8_t (*)[16])listed, nr, local[i]))
+			d.extra++;
+	return d;
+}
+
+/* Collection `c`'s tracks as gids, in its order, up to `max`. Returns how
+ * many it holds, which may be more than `max`. */
+static inline int dl_collection_gids(const dl_index *idx, int c,
+                                     uint8_t (*out)[16], int max)
+{
+	int n = 0;
+	for (int i = 0; i < idx->ref_count; i++) {
+		if (idx->refs[i].coll != c)
+			continue;
+		uint8_t gid[16];
+		if (!dl_uri_gid(idx->tracks[idx->refs[i].track].uri, gid))
+			continue;
+		if (n < max)
+			memcpy(out[n], gid, 16);
+		n++;
+	}
+	return n;
+}
+
+/* Collection `c`'s exclusions as gids, up to `max`. Returns how many. */
+static inline int dl_collection_excl_gids(const dl_index *idx, int c,
+                                          uint8_t (*out)[16], int max)
+{
+	int n = 0;
+	for (int i = 0; i < idx->excl_count; i++) {
+		if (idx->excls[i].coll != c)
+			continue;
+		if (n < max)
+			memcpy(out[n], idx->excls[i].gid, 16);
+		n++;
+	}
+	return n;
+}
+
+#endif

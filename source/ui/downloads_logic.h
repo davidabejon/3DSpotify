@@ -13,11 +13,17 @@
  *   T SEP <track fields...>   a track, see dl_put_track
  *   C SEP <collection...>     an album or a playlist
  *   R SEP <coll uri> SEP <track uri>   one track of one collection, in order
+ *   X SEP <coll uri> SEP <track uri> SEP <u|n>
+ *                             a track a collection leaves out on purpose:
+ *                             the user deleted it from that download (u),
+ *                             or the service would not name it (n)
  *   E                         last line: the file was written whole
  *
  * A line that is not understood is skipped, so a damaged line costs that
  * entry and not the index. Another version is refused whole instead: a
- * newer build's index is not this build's to rewrite.
+ * newer build's index is not this build's to rewrite. The X lines came
+ * without a new version for that reason: a build from before them skips
+ * them, and if it writes the index again, only they are lost.
  *
  * Tracks and collections refer to each other by URI on disk and by
  * position in memory. Removing a track or a collection keeps the positions
@@ -94,15 +100,31 @@ typedef struct {
 	uint16_t track;
 } dl_ref;
 
+/* A track a collection leaves out on purpose, so that syncing it with the
+ * service does not count it as missing. By gid: an excluded track is
+ * usually not in the index at all. */
+#define DL_EXCL_MAX 1000
+typedef enum {
+	DL_EXCL_USER,          /* deleted from this download by the user */
+	DL_EXCL_UNAVAILABLE    /* the service would not name it */
+} dl_excl_why;
+
+typedef struct {
+	uint16_t coll;
+	uint8_t  gid[16];
+	uint8_t  why;          /* dl_excl_why */
+} dl_excl;
+
 typedef struct {
 	char          owner[128];
 	bool          has_salt;
 	uint8_t       salt[DL_SALT_LEN];
 	uint32_t      next_seq;
-	int           track_count, coll_count, ref_count;
+	int           track_count, coll_count, ref_count, excl_count;
 	dl_track      tracks[DL_TRACKS_MAX];
 	dl_collection colls[DL_COLLS_MAX];
 	dl_ref        refs[DL_REFS_MAX];
+	dl_excl       excls[DL_EXCL_MAX];
 } dl_index;
 
 static inline void dl_index_clear(dl_index *idx)
@@ -326,6 +348,17 @@ static inline int dl_remove_collection(dl_index *idx, int c,
 		idx->refs[w++] = r;
 	}
 	idx->ref_count = w;
+	/* Its exclusions go with it: downloaded again, it is whole again. */
+	w = 0;
+	for (int i = 0; i < idx->excl_count; i++) {
+		dl_excl x = idx->excls[i];
+		if (x.coll == c)
+			continue;
+		if (x.coll > c)
+			x.coll--;
+		idx->excls[w++] = x;
+	}
+	idx->excl_count = w;
 	memmove(&idx->colls[c], &idx->colls[c + 1],
 	        (size_t)(idx->coll_count - c - 1) * sizeof(idx->colls[0]));
 	idx->coll_count--;
@@ -338,6 +371,189 @@ static inline int dl_remove_collection(dl_index *idx, int c,
 			snprintf(orphans[n], SP_URI_MAX, "%s", idx->tracks[t].uri);
 		n++;
 		dl_remove_track(idx, t);
+	}
+	return n;
+}
+
+/* ------------------------------------------- collections and the service
+ *
+ * Syncing a downloaded album or playlist with what it holds now compares
+ * tracks by gid (16 bytes) rather than by URI: the service's list is read
+ * as gids (sp_playlist_gids_s), and so are the exclusions. */
+
+/* The gid of a track URI. False for anything that is not one. */
+static inline bool dl_uri_gid(const char *uri, uint8_t gid[16])
+{
+	static const char PREFIX[] = "spotify:track:";
+	if (!uri || strncmp(uri, PREFIX, sizeof(PREFIX) - 1) != 0 ||
+	    strlen(uri) != sizeof(PREFIX) - 1 + SP_ID_LEN) {
+		memset(gid, 0, 16);
+		return false;
+	}
+	return sp_gid_from_id(uri + sizeof(PREFIX) - 1, gid);
+}
+
+static inline int dl_find_excl(const dl_index *idx, int c,
+                               const uint8_t gid[16])
+{
+	for (int i = 0; i < idx->excl_count; i++)
+		if (idx->excls[i].coll == c &&
+		    memcmp(idx->excls[i].gid, gid, 16) == 0)
+			return i;
+	return -1;
+}
+
+static inline bool dl_is_excluded(const dl_index *idx, int c,
+                                  const uint8_t gid[16])
+{
+	return dl_find_excl(idx, c, gid) >= 0;
+}
+
+/* Collection `c` leaves the track out, once. The user's word outlasts the
+ * service's: an exclusion already there becomes DL_EXCL_USER when asked,
+ * never the other way. False when full. */
+static inline bool dl_add_excl(dl_index *idx, int c, const uint8_t gid[16],
+                               dl_excl_why why)
+{
+	if (c < 0 || c >= idx->coll_count)
+		return false;
+	int at = dl_find_excl(idx, c, gid);
+	if (at >= 0) {
+		if (why == DL_EXCL_USER)
+			idx->excls[at].why = DL_EXCL_USER;
+		return true;
+	}
+	if (idx->excl_count >= DL_EXCL_MAX)
+		return false;
+	dl_excl *x = &idx->excls[idx->excl_count++];
+	x->coll = (uint16_t)c;
+	memcpy(x->gid, gid, 16);
+	x->why = (uint8_t)why;
+	return true;
+}
+
+/* Whether `gid` is one of the `n` in `set`. */
+static inline bool dl_gid_in(const uint8_t (*set)[16], int n,
+                             const uint8_t gid[16])
+{
+	for (int i = 0; i < n; i++)
+		if (memcmp(set[i], gid, 16) == 0)
+			return true;
+	return false;
+}
+
+/* Puts collection `c`'s tracks in the order of `order` (gids, `n` of
+ * them), as the service lists it now. Tracks `order` does not name go
+ * after, in the order they had. The refs of other collections stay where
+ * they are: `c`'s are rewritten in the places they held. */
+static inline void dl_collection_set_order(dl_index *idx, int c,
+                                           const uint8_t (*order)[16], int n)
+{
+	static int slots[DL_REFS_MAX];
+	static uint16_t tracks[DL_REFS_MAX], sorted[DL_REFS_MAX];
+	static uint8_t gids[DL_REFS_MAX][16];
+	static bool used[DL_REFS_MAX];
+	int m = 0;
+	for (int i = 0; i < idx->ref_count; i++) {
+		if (idx->refs[i].coll != c)
+			continue;
+		slots[m] = i;
+		tracks[m] = idx->refs[i].track;
+		dl_uri_gid(idx->tracks[tracks[m]].uri, gids[m]);
+		used[m] = false;
+		m++;
+	}
+	int w = 0;
+	for (int k = 0; k < n && w < m; k++)
+		for (int j = 0; j < m; j++)
+			if (!used[j] && memcmp(gids[j], order[k], 16) == 0) {
+				used[j] = true;
+				sorted[w++] = tracks[j];
+				break;
+			}
+	for (int j = 0; j < m; j++)
+		if (!used[j])
+			sorted[w++] = tracks[j];
+	for (int j = 0; j < m; j++)
+		idx->refs[slots[j]].track = sorted[j];
+}
+
+/* Takes out of collection `c` every track whose gid is not among the `n`
+ * in `keep` (the service's list now), and the exclusions that no longer
+ * name one of them either. Tracks no one wants any more leave the index;
+ * their URIs go to `orphans` (up to `max`) for their files. Returns how
+ * many left the index. */
+static inline int dl_collection_prune(dl_index *idx, int c,
+                                      const uint8_t (*keep)[16], int n,
+                                      char (*orphans)[SP_URI_MAX], int max)
+{
+	if (c < 0 || c >= idx->coll_count)
+		return 0;
+	int w = 0;
+	for (int i = 0; i < idx->ref_count; i++) {
+		dl_ref r = idx->refs[i];
+		uint8_t gid[16];
+		if (r.coll == c && (!dl_uri_gid(idx->tracks[r.track].uri, gid) ||
+		                    !dl_gid_in(keep, n, gid)))
+			continue;
+		idx->refs[w++] = r;
+	}
+	idx->ref_count = w;
+	w = 0;
+	for (int i = 0; i < idx->excl_count; i++) {
+		const dl_excl *x = &idx->excls[i];
+		if (x->coll == c && !dl_gid_in(keep, n, x->gid))
+			continue;
+		idx->excls[w++] = *x;
+	}
+	idx->excl_count = w;
+
+	int gone = 0;
+	for (int t = idx->track_count - 1; t >= 0; t--) {
+		if (dl_track_wanted(idx, t))
+			continue;
+		if (orphans && gone < max)
+			snprintf(orphans[gone], SP_URI_MAX, "%s", idx->tracks[t].uri);
+		gone++;
+		dl_remove_track(idx, t);
+	}
+	return gone;
+}
+
+/* The user deletes track `t` from collection `c`'s download: it leaves the
+ * collection, which remembers to leave it out (DL_EXCL_USER), and the
+ * index too unless something else wants it. Returns true when it left the
+ * index, so its files go too. */
+static inline bool dl_remove_from_collection(dl_index *idx, int c, int t)
+{
+	if (c < 0 || c >= idx->coll_count || t < 0 || t >= idx->track_count)
+		return false;
+	int w = 0;
+	for (int i = 0; i < idx->ref_count; i++) {
+		dl_ref r = idx->refs[i];
+		if (r.coll == c && r.track == t)
+			continue;
+		idx->refs[w++] = r;
+	}
+	idx->ref_count = w;
+	uint8_t gid[16];
+	if (dl_uri_gid(idx->tracks[t].uri, gid))
+		dl_add_excl(idx, c, gid, DL_EXCL_USER);
+	if (dl_track_wanted(idx, t))
+		return false;
+	dl_remove_track(idx, t);
+	return true;
+}
+
+/* Collection `c`'s tracks that are queued or downloading. */
+static inline int dl_collection_waiting(const dl_index *idx, int c)
+{
+	int n = 0;
+	for (int i = 0; i < idx->ref_count; i++) {
+		if (idx->refs[i].coll != c)
+			continue;
+		dl_state s = idx->tracks[idx->refs[i].track].state;
+		n += s == DL_QUEUED || s == DL_ACTIVE;
 	}
 	return n;
 }
@@ -519,6 +735,17 @@ static inline bool dl_index_line(const dl_index *idx, int *cursor, char *line,
 			return true;
 		}
 		c -= idx->ref_count;
+		if (c < idx->excl_count) {
+			const dl_excl *x = &idx->excls[c];
+			char uri[SP_URI_MAX];
+			if (!sp_uri_from_gid(SP_KIND_TRACK, x->gid, uri, sizeof(uri)))
+				continue;
+			snprintf(line, cap, "X%c%s%c%s%c%c", DL_SEP,
+			         idx->colls[x->coll].uri, DL_SEP, uri, DL_SEP,
+			         x->why == DL_EXCL_USER ? 'u' : 'n');
+			return true;
+		}
+		c -= idx->excl_count;
 		if (c == 0) {
 			snprintf(line, cap, "E");
 			return true;
@@ -648,6 +875,13 @@ static inline void dl_index_parse_line(dl_index *idx, dl_parse_state *st,
 		int t = dl_find_track(idx, f[2]);
 		if (c >= 0 && t >= 0)
 			dl_add_ref(idx, c, t);
+	} else if (strcmp(f[0], "X") == 0 && n >= 4) {
+		/* After the collections, like the refs. */
+		int c = dl_find_collection(idx, f[1]);
+		uint8_t gid[16];
+		if (c >= 0 && dl_uri_gid(f[2], gid))
+			dl_add_excl(idx, c, gid, strcmp(f[3], "u") == 0
+			                         ? DL_EXCL_USER : DL_EXCL_UNAVAILABLE);
 	}
 }
 

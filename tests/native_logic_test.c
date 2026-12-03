@@ -31,6 +31,7 @@
 #include "search_results.h"
 #include "spinner_logic.h"
 #include "stream_chunks.h"
+#include "sync_logic.h"
 #include "spotify_id.h"
 #include "settings_logic.h"
 #include "tabs_logic.h"
@@ -4293,6 +4294,323 @@ static void test_downloads_refs(void)
 	assert(dl_remove_collection(idx, 5, orphans, 4) == 0);
 }
 
+/* Track number `i` as a real track URI and gid: syncing reads gids. */
+static void sync_test_gid(int i, uint8_t gid[16])
+{
+	memset(gid, 0, 16);
+	gid[0] = 0x5a;
+	gid[14] = (uint8_t)(i >> 8);
+	gid[15] = (uint8_t)i;
+}
+
+static dl_track sync_test_track(int i)
+{
+	uint8_t gid[16];
+	char uri[SP_URI_MAX];
+	sync_test_gid(i, gid);
+	assert(sp_uri_from_gid(SP_KIND_TRACK, gid, uri, sizeof(uri)));
+	return dl_test_track(uri, "t");
+}
+
+/* Adds track `i` to collection `c` (and to the index when new). */
+static int sync_test_add(dl_index *idx, int c, int i)
+{
+	dl_track t = sync_test_track(i);
+	int at = dl_add_track(idx, &t, false, 1);
+	assert(at >= 0 && dl_add_ref(idx, c, at));
+	return at;
+}
+
+/* Collection `c`'s tracks as their numbers, in order. */
+static int sync_test_numbers(const dl_index *idx, int c, int *out, int max)
+{
+	static uint8_t gids[64][16];
+	int n = dl_collection_gids(idx, c, gids, 64);
+	for (int i = 0; i < n && i < max; i++)
+		out[i] = gids[i][14] << 8 | gids[i][15];
+	return n;
+}
+
+static void test_downloads_exclusions(void)
+{
+	static char text[64 * 1024], again[64 * 1024];
+	dl_index *idx = &dl_test_idx, *back = &dl_test_back;
+	dl_index_clear(idx);
+	dl_collection a = dl_test_coll("spotify:album:a", DL_COLL_ALBUM);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int ca = dl_add_collection(idx, &a, 1);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	sync_test_add(idx, cp, 1);
+	uint8_t g2[16], g3[16], g4[16], g9[16];
+	sync_test_gid(2, g2);
+	sync_test_gid(3, g3);
+	sync_test_gid(4, g4);
+	sync_test_gid(9, g9);
+
+	/* Once each; the user's word wins over the service's. */
+	assert(dl_add_excl(idx, cp, g2, DL_EXCL_UNAVAILABLE));
+	assert(dl_add_excl(idx, cp, g2, DL_EXCL_USER));
+	assert(dl_add_excl(idx, cp, g2, DL_EXCL_UNAVAILABLE));
+	assert(idx->excl_count == 1 && idx->excls[0].why == DL_EXCL_USER);
+	assert(dl_add_excl(idx, cp, g3, DL_EXCL_UNAVAILABLE));
+	assert(dl_add_excl(idx, ca, g4, DL_EXCL_USER));
+	assert(dl_add_excl(idx, cq, g9, DL_EXCL_USER));
+	assert(!dl_add_excl(idx, 7, g9, DL_EXCL_USER));
+	assert(dl_is_excluded(idx, cp, g2) && dl_is_excluded(idx, cp, g3));
+	assert(!dl_is_excluded(idx, cq, g2) && dl_is_excluded(idx, cq, g9));
+
+	/* They go to the file after the refs, and come back. */
+	size_t len = dl_test_serialize(idx, text, sizeof(text));
+	assert(strstr(text, "\nX\x1fspotify:playlist:p\x1fspotify:track:"));
+	assert(strstr(text, "\x1fu\n") && strstr(text, "\x1fn\n"));
+	assert(strstr(text, "\nR\x1f") < strstr(text, "\nX\x1f"));
+	bool whole = false;
+	assert(dl_index_parse(text, len, back, &whole) && whole);
+	assert(back->excl_count == 4);
+	assert(dl_is_excluded(back, 1, g2) && dl_is_excluded(back, 1, g3) &&
+	       dl_is_excluded(back, 0, g4) && dl_is_excluded(back, 2, g9));
+	assert(back->excls[dl_find_excl(back, 1, g2)].why == DL_EXCL_USER);
+	assert(back->excls[dl_find_excl(back, 1, g3)].why ==
+	       DL_EXCL_UNAVAILABLE);
+	size_t len2 = dl_test_serialize(back, again, sizeof(again));
+	assert(len2 == len && memcmp(text, again, len) == 0);
+
+	/* An X naming a collection the index does not hold, or no track, is
+	 * skipped; an index without X lines reads as before. */
+	char uri2[SP_URI_MAX];
+	sp_uri_from_gid(SP_KIND_TRACK, g2, uri2, sizeof(uri2));
+	snprintf(text, sizeof(text),
+	         "3dspotify-dl\x1f" "1\n"
+	         "C\x1fspotify:playlist:p\x1fp\x1fP\n"
+	         "X\x1fspotify:playlist:none\x1f%s\x1fu\n"
+	         "X\x1fspotify:playlist:p\x1fspotify:track:short\x1fu\n"
+	         "X\x1fspotify:playlist:p\x1f%s\n"
+	         "X\x1fspotify:playlist:p\x1f%s\x1fn\n"
+	         "E\n", uri2, uri2, uri2);
+	assert(dl_index_parse(text, strlen(text), back, &whole) && whole);
+	assert(back->coll_count == 1 && back->excl_count == 1 &&
+	       back->excls[0].why == DL_EXCL_UNAVAILABLE);
+
+	/* Removing a collection takes its exclusions and shifts the later
+	 * collections' down. */
+	char orphans[4][SP_URI_MAX];
+	dl_remove_collection(idx, ca, orphans, 4);
+	assert(idx->excl_count == 3);
+	assert(dl_is_excluded(idx, 0, g2) && dl_is_excluded(idx, 0, g3) &&
+	       dl_is_excluded(idx, 1, g9));
+	assert(!dl_is_excluded(idx, 0, g4) && !dl_is_excluded(idx, 1, g4));
+	dl_remove_collection(idx, 0, orphans, 4);
+	assert(idx->excl_count == 1 && idx->excls[0].coll == 0 &&
+	       dl_is_excluded(idx, 0, g9));
+
+	uint8_t gid[16];
+	assert(dl_uri_gid(uri2, gid) && memcmp(gid, g2, 16) == 0);
+	assert(!dl_uri_gid("spotify:episode:4rOoJ6Egrf8K2IrywzwOMk", gid));
+	assert(!dl_uri_gid("spotify:track:short", gid));
+	assert(!dl_uri_gid(NULL, gid));
+}
+
+static void test_downloads_set_order(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	/* p holds 1 2 3 4, q (interleaved in the refs) 9 3. */
+	sync_test_add(idx, cp, 1);
+	sync_test_add(idx, cq, 9);
+	sync_test_add(idx, cp, 2);
+	sync_test_add(idx, cp, 3);
+	sync_test_add(idx, cq, 3);
+	sync_test_add(idx, cp, 4);
+	/* The service now: 3 moved first, 7 and 8 new (not here yet), 4 and
+	 * 1; 2 is gone from it and goes last. */
+	uint8_t order[6][16];
+	int want[] = { 3, 7, 4, 8, 1, 3 };
+	for (int i = 0; i < 6; i++)
+		sync_test_gid(want[i], order[i]);
+	dl_collection_set_order(idx, cp, (const uint8_t (*)[16])order, 6);
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 4);
+	assert(got[0] == 3 && got[1] == 4 && got[2] == 1 && got[3] == 2);
+	assert(sync_test_numbers(idx, cq, got, 8) == 2);
+	assert(got[0] == 9 && got[1] == 3);
+	/* q's refs kept their places among p's. */
+	assert(idx->refs[1].coll == cq && idx->refs[4].coll == cq);
+
+	/* New tracks added at the end, then put in their place. */
+	sync_test_add(idx, cp, 7);
+	sync_test_add(idx, cp, 8);
+	dl_collection_set_order(idx, cp, (const uint8_t (*)[16])order, 6);
+	assert(sync_test_numbers(idx, cp, got, 8) == 6);
+	int expect[] = { 3, 7, 4, 8, 1, 2 };
+	for (int i = 0; i < 6; i++)
+		assert(got[i] == expect[i]);
+	/* Nothing to go by: the order stays. */
+	dl_collection_set_order(idx, cp, NULL, 0);
+	assert(sync_test_numbers(idx, cp, got, 8) == 6 && got[0] == 3 &&
+	       got[5] == 2);
+}
+
+static void test_downloads_prune(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	/* p: 1 (only here), 2 (also on its own), 3 (also in q), 4 (stays). */
+	sync_test_add(idx, cp, 1);
+	int t2 = sync_test_add(idx, cp, 2);
+	sync_test_add(idx, cp, 3);
+	sync_test_add(idx, cp, 4);
+	sync_test_add(idx, cq, 3);
+	idx->tracks[t2].standalone = true;
+	uint8_t g5[16], g6[16];
+	sync_test_gid(5, g5);
+	sync_test_gid(6, g6);
+	dl_add_excl(idx, cp, g5, DL_EXCL_USER);
+	dl_add_excl(idx, cp, g6, DL_EXCL_UNAVAILABLE);
+	dl_add_excl(idx, cq, g6, DL_EXCL_USER);
+
+	/* The service lists 4, 5 and 8 now. */
+	uint8_t keep[3][16];
+	sync_test_gid(4, keep[0]);
+	sync_test_gid(5, keep[1]);
+	sync_test_gid(8, keep[2]);
+	char orphans[4][SP_URI_MAX];
+	assert(dl_collection_prune(idx, cp, (const uint8_t (*)[16])keep, 3,
+	                           orphans, 4) == 1);
+	dl_track one = sync_test_track(1);
+	assert(strcmp(orphans[0], one.uri) == 0);
+	assert(idx->track_count == 3);
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 1 && got[0] == 4);
+	assert(sync_test_numbers(idx, cq, got, 8) == 1 && got[0] == 3);
+	dl_track two = sync_test_track(2);
+	assert(dl_find_track(idx, two.uri) >= 0);
+	/* 5 is still listed, so its exclusion stays; 6 is not. q's stays. */
+	assert(dl_is_excluded(idx, cp, g5) && !dl_is_excluded(idx, cp, g6));
+	assert(dl_is_excluded(idx, cq, g6));
+	assert(dl_collection_prune(idx, 9, NULL, 0, orphans, 4) == 0);
+}
+
+static void test_downloads_remove_from_collection(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	int t1 = sync_test_add(idx, cp, 1);
+	int t2 = sync_test_add(idx, cp, 2);
+	int t3 = sync_test_add(idx, cp, 3);
+	sync_test_add(idx, cq, 3);
+	idx->tracks[t2].standalone = true;
+	uint8_t g[16];
+
+	/* Only in p: it leaves the index. */
+	assert(dl_remove_from_collection(idx, cp, t1));
+	sync_test_gid(1, g);
+	assert(dl_is_excluded(idx, cp, g) && idx->track_count == 2);
+	/* On its own too: it stays, out of p. */
+	t2 = dl_find_track(idx, sync_test_track(2).uri);
+	assert(!dl_remove_from_collection(idx, cp, t2));
+	sync_test_gid(2, g);
+	assert(dl_is_excluded(idx, cp, g) && idx->tracks[t2].standalone);
+	/* In q too: it stays for q. */
+	t3 = dl_find_track(idx, sync_test_track(3).uri);
+	assert(!dl_remove_from_collection(idx, cp, t3));
+	sync_test_gid(3, g);
+	assert(dl_is_excluded(idx, cp, g) && !dl_is_excluded(idx, cq, g));
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 0);
+	assert(sync_test_numbers(idx, cq, got, 8) == 1 && got[0] == 3);
+	assert(!dl_remove_from_collection(idx, 9, 0));
+
+	/* What waits: queued and downloading, not failed nor done. */
+	int t4 = sync_test_add(idx, cq, 4);
+	int t5 = sync_test_add(idx, cq, 5);
+	int t6 = sync_test_add(idx, cq, 6);
+	idx->tracks[dl_find_track(idx, sync_test_track(3).uri)].state = DL_DONE;
+	idx->tracks[t4].state = DL_ACTIVE;
+	idx->tracks[t5].state = DL_FAILED;
+	(void)t6;
+	assert(dl_collection_waiting(idx, cq) == 2);
+	assert(dl_collection_waiting(idx, cp) == 0);
+}
+
+static void test_sync_compare(void)
+{
+	static uint8_t remote[600][16], local[600][16], excl[8][16];
+	static uint8_t scratch[1300][16];
+	for (int i = 0; i < 500; i++) {
+		sync_test_gid(i, remote[i]);
+		sync_test_gid(499 - i, local[i]);   /* another order: no matter */
+	}
+	sync_diff d = sync_compare((const uint8_t (*)[16])remote, 500,
+	                           (const uint8_t (*)[16])local, 500, NULL, 0,
+	                           scratch, 1300);
+	assert(d.missing == 0 && d.extra == 0);
+	/* Three more on the service. */
+	sync_test_gid(700, remote[500]);
+	sync_test_gid(701, remote[501]);
+	sync_test_gid(702, remote[502]);
+	d = sync_compare((const uint8_t (*)[16])remote, 503,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 1300);
+	assert(d.missing == 3 && d.extra == 0);
+	/* Two fewer. */
+	d = sync_compare((const uint8_t (*)[16])remote, 498,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 1300);
+	assert(d.missing == 0 && d.extra == 2);
+	/* The same total, one changed. */
+	sync_test_gid(800, remote[0]);
+	d = sync_compare((const uint8_t (*)[16])remote, 500,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 1300);
+	assert(d.missing == 1 && d.extra == 1);
+	/* Left out on purpose: not missing. Duplicates on the service count
+	 * once. */
+	sync_test_gid(800, excl[0]);
+	sync_test_gid(701, excl[1]);
+	sync_test_gid(700, remote[503]);
+	d = sync_compare((const uint8_t (*)[16])remote, 504,
+	                 (const uint8_t (*)[16])local, 500,
+	                 (const uint8_t (*)[16])excl, 2, scratch, 1300);
+	assert(d.missing == 2 && d.extra == 1);   /* 700 once, 702 */
+	/* Empty either side. */
+	d = sync_compare((const uint8_t (*)[16])remote, 0,
+	                 (const uint8_t (*)[16])local, 3, NULL, 0, scratch, 1300);
+	assert(d.missing == 0 && d.extra == 3);
+	d = sync_compare((const uint8_t (*)[16])remote, 4, NULL, 0, NULL, 0,
+	                 scratch, 1300);
+	assert(d.missing == 4 && d.extra == 0);
+	/* Not enough room to sort in. */
+	d = sync_compare((const uint8_t (*)[16])remote, 500,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 999);
+	assert(d.missing == -1 && d.extra == -1);
+
+	/* From the index: a collection's gids and its exclusions. */
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	sync_test_add(idx, cp, 1);
+	sync_test_add(idx, cp, 2);
+	dl_add_excl(idx, cp, excl[0], DL_EXCL_USER);
+	uint8_t gids[4][16];
+	assert(dl_collection_gids(idx, cp, gids, 4) == 2);
+	assert(gids[1][15] == 2);
+	assert(dl_collection_gids(idx, cp, gids, 1) == 2);
+	assert(dl_collection_excl_gids(idx, cp, gids, 4) == 1 &&
+	       memcmp(gids[0], excl[0], 16) == 0);
+}
+
 static void test_downloads_queue_order(void)
 {
 	dl_index *idx = &dl_test_idx;
@@ -5084,6 +5402,11 @@ int main(void)
 	test_downloads_index_round_trip();
 	test_downloads_index_damage();
 	test_downloads_refs();
+	test_downloads_exclusions();
+	test_downloads_set_order();
+	test_downloads_prune();
+	test_downloads_remove_from_collection();
+	test_sync_compare();
 	test_downloads_queue_order();
 	test_downloads_owner();
 	test_downloads_engine_states();
