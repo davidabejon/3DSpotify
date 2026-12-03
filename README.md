@@ -277,10 +277,21 @@ From a song you can open its detail, and from there its artist and album:
   from the search results, or from the radio playing, a radio from it. The download button
   shows where the song is: **Download**, **Queued**, **Downloading 42%**, **Retry
   download**, **Remove download** (press **A** twice) or **Downloaded** when it came with an
-  album or playlist (remove it with them).
+  album or playlist (remove it with them). Opened from that downloaded album or playlist, it
+  says **Delete from this download** (press **A** twice): the song leaves that download, and
+  the SD card unless something else keeps it, and syncing does not bring it back.
 - **Album and playlist:** a **Download album** / **Download playlist** button above the
-  list downloads them whole; up from the first song reaches it. It then shows the progress
-  ("Downloading 8 of 12") and **Downloaded**, which opens the downloaded copy.
+  list downloads them whole; up from the first song reaches it. Once downloaded, two
+  buttons take its place (left/right between them): on the left, the progress
+  ("Downloading 8 of 12") and then how the copy stands against Spotify, and **Delete** on
+  the right (press **A** twice), which deletes the whole download.
+  A downloaded playlist (Liked Songs too) is checked against Spotify in the background when
+  you open it with a connection: if songs were added or removed elsewhere, a bubble says so,
+  the left button reads **Sync (+3 -1)** (3 missing, 1 no longer in the playlist) and the
+  top screen gives the same numbers. **Sync** downloads only the missing songs, each in its
+  place, deletes the ones no longer there (asking for a second **A** when it deletes), and
+  retries any that failed; otherwise it reads **Up to date**. Albums show **Downloaded**.
+  Offline, **Sync** is disabled and **Delete** still works.
 - **Album:** its tracks, numbered. **Artist:** popular tracks, then their discography
   (albums, singles and EPs, compilations); A on a release opens the album. The button
   on the "Popular tracks" header shows the whole biography on the top screen, to scroll
@@ -321,11 +332,14 @@ without a connection.
   network use for its audio.
 - **Home → Downloads:** your downloaded albums and playlists, then the loose songs, most
   recent first. Open an album or playlist to play it; songs not yet downloaded are dimmed
-  and skipped. Its **Remove download** button (press **A** twice) deletes it.
+  and skipped. Online it has the same **Sync** and **Delete** buttons as its detail;
+  offline, a **Remove download** button (press **A** twice) deletes it.
 - **Settings → Downloads** (the manager): every download by state (downloading, queued,
   failed, downloaded), with the space used and free on the SD card.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
-    cancels a queued or running download, retries a failed one, or opens a downloaded one.
+    cancels a queued or running song, retries a failed one, or opens a downloaded one. An
+    album or playlist still downloading opens too: its songs not downloaded yet are dimmed
+    and fill in as they arrive.
   - <span style="background-color: #3FA2FF; color: black; padding: 2px 4px; border-radius: 2px;">X</span>
     removes the highlighted row.
   - Cancelling and removing ask for a second press of the same button.
@@ -379,6 +393,7 @@ problem.
 | `probe_play` | One track end to end: every audio file it offers, audio key, download, decryption and playback. Reads the track from `spotify-play-uri.txt` (a URI or share link) next to the `.3dsx` when present. |
 | `probe_search` | Search by type through the service Spotify's web player uses: finding its query hash on open.spotify.com, the headers it accepts, the shape and timing of every kind of result, a stale hash, and today's search for comparison. Writes `probe_search.log` and the replies (`probe_search_*.json`, with the username blotted out) beside the `.3dsx`. |
 | `probe_artist` | What an artist's metadata carries for its detail view: size and fields of the reply, the biography, the albums, singles and compilations with their names, dates and order, and two candidate sources of monthly listeners with their timings. Reads up to three more artists from `probe_artist.txt` (an id, URI or link per line). Writes `probe_artist.log` and the replies (`probe_artist_*.json`, `probe_artist_1_metadata.bin`, with the username blotted out) beside the `.3dsx`. |
+| `probe_sync` | What syncing a downloaded playlist relies on: the playlist's revision and whether it changes with its contents, the cost of its whole track list in one request and in pages, the list against the downloads index, and deleting a downloaded file while it is open (on a copy). Reads the playlist from `probe_sync.txt` (a URI or link, or `liked`); without it, the first playlist downloaded. Asks for an edit on another device and measures again. Writes `probe_sync.log` beside the `.3dsx`. |
 
 Build one with `--app`, for example:
 

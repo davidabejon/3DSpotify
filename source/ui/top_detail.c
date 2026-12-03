@@ -69,6 +69,19 @@ static detail_state parsed_state;
 static int parsed_count;
 /* An artist's listeners may come after the rest. */
 static long parsed_listeners;
+/* A downloaded playlist's check may come after the rest (sync_stamp). */
+static long parsed_sync;
+
+/* What the card says of a playlist's check, as one number: the counts
+ * when it is done, else nothing. */
+static long sync_stamp(const detail_doc *d)
+{
+	int missing, extra;
+	if (d->kind == DETAIL_TRACK || d->kind == DETAIL_ARTIST ||
+	    details_sync(d->uri, &missing, &extra) != SYNC_DONE)
+		return 0;
+	return 1 + (long)missing * 4096 + extra;
+}
 /* An artist's biography is a line shorter over the mini player. */
 static bool parsed_mini;
 static lang_id parsed_lang = LANG_COUNT;
@@ -208,6 +221,20 @@ static void parse_album(const detail_doc *d)
 	add_line(d->label);
 }
 
+/* A downloaded playlist checked against the service: what a sync would
+ * bring and take, when it would do anything (STYLES.md 7.12). The button
+ * may have to cut these numbers short. */
+static void add_sync_line(const detail_doc *d)
+{
+	int missing, extra;
+	if (d->preview || details_sync(d->uri, &missing, &extra) != SYNC_DONE ||
+	    (missing == 0 && extra == 0))
+		return;
+	char line[96];
+	snprintf(line, sizeof(line), tr(STR_DL_SYNC_DIFF_FMT), missing, extra);
+	add_line(line);
+}
+
 /* The name, what it is, and how many of its tracks the list shows. An
  * open playlist leaves its owner out: the service only names it by an
  * opaque user id (probe_meta step 15), nothing a person would recognise.
@@ -242,6 +269,7 @@ static void parse_playlist(const detail_doc *d)
 		snprintf(line, sizeof(line), tr(STR_RESUME_FMT), d->resume);
 		add_line(line);
 	}
+	add_sync_line(d);
 }
 
 /* The Home tab's Downloads: how many songs and collections. */
@@ -274,6 +302,8 @@ static void parse_offline_collection(const detail_doc *d)
 	snprintf(line, sizeof(line), tr(STR_DLH_COLL_SIZE_FMT), d->total_tracks,
 	         size);
 	add_line(line);
+	if (!d->offline_album)
+		add_sync_line(d);
 }
 
 static void parse_bio(const char *bio);
@@ -330,6 +360,7 @@ static bool changed(const detail_doc *d)
 	return d != parsed_doc || d->serial != parsed_serial ||
 	       d->state != parsed_state || d->count != parsed_count ||
 	       d->listeners != parsed_listeners ||
+	       sync_stamp(d) != parsed_sync ||
 	       (d->bio && !d->preview && mini != parsed_mini) ||
 	       parsed_lang != lang_get();
 }
@@ -523,6 +554,7 @@ void top_detail_draw(const detail_doc *doc, artwork_state *art, int art_y)
 		parsed_state = doc->state;
 		parsed_count = doc->count;
 		parsed_listeners = doc->listeners;
+		parsed_sync = sync_stamp(doc);
 		parsed_mini = mini;
 		parsed_lang = lang_get();
 		parsed_ms = osGetTime();

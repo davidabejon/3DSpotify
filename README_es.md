@@ -287,11 +287,22 @@ Desde una canción puedes abrir su detalle y, desde ahí, el de su artista y su 
   suena, una radio a partir de ella. El botón de descarga dice dónde está la canción:
   **Descargar**, **En cola**, **Descargando 42%**, **Reintentar descarga**, **Borrar
   descarga** (pulsa **A** dos veces) o **Descargado** si llegó con un álbum o una playlist
-  (se borra con ellos).
+  (se borra con ellos). Abierta desde ese álbum o playlist descargado, dice **Borrar de esta
+  descarga** (pulsa **A** dos veces): la canción sale de esa descarga, y de la SD si nada más
+  la guarda, y al sincronizar no vuelve.
 - **Álbum y playlist:** encima de la lista, el botón **Descargar álbum** / **Descargar
-  playlist** los descarga enteros; se llega subiendo desde la primera canción. Después
-  muestra el progreso («Descargando 8 de 12») y **Descargado**, que abre la copia
-  descargada.
+  playlist** los descarga enteros; se llega subiendo desde la primera canción. Ya
+  descargados, en su lugar salen dos botones (izquierda/derecha para pasar de uno a otro):
+  a la izquierda, el progreso («Descargando 8 de 12») y después cómo está la copia frente a
+  Spotify, y a la derecha **Borrar** (pulsa **A** dos veces), que borra la descarga entera.
+  Una playlist descargada (también «Canciones que te gustan») se comprueba contra Spotify en
+  segundo plano al abrirla con conexión: si se añadieron o quitaron canciones desde otro
+  sitio, una burbuja lo dice, el botón izquierdo dice **Sincronizar (+3 -1)** (faltan 3, sobra
+  1) y la pantalla superior da los mismos números. **Sincronizar** descarga solo las que
+  faltan, cada una en su sitio, borra las que ya no están (pidiendo una segunda **A** si va a
+  borrar) y reintenta las que fallaron; si no hay nada, dice **Sincronizada**. Los álbumes
+  dicen **Descargado**. Sin conexión, **Sincronizar** está deshabilitado y **Borrar** sigue
+  funcionando.
 - **Álbum:** sus pistas, numeradas. **Artista:** sus canciones populares y, debajo, su
   discografía (álbumes, sencillos y EP, recopilatorios); A sobre un lanzamiento abre el
   álbum. El botón de la cabecera «Canciones populares» muestra la biografía entera en la
@@ -333,12 +344,15 @@ la SD y escuchar sin conexión.
   usar la red para su audio.
 - **Inicio → Descargas:** tus álbumes y playlists descargados y después las canciones
   sueltas, lo más reciente primero. Abre un álbum o una playlist para reproducirlo; las
-  canciones que aún no están descargadas salen atenuadas y se saltan. Su botón **Borrar
-  descarga** (pulsa **A** dos veces) lo borra.
+  canciones que aún no están descargadas salen atenuadas y se saltan. Con conexión tiene
+  los mismos botones **Sincronizar** y **Borrar** que su detalle; sin conexión, un botón
+  **Borrar descarga** (pulsa **A** dos veces) lo borra.
 - **Ajustes → Descargas** (el gestor): todas las descargas por estado (en curso, en cola,
   con error, descargadas), con el espacio ocupado y el libre en la SD.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
-    cancela una descarga en cola o en curso, reintenta una con error o abre una descargada.
+    cancela una canción en cola o en curso, reintenta una con error o abre una descargada.
+    Un álbum o playlist que aún se descarga también se abre: sus canciones que faltan salen
+    sombreadas y se van activando según llegan.
   - <span style="background-color: #3FA2FF; color: black; padding: 2px 4px; border-radius: 2px;">X</span>
     borra la fila resaltada.
   - Cancelar y borrar piden una segunda pulsación del mismo botón.
@@ -393,6 +407,7 @@ anteriores (por ejemplo, los últimos probes usan el token que guarda
 | `probe_play` | Una canción de principio a fin: clave de audio, descarga, descifrado y reproducción. |
 | `probe_search` | La búsqueda por tipos mediante el servicio del web player de Spotify: cómo encontrar el hash de sus consultas en open.spotify.com, las cabeceras que acepta, la forma y los tiempos de cada tipo de resultado, un hash caducado, y la búsqueda de siempre para comparar. Escribe `probe_search.log` y las respuestas (`probe_search_*.json`, con el nombre de usuario tapado) junto al `.3dsx`. |
 | `probe_artist` | Lo que traen los metadatos de un artista para su detalle: tamaño y campos de la respuesta, la biografía, los álbumes, sencillos y recopilatorios con sus nombres, fechas y orden, y dos posibles fuentes de oyentes mensuales con sus tiempos. Lee hasta tres artistas más de `probe_artist.txt` (un id, URI o enlace por línea). Escribe `probe_artist.log` y las respuestas (`probe_artist_*.json`, `probe_artist_1_metadata.bin`, con el nombre de usuario tapado) junto al `.3dsx`. |
+| `probe_sync` | Lo que necesita sincronizar una playlist descargada: su revisión y si cambia con el contenido, lo que cuesta su lista de pistas entera en una petición y por páginas, la lista contra el índice de descargas, y borrar un fichero descargado mientras está abierto (sobre una copia). Lee la playlist de `probe_sync.txt` (una URI o enlace, o `liked`); sin él, la primera playlist descargada. Pide editarla en otro dispositivo y vuelve a medir. Escribe `probe_sync.log` junto al `.3dsx`. |
 
 Compila uno con `--app`, por ejemplo:
 

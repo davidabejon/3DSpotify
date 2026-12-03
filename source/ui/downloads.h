@@ -68,6 +68,24 @@ str_id downloads_add_track_keyed(const sp_track *t, const uint8_t key[16],
 str_id downloads_add_collection(dl_coll_kind kind, const char *uri,
                               const char *name, const char *art);
 
+/* "Sync" on an album or playlist on the card, to leave it as the service
+ * lists it now. With `keep` (the list as its check read it, `n` gids, in
+ * its order; details_sync_gids), the tracks no longer in it leave the
+ * collection at once -- and the card, unless something else wants them;
+ * one queued or downloading is cancelled; `spare`'s file (the track that
+ * plays, may be NULL) waits for the sweep at the next start -- and the
+ * rest takes its order; `*pruned` gets how many left. Then its failed
+ * tracks go back to the queue and, if it lacks any track, it is resolved
+ * again, as when it was first downloaded but naming only those: added in
+ * their place, except the ones the user deleted from it, and those the
+ * service will not name left out (downloads_logic.h). STR_DL_SYNCING when
+ * something was queued, STR_DL_SYNC_PRUNED_FMT (with `*pruned`) when it
+ * only deleted, or as downloads_add_collection. */
+str_id downloads_sync_collection(dl_coll_kind kind, const char *uri,
+                                 const char *name, const char *art,
+                                 const uint8_t (*keep)[16], int n,
+                                 const char *spare, int *pruned);
+
 /* What the player needs to play a download from the card, instead of the
  * network: the file, its key as stored (wrapped) and the salt that opens
  * it, and the format. A copy, so the preparation thread can use it. */
@@ -88,10 +106,12 @@ bool downloads_local_track(const char *uri, downloads_local *out);
 bool downloads_track_state(const char *uri, dl_state *state, int *pct,
                            bool *standalone);
 /* An album or a playlist: `pending` while it waits to be resolved into
- * tracks; otherwise `done` of the `count` tracks the index holds for it are
- * on the card. False when it is neither waiting nor in the index. */
+ * tracks (the first time, or again for a sync); `done` of the `count`
+ * tracks the index holds for it are on the card, and `waiting` are queued
+ * or downloading. Returns whether it is in the index: `pending` may be
+ * true either way. */
 bool downloads_collection_state(const char *uri, bool *pending, int *done,
-                                int *count);
+                                int *count, int *waiting);
 /* The index, NULL while loading, unreadable, or another account's. */
 const dl_index *downloads_index(void);
 /* Bumped on every change, as home_feed_generation. */
@@ -105,6 +125,17 @@ void downloads_retry(const char *uri);
 /* A track or a collection off the card. A track a collection still holds
  * stays for it. */
 void downloads_remove(const char *uri);
+/* Whether the downloaded album or playlist `coll_uri` holds the track. */
+bool downloads_track_in_collection(const char *coll_uri,
+                                   const char *track_uri);
+/* A track out of one album's or playlist's download: that collection
+ * leaves it out from now on, also when synced (downloads_logic.h), until
+ * the whole download is deleted. Its file goes unless something else
+ * wants the track; `spare` (the track that plays, may be NULL) keeps its
+ * file until the sweep at the next start. */
+void downloads_remove_from_collection(const char *coll_uri,
+                                      const char *track_uri,
+                                      const char *spare);
 void downloads_set_paused(bool paused);
 bool downloads_paused(void);
 /* The queue stopped because the card is full. */
@@ -122,9 +153,19 @@ bool downloads_pending_info(int i, const char **uri, const char **name,
  * the count on the Settings button. Counted again only when the
  * generation changes. */
 int downloads_waiting(void);
+/* The SD card's free space, for the manager: asked in the background
+ * (the card can take seconds to answer while a download writes to it),
+ * and the last answer read without waiting. False until one came. */
+void downloads_refresh_free(void);
+bool downloads_free_bytes(uint64_t *bytes);
 /* The share of the track downloading now, 0 when none is. */
 int downloads_active_share(void);
 /* A downloaded track as the lists and the detail views take it. */
 void downloads_track_to_sp(const dl_track *d, sp_track *s);
+
+/* A line in downloads.log, for what other modules do with the downloads
+ * (a playlist's sync check). URIs and numbers only, never a token. */
+void downloads_log(const char *fmt, ...)
+	__attribute__((format(printf, 1, 2)));
 
 #endif

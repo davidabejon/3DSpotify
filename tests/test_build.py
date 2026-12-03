@@ -973,7 +973,8 @@ class BuildTests(unittest.TestCase):
         # The detail's button does what its state says; removing needs the
         # second A that "Press A again" asks for.
         detail = body(app, "static void download_from_detail(")
-        self.assertIn("dl_track_button(known, state, alone)", detail)
+        self.assertIn("dl_track_button(known, state, alone, in_coll)", detail)
+        self.assertIn("downloads_remove_from_collection(", detail)
         self.assertIn("downloads_remove(t->uri);", detail)
         self.assertIn("download_track(t);", detail)
         confirm = body(view, "static detail_action download_action(void)")
@@ -1030,7 +1031,16 @@ class BuildTests(unittest.TestCase):
         tick = body(view, "static void tick(void)")
         self.assertIn("share_frames >= SHARE_FRAMES", tick)
         self.assertIn("free_frames >= FREE_FRAMES", tick)
-        self.assertIn("dl_store_free_bytes()", tick)
+        self.assertIn("downloads_refresh_free()", tick)
+        # The card answers slowly while a download writes to it: the main
+        # thread never asks it itself, the manager nor the engine.
+        self.assertNotIn("dl_store_free_bytes(", view)
+        engine = (build.ROOT / "ui" / "downloads.c").read_text(
+            encoding="utf-8")
+        self.assertNotIn("dl_store_free_bytes(",
+                         body(engine, "static void start_next("))
+        self.assertIn("free_read = dl_store_free_bytes();",
+                      body(engine, "static void free_worker("))
         # Its covers come through the thumbnail pool like any list's.
         self.assertIn("thumbs_client_frame(&thumbs);", view)
 

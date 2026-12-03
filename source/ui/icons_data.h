@@ -28,6 +28,8 @@ typedef enum {
 	ICON_DPAD_LR,
 	ICON_DPAD_UD,
 	ICON_INFO,
+	ICON_SYNC,
+	ICON_DELETE,
 	ICON_COUNT
 } icon_id;
 

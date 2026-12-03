@@ -1348,7 +1348,7 @@ static player_info player_snapshot(void)
 		            dl.stream.dl_done &&
 		            dl.stream.len > SPOTIFY_OGG_HEADER && duration > 0,
 		.error = player.error,
-		.saved = dl_track_button(dl_known, dl_now, dl_alone),
+		.saved = dl_track_button(dl_known, dl_now, dl_alone, false),
 		.saved_pct = dl_pct,
 		.offline = !net_online,
 	};
@@ -2211,7 +2211,7 @@ static str_id download_track(const sp_track *t)
 static bool good_news(str_id said)
 {
 	return said == STR_DL_ADDED || said == STR_DL_ALREADY ||
-	       said == STR_DL_REMOVED;
+	       said == STR_DL_REMOVED || said == STR_DL_SYNCING;
 }
 
 /* X on the Playing tab: the track that plays, kept on the SD card. */
@@ -2225,16 +2225,19 @@ static void download_playing(void)
 }
 
 /* The track detail's download button, as it is now: download (or retry),
- * or remove. Queued and downloading tracks have it disabled. */
-static void download_from_detail(const sp_track *t)
+ * remove, or take it out of the download it was opened from. Queued and
+ * downloading tracks have it disabled. */
+static void download_from_detail(const detail_doc *doc, const sp_track *t)
 {
 	if (!t)
 		return;
 	dl_state state = DL_QUEUED;
 	bool alone = false;
 	bool known = downloads_track_state(t->uri, &state, NULL, &alone);
+	bool in_coll = downloads_track_in_collection(doc->from_coll, t->uri);
+	const sp_track *playing = player_track();
 	str_id said;
-	switch (dl_track_button(known, state, alone)) {
+	switch (dl_track_button(known, state, alone, in_coll)) {
 	case DL_BUTTON_DOWNLOAD:
 	case DL_BUTTON_RETRY:
 		said = download_track(t);
@@ -2243,29 +2246,62 @@ static void download_from_detail(const sp_track *t)
 		downloads_remove(t->uri);
 		said = STR_DL_REMOVED;
 		break;
+	case DL_BUTTON_REMOVE_FROM:
+		downloads_remove_from_collection(doc->from_coll, t->uri,
+		                                 playing ? playing->uri : NULL);
+		said = STR_DL_REMOVED;
+		/* The copy on the card it came from no longer lists it: back to
+		 * it. Online the detail stays, its button saying "Download". */
+		if (doc->from_card) {
+			details_back(active_tab);
+			switch_tab(active_tab);
+		}
+		break;
 	default:
 		return;
 	}
 	view_detail_notice(said, good_news(said));
 }
 
-/* Whether an album or a playlist is on the card whole. */
-static bool downloaded_whole(const char *uri)
+/* An album's or playlist's kind, as the downloads take it. */
+static dl_coll_kind collection_kind(const detail_doc *doc)
 {
-	bool pending;
-	int done, count;
-	return downloads_collection_state(uri, &pending, &done, &count) &&
-	       dl_collection_button(pending, true, done, count) ==
-	       DL_COLL_BUTTON_DONE;
+	bool album = doc->kind == DETAIL_ALBUM ||
+	             (doc->kind == DETAIL_OFFLINE_COLLECTION && doc->offline_album);
+	return album ? DL_COLL_ALBUM : DL_COLL_PLAYLIST;
 }
 
 /* An album's or playlist's button over its list. */
 static void download_collection(const detail_doc *doc)
 {
-	str_id said = downloads_add_collection(
-		doc->kind == DETAIL_ALBUM ? DL_COLL_ALBUM : DL_COLL_PLAYLIST,
-		doc->uri, doc->title, doc->art);
+	str_id said = downloads_add_collection(collection_kind(doc), doc->uri,
+	                                       doc->title, doc->art);
 	view_detail_notice(said, good_news(said));
+}
+
+/* "Sync" over a downloaded playlist: after a failed check, the check
+ * again; else the copy on the card left as the list its check read: what
+ * is gone deleted, what it lacks downloaded, in its place. The track that
+ * plays keeps its file until the next start. */
+static void sync_collection(const detail_doc *doc)
+{
+	sync_state checked = details_sync(doc->uri, NULL, NULL);
+	if (checked == SYNC_FAILED) {
+		details_sync_retry(doc->uri);
+		return;
+	}
+	const uint8_t (*keep)[16] = NULL;
+	int n = checked == SYNC_DONE ? details_sync_gids(doc->uri, &keep) : 0;
+	const sp_track *playing = player_track();
+	int pruned = 0;
+	str_id said = downloads_sync_collection(collection_kind(doc), doc->uri,
+	                                        doc->title, doc->art, keep, n,
+	                                        playing ? playing->uri : NULL,
+	                                        &pruned);
+	if (said == STR_DL_SYNC_PRUNED_FMT)
+		view_detail_notice_count(said, pruned, true);
+	else
+		view_detail_notice(said, good_news(said));
 }
 
 /* A detail is on top of the active tab: its view has the input. */
@@ -2301,9 +2337,26 @@ static void detail_input(spotify_session *session, u32 down)
 		 * to play. */
 		int from, n;
 		if (details_track_span(doc, &from, &n) && doc->selected >= from &&
-		    doc->selected < from + n)
+		    doc->selected < from + n) {
+			/* From a downloaded album or playlist: the track's download
+			 * button can take it out of that one. */
+			bool held = doc->kind == DETAIL_OFFLINE_COLLECTION ||
+			            ((doc->kind == DETAIL_ALBUM ||
+			              doc->kind == DETAIL_PLAYLIST) &&
+			             downloads_track_in_collection(
+			                 doc->uri, doc->tracks[doc->selected].uri));
+			char coll[SP_URI_MAX];
+			snprintf(coll, sizeof(coll), "%s", held ? doc->uri : "");
+			bool card = doc->kind == DETAIL_OFFLINE_COLLECTION;
 			details_open_track(active_tab, doc->tracks + from, n,
 			                   doc->selected - from, false);
+			detail_doc *opened = details_top(active_tab);
+			if (opened && opened != doc && opened->kind == DETAIL_TRACK) {
+				snprintf(opened->from_coll, sizeof(opened->from_coll), "%s",
+				         coll);
+				opened->from_card = card && held;
+			}
+		}
 		switch_tab(active_tab);
 		break;
 	}
@@ -2322,7 +2375,15 @@ static void detail_input(spotify_session *session, u32 down)
 	case DETAIL_ACTION_REMOVE_ALL: {
 		char uri[SP_URI_MAX];
 		snprintf(uri, sizeof(uri), "%s", doc->uri);
-		/* The level shows nothing any more: back to where it came from. */
+		if (doc->kind != DETAIL_OFFLINE_COLLECTION) {
+			/* The playlist or album stays on screen: its button says
+			 * "Download" again. */
+			downloads_remove(uri);
+			view_detail_notice(STR_DL_REMOVED, true);
+			break;
+		}
+		/* The copy on the card shows nothing any more: back to where it
+		 * came from. */
 		details_back(active_tab);
 		downloads_remove(uri);
 		switch_tab(active_tab);
@@ -2330,6 +2391,9 @@ static void detail_input(spotify_session *session, u32 down)
 			view_detail_notice(STR_DL_REMOVED, true);
 		break;
 	}
+	case DETAIL_ACTION_SYNC:
+		sync_collection(doc);
+		break;
 	case DETAIL_ACTION_RETRY:
 		details_retry(active_tab);
 		break;
@@ -2345,18 +2409,10 @@ static void detail_input(spotify_session *session, u32 down)
 		toggle_shuffle();
 		break;
 	case DETAIL_ACTION_DOWNLOAD:
-		download_from_detail(track);
+		download_from_detail(doc, track);
 		break;
 	case DETAIL_ACTION_DOWNLOAD_ALL:
-		if (doc->kind != DETAIL_ALBUM && doc->kind != DETAIL_PLAYLIST)
-			break;
-		if (downloaded_whole(doc->uri)) {
-			/* "Downloaded": the copy on the card, with no network. */
-			details_open_offline_collection(active_tab, doc->uri);
-			switch_tab(active_tab);
-		} else {
-			download_collection(doc);
-		}
+		download_collection(doc);
 		break;
 	default:
 		break;

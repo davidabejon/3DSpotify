@@ -16,6 +16,7 @@
 #ifndef DETAIL_LOGIC_H
 #define DETAIL_LOGIC_H
 
+#include "list_logic.h"
 #include "settings_logic.h"
 
 #include <stdbool.h>
@@ -78,20 +79,72 @@ static inline detail_button detail_focus_move(detail_button focus, int delta,
 	return focus;
 }
 
-/* The D-pad between an album's or playlist's list and the button over it
- * (its download): up from the first row reaches the button, down from the
- * button goes back to the list, where the focus was. Returns whether the
- * button has the focus after `delta` (-1 up, +1 down, 0 to check), with
- * `selected` the focused row. A disabled button (6.1) is never focused:
- * the focus goes back to the list when it becomes one. */
-static inline bool detail_header_focus(bool on_header, int selected,
-                                       int delta, bool header_enabled)
+/* The buttons over an album's or playlist's list (STYLES.md 7.11), in the
+ * place of list_header_button_rect: one at its full width (download it),
+ * or two side by side once it is on the card -- sync on the left, 200 px,
+ * and delete on the right, SP_2 apart:
+ *   left    8..208
+ *   right 216..312 */
+typedef enum {
+	HEADER_NONE = -1,     /* the list has the focus */
+	HEADER_LEFT,          /* the only button, or the left of two */
+	HEADER_RIGHT,
+	HEADER_SLOTS
+} detail_header_slot;
+
+#define DETAIL_HEADER_LEFT_W 200
+
+static inline ui_rect detail_header_rect(int slot, bool two)
 {
-	if (!header_enabled)
-		return false;
-	if (on_header)
-		return delta <= 0;
-	return delta < 0 && selected <= 0;
+	ui_rect r = list_header_button_rect();
+	if (!two)
+		return r;
+	if (slot == HEADER_LEFT) {
+		r.w = DETAIL_HEADER_LEFT_W;
+	} else {
+		r.x += DETAIL_HEADER_LEFT_W + SP_2;
+		r.w -= DETAIL_HEADER_LEFT_W + SP_2;
+	}
+	return r;
+}
+
+/* The enabled button under (x, y), or HEADER_NONE. With one button only
+ * `enabled[HEADER_LEFT]` counts. */
+static inline detail_header_slot detail_header_hit(int x, int y, bool two,
+                                                   const bool enabled[HEADER_SLOTS])
+{
+	for (int i = 0; i < (two ? HEADER_SLOTS : 1); i++)
+		if (enabled[i] && ui_rect_contains(detail_header_rect(i, two), x, y))
+			return (detail_header_slot)i;
+	return HEADER_NONE;
+}
+
+/* The D-pad between the list and the buttons over it: up from the first
+ * row reaches the left button, or the right one when the left is disabled;
+ * left and right move between the two; down goes back to the list, where
+ * the focus was. `dx` and `dy` are -1, 0 or +1; `selected` is the focused
+ * row. A disabled button (6.1) is never focused: with both at 0, a button
+ * that has become disabled hands the focus to the other, or to the list.
+ * Returns where the focus is after the move. */
+static inline detail_header_slot detail_header_focus(detail_header_slot on,
+                                                     int selected, int dx,
+                                                     int dy,
+                                                     const bool enabled[HEADER_SLOTS])
+{
+	if (on == HEADER_NONE) {
+		if (dy >= 0 || selected > 0)
+			return HEADER_NONE;
+		return enabled[HEADER_LEFT] ? HEADER_LEFT
+		     : enabled[HEADER_RIGHT] ? HEADER_RIGHT : HEADER_NONE;
+	}
+	if (dy > 0)
+		return HEADER_NONE;
+	detail_header_slot other = on == HEADER_LEFT ? HEADER_RIGHT : HEADER_LEFT;
+	if (!enabled[on])
+		return enabled[other] ? other : HEADER_NONE;
+	if ((on == HEADER_LEFT && dx > 0) || (on == HEADER_RIGHT && dx < 0))
+		return enabled[other] ? other : on;
+	return on;
 }
 
 #endif

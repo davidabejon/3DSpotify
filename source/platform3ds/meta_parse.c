@@ -779,6 +779,34 @@ void sp_parse_playlist(const uint8_t *body, size_t len, const char *uri,
 	}
 }
 
+void sp_parse_playlist_gids(const uint8_t *body, size_t len,
+                            uint8_t (*gids)[16], int max, int *count,
+                            int *items, int *total)
+{
+	*items = 0;
+	uint64_t length = 0;
+	if (total)
+		*total = pb_get_varint(body, len, 2, &length) ? (int)length : 0;
+	pbv contents;
+	if (!pb_get_bytes(body, len, 5, &contents))
+		return;
+	size_t at = 0;
+	pbv item;
+	while (*count < max && pb_next_bytes(&contents, 3, &at, &item)) {
+		(*items)++;
+		pbv u;
+		char id[SP_ID_LEN + 1];
+		if (!pb_get_bytes(item.p, item.len, 1, &u) ||
+		    !has_prefix(u.p, u.len, "spotify:track:") ||
+		    u.len != 14 + SP_ID_LEN)
+			continue;
+		memcpy(id, u.p + 14, SP_ID_LEN);
+		id[SP_ID_LEN] = '\0';
+		if (sp_gid_from_id(id, gids[*count]))
+			(*count)++;
+	}
+}
+
 /* The next `key` (quoted, as "uri") in [p, end), or NULL. */
 static const char *json_key(const char *p, const char *end, const char *key)
 {
