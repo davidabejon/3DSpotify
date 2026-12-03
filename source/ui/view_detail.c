@@ -418,6 +418,26 @@ static void follow_download(const detail_doc *doc, bool force)
 	dl_now = next;
 }
 
+/* The level whose playlist was said to have changed: once per opening. */
+static const detail_doc *changed_doc;
+static unsigned changed_serial;
+
+/* A downloaded playlist's check came back with differences: a bubble says
+ * so, once per opening (details_sync). */
+static void follow_sync(const detail_doc *doc)
+{
+	if (!doc || !header)
+		return;
+	int missing, extra;
+	if (details_sync(doc->uri, &missing, &extra) != SYNC_DONE ||
+	    (missing == 0 && extra == 0) ||
+	    (changed_doc == doc && changed_serial == doc->serial))
+		return;
+	changed_doc = doc;
+	changed_serial = doc->serial;
+	view_detail_notice(STR_DL_COLL_CHANGED, true);
+}
+
 static bool has_header(const detail_doc *doc)
 {
 	return doc && (doc->kind == DETAIL_ALBUM || doc->kind == DETAIL_PLAYLIST ||
@@ -873,6 +893,7 @@ detail_action view_detail_update(detail_doc *doc, u32 down)
 {
 	sync(doc);
 	follow_download(doc, false);
+	follow_sync(doc);
 	parse_download(doc);
 	/* The biography's state is the level's: back to it, it is as left. */
 	bio_open = doc && doc->bio_open;

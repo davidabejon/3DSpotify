@@ -244,6 +244,8 @@ typedef enum {
 	STR_DL_COLL_WAITING,
 	STR_DL_COLL_PROGRESS_FMT,
 	STR_DL_DONE,
+	/* A downloaded playlist against the service (details_sync). */
+	STR_DL_COLL_CHANGED,
 	STR_HINT_DOWNLOAD,
 	/* The downloads manager in Settings, and its top screen. */
 	STR_SETTINGS_DOWNLOADS,

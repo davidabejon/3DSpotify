@@ -1106,6 +1106,12 @@ Error:
   arriba desde ella llega al botón (si responde) y abajo vuelve a la lista, donde estaba.
   Con el foco en el botón ninguna fila lo muestra, A descarga y la barra es
   `[A] Elegir [Y] ... [B] Volver`. Tocar una fila devuelve el foco a la lista sin reproducir.
+- Playlist descargada (también «Canciones que te gustan»): al abrirla con conexión se
+  comprueba en segundo plano qué canciones tiene ahora, después de la primera página, y se
+  comparan con las de la SD: «faltan» las que están en la playlist y no en la copia (salvo
+  las que el usuario borró de ella y las que Spotify no deja nombrar) y «sobran» las de la
+  copia que ya no están. Se compara por canciones, nunca por totales. Si hay diferencias,
+  una burbuja «La playlist ha cambiado», una vez por apertura. Los álbumes no se comprueban.
 - A, o tocar la fila en foco, reproduce desde ella con la lista como cola; X abre el detalle
   de canción. Barra: `[A] Reproducir [X] Detalle [Y] Aleatorio [B] Volver`.
 - Y alterna el aleatorio. Es un ajuste de la app, el mismo para todas las listas, y se
@@ -1271,6 +1277,7 @@ botones con el foco en «Descargas».
   pasan a verse y comportarse como tras un arranque sin conexión, con la burbuja «Se perdió
   la conexión» y sin parar lo que suena desde la SD. La descarga en curso vuelve a la cola.
 - Las descargas en cola esperan: el motor no descarga sin conexión.
+- Una playlist descargada no se comprueba contra Spotify (§7.11) sin conexión.
 
 ## 8. Movimiento
 
@@ -1306,6 +1313,11 @@ botones con el foco en «Descargas».
   propio del documento, hecho al abrirlo y liberado al reutilizarlo. La lista solo prepara
   el texto y las miniaturas de una ventana de 24 filas alrededor de lo visible; al moverse
   la ventana, las miniaturas que ya estaban se recolocan sin volver a descargarse.
+- La comprobación de una playlist descargada (§7.11) es una petición por apertura, nunca en
+  bucle, con el mismo hilo de detalles y después de las páginas que pide la lista; abierta
+  otra vez antes de 60 s, se reutiliza la anterior. «Canciones que te gustan» no pide nada:
+  usa la lista entera que ya trajo su primera carga. Las pistas van como ids de 16 bytes.
+  La diferencia se calcula al llegar la lista y al cambiar las descargas, no por frame.
 - En los resultados, la pantalla superior solo marca `dirty` cuando cambia el tipo o el
   foco, llega una imagen, rueda un texto (§5.15) o empieza y acaba el empujón de la franja
   (§5.17). Nada por frame: el audio no da tirones al recorrer la lista.

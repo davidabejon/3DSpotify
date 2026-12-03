@@ -127,4 +127,9 @@ int downloads_active_share(void);
 /* A downloaded track as the lists and the detail views take it. */
 void downloads_track_to_sp(const dl_track *d, sp_track *s);
 
+/* A line in downloads.log, for what other modules do with the downloads
+ * (a playlist's sync check). URIs and numbers only, never a token. */
+void downloads_log(const char *fmt, ...)
+	__attribute__((format(printf, 1, 2)));
+
 #endif

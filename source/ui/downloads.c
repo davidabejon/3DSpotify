@@ -148,7 +148,7 @@ static uint64_t now_ms(void)
 /* downloads.log beside the config: what the engine did, one line per
  * event, so a download seen on the console can be explained afterwards.
  * URIs and outcomes only; never a key, a token or a signed URL. */
-static void dlog(const char *fmt, ...)
+static void vlog(const char *fmt, va_list args)
 {
 	char path[300];
 	cfg_dir(path, sizeof(path));
@@ -158,12 +158,25 @@ static void dlog(const char *fmt, ...)
 	if (!f)
 		return;
 	fprintf(f, "[%llu] ", (unsigned long long)now_ms());
-	va_list args;
-	va_start(args, fmt);
 	vfprintf(f, fmt, args);
-	va_end(args);
 	fputc('\n', f);
 	fclose(f);
+}
+
+static void dlog(const char *fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	vlog(fmt, args);
+	va_end(args);
+}
+
+void downloads_log(const char *fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	vlog(fmt, args);
+	va_end(args);
 }
 
 static void changed(void)

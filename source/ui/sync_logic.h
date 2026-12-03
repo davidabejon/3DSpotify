@@ -23,6 +23,18 @@ typedef struct {
 	int extra;     /* on the card, no longer on the service */
 } sync_diff;
 
+/* Where the check of a downloaded collection is (details.h). */
+typedef enum {
+	SYNC_NONE,      /* not asked for: not downloaded, or offline */
+	SYNC_WAITING,   /* asked for, waiting for the worker */
+	SYNC_RUNNING,
+	SYNC_DONE,      /* the diff is known */
+	SYNC_FAILED     /* the list did not come: it can be asked again */
+} sync_state;
+
+/* A check this recent is reused when the same collection opens again. */
+#define SYNC_FRESH_MS 60000
+
 static inline int sync_gid_cmp(const void *a, const void *b)
 {
 	return memcmp(a, b, 16);

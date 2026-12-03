@@ -195,6 +195,7 @@ const char *const lang_strings_es[STR_COUNT] = {
 	[STR_DL_COLL_WAITING] = "Preparando la descarga...",
 	[STR_DL_COLL_PROGRESS_FMT] = "Descargando %d de %d",
 	[STR_DL_DONE] = "Descargado",
+	[STR_DL_COLL_CHANGED] = "La playlist ha cambiado",
 	[STR_HINT_DOWNLOAD] = "Descargar",
 	[STR_SETTINGS_DOWNLOADS] = "Descargas",
 	[STR_SETTINGS_DOWNLOADS_FMT] = "Descargas (%d en cola)",
