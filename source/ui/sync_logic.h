@@ -157,13 +157,11 @@ static inline dl_head dl_collection_head(bool pending, bool known, int done,
 }
 
 /* Whether the left button acts: asking for a failed check again, or a
- * sync that would bring tracks (missing, or failed to download). */
+ * sync (it brings what is missing or failed, and deletes what is gone). */
 static inline bool dl_head_left_enabled(const dl_head *h)
 {
-	if (h->layout != DL_HEAD_TWO)
-		return false;
-	return h->left == DL_LEFT_RECHECK ||
-	       (h->left == DL_LEFT_SYNC && (h->a > 0 || h->failed > 0));
+	return h->layout == DL_HEAD_TWO &&
+	       (h->left == DL_LEFT_RECHECK || h->left == DL_LEFT_SYNC);
 }
 
 /* Collection `c`'s tracks as gids, in its order, up to `max`. Returns how

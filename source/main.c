@@ -2266,16 +2266,28 @@ static void download_collection(const detail_doc *doc)
 }
 
 /* "Sync" over a downloaded playlist: after a failed check, the check
- * again; else what it lacks downloaded, in its place. */
+ * again; else the copy on the card left as the list its check read: what
+ * is gone deleted, what it lacks downloaded, in its place. The track that
+ * plays keeps its file until the next start. */
 static void sync_collection(const detail_doc *doc)
 {
-	if (details_sync(doc->uri, NULL, NULL) == SYNC_FAILED) {
+	sync_state checked = details_sync(doc->uri, NULL, NULL);
+	if (checked == SYNC_FAILED) {
 		details_sync_retry(doc->uri);
 		return;
 	}
+	const uint8_t (*keep)[16] = NULL;
+	int n = checked == SYNC_DONE ? details_sync_gids(doc->uri, &keep) : 0;
+	const sp_track *playing = player_track();
+	int pruned = 0;
 	str_id said = downloads_sync_collection(collection_kind(doc), doc->uri,
-	                                        doc->title, doc->art);
-	view_detail_notice(said, good_news(said));
+	                                        doc->title, doc->art, keep, n,
+	                                        playing ? playing->uri : NULL,
+	                                        &pruned);
+	if (said == STR_DL_SYNC_PRUNED_FMT)
+		view_detail_notice_count(said, pruned, true);
+	else
+		view_detail_notice(said, good_news(said));
 }
 
 /* A detail is on top of the active tab: its view has the input. */

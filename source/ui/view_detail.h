@@ -111,6 +111,8 @@ void view_detail_set_offline(bool on);
 /* A bubble (5.9) with what a download action did; `ok` picks the note
  * icon, else the error one. */
 void view_detail_notice(str_id text, bool ok);
+/* The same with a format that takes one number, `n`. */
+void view_detail_notice_count(str_id fmt, int n, bool ok);
 
 bool view_detail_dirty(const detail_doc *doc);
 

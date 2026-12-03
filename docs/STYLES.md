@@ -1122,15 +1122,20 @@ Error:
   | álbum (no se comprueba) | «Descargado» | descargada | deshabilitado |
   | comprobándose | «Comprobando...» | en cola | deshabilitado |
   | la comprobación falló | «Sincronizar» | sincronizar | la repite |
-  | con diferencias (o pistas con error) | «Sincronizar (+3 -1)» | sincronizar | sincroniza si falta alguna o alguna falló |
+  | con diferencias (o pistas con error) | «Sincronizar (+3 -1)» | sincronizar | sincroniza; si va a borrar, pide una segunda A |
   | igual que en Spotify | «Sincronizada» | descargada | deshabilitado |
 
   «+3» son las que faltan y «-1» las que sobran; si no caben, el texto se recorta con «...»
   y la ficha de arriba da los números (§7.12). «Sincronizar» deja la copia de la SD como
-  la playlist ahora: vuelve a poner en cola las pistas con error, descarga solo las que
-  faltan (las demás no se vuelven a pedir ni a nombrar), cada una en su sitio, y ordena la
-  copia como la playlist; la burbuja dice «Sincronizando la descarga» y el botón pasa por
-  «Preparando...» y «Descargando 13 de 15» hasta «Sincronizada». Las canciones que el
+  la playlist ahora: borra las que ya no están (de la SD solo si no siguen como canción
+  suelta o en otra descarga; una en cola o descargándose se cancela; la que suena conserva
+  su fichero hasta el siguiente arranque), vuelve a poner en cola las pistas con error,
+  descarga solo las que faltan (las demás no se vuelven a pedir ni a nombrar), cada una en
+  su sitio, y ordena la copia como la playlist. Si va a borrar alguna, la primera A saca la
+  burbuja «Pulsa A otra vez para sincronizar» y otra A en 2 s sincroniza; si solo descarga,
+  actúa a la primera. La burbuja dice «Sincronizando la descarga» si puso algo en cola, o
+  «Sincronizada · borradas: 2» si solo borró; el botón pasa por «Preparando...» y
+  «Descargando 13 de 15» hasta «Sincronizada». Las canciones que el
   usuario borró de la descarga no vuelven; las que Spotify no deja nombrar quedan fuera sin
   contar como «faltan». Las claves salen del mismo cupo que las demás descargas (§9).
   «Borrar» responde siempre, también mientras se

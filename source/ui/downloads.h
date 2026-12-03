@@ -68,15 +68,23 @@ str_id downloads_add_track_keyed(const sp_track *t, const uint8_t key[16],
 str_id downloads_add_collection(dl_coll_kind kind, const char *uri,
                               const char *name, const char *art);
 
-/* "Sync" on an album or playlist on the card: its failed tracks back in
- * the queue, and the collection resolved again, as when it was first
- * downloaded but naming only the tracks it lacks. Those it does not have
- * are added in their place, except the ones the user deleted from it;
- * those the service will not name are left out (downloads_logic.h); and
- * its tracks take the service's order. STR_DL_SYNCING, or as
- * downloads_add_collection. */
+/* "Sync" on an album or playlist on the card, to leave it as the service
+ * lists it now. With `keep` (the list as its check read it, `n` gids, in
+ * its order; details_sync_gids), the tracks no longer in it leave the
+ * collection at once -- and the card, unless something else wants them;
+ * one queued or downloading is cancelled; `spare`'s file (the track that
+ * plays, may be NULL) waits for the sweep at the next start -- and the
+ * rest takes its order; `*pruned` gets how many left. Then its failed
+ * tracks go back to the queue and, if it lacks any track, it is resolved
+ * again, as when it was first downloaded but naming only those: added in
+ * their place, except the ones the user deleted from it, and those the
+ * service will not name left out (downloads_logic.h). STR_DL_SYNCING when
+ * something was queued, STR_DL_SYNC_PRUNED_FMT (with `*pruned`) when it
+ * only deleted, or as downloads_add_collection. */
 str_id downloads_sync_collection(dl_coll_kind kind, const char *uri,
-                                 const char *name, const char *art);
+                                 const char *name, const char *art,
+                                 const uint8_t (*keep)[16], int n,
+                                 const char *spare, int *pruned);
 
 /* What the player needs to play a download from the card, instead of the
  * network: the file, its key as stored (wrapped) and the salt that opens

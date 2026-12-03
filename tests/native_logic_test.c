@@ -1968,10 +1968,13 @@ static void test_download_buttons(void)
 	                       0);
 	assert(h.left == DL_LEFT_SYNC && h.a == 0 && h.b == 0 && h.failed == 2);
 	assert(dl_head_left_enabled(&h));
-	/* A sync acts when it would bring tracks. */
+	/* A sync acts when it would bring tracks, or delete them. */
 	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 2,
 	                       0);
 	assert(dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 0,
+	                       2);
+	assert(h.left == DL_LEFT_SYNC && dl_head_left_enabled(&h));
 	h = dl_collection_head(false, true, 0, 0, 0, true, true, SYNC_DONE, 0, 0);
 	assert(h.left == DL_LEFT_SYNCED);
 
@@ -4575,7 +4578,9 @@ static void test_downloads_prune(void)
 	dl_add_excl(idx, cp, g6, DL_EXCL_UNAVAILABLE);
 	dl_add_excl(idx, cq, g6, DL_EXCL_USER);
 
-	/* The service lists 4, 5 and 8 now. */
+	/* The service lists 4, 5 and 8 now. 1 was downloading: it goes all
+	 * the same (the engine stops its download). */
+	idx->tracks[0].state = DL_ACTIVE;
 	uint8_t keep[3][16];
 	sync_test_gid(4, keep[0]);
 	sync_test_gid(5, keep[1]);

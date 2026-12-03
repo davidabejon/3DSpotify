@@ -1013,16 +1013,69 @@ str_id downloads_add_collection(dl_coll_kind kind, const char *uri,
 	return STR_DL_ADDED;
 }
 
-str_id downloads_sync_collection(dl_coll_kind kind, const char *uri,
-                                 const char *name, const char *art)
+static void stop_if_running(const char *uri);
+
+/* Deletes the files of tracks that just left the index, except the one
+ * the worker writes (reap_job deletes it once stopped) and `spare`, the
+ * one that plays: deleting a file the player has open is left to the
+ * sweep at the next start (dl_store_sweep). */
+static void delete_orphans(char (*orphans)[SP_URI_MAX], int n,
+                           const char *spare)
 {
+	for (int i = 0; i < n; i++) {
+		stop_if_running(orphans[i]);
+		if (job_thread && strcmp(job.uri, orphans[i]) == 0)
+			continue;
+		if (spare && strcmp(spare, orphans[i]) == 0)
+			continue;
+		dl_store_remove_track(orphans[i]);
+	}
+}
+
+/* Whether the service's list (`keep`, `n`) names a track collection `c`
+ * neither has nor leaves out. */
+static bool lacks_any(int c, const uint8_t (*keep)[16], int n)
+{
+	static uint8_t known[DL_REFS_MAX + DL_EXCL_MAX][16];
+	int k = dl_collection_known(idx, c, known,
+	                            (int)(sizeof(known) / sizeof(known[0])));
+	for (int i = 0; i < n; i++)
+		if (!sync_sorted_has((const uint8_t (*)[16])known, k, keep[i]))
+			return true;
+	return false;
+}
+
+str_id downloads_sync_collection(dl_coll_kind kind, const char *uri,
+                                 const char *name, const char *art,
+                                 const uint8_t (*keep)[16], int n,
+                                 const char *spare, int *pruned)
+{
+	*pruned = 0;
 	if (!uri || !uri[0])
 		return STR_DL_NOT_READY;
 	str_id why = claim();
 	if (why != STR_COUNT)
 		return why;
-	/* Its failed tracks go back to the queue. */
 	int c = dl_find_collection(idx, uri);
+	bool lacks = true;
+	if (c >= 0 && keep) {
+		/* What the list no longer has leaves the card, and the rest takes
+		 * its order now; what is missing is resolved below. */
+		static char orphans[COLL_TRACKS_MAX][SP_URI_MAX];
+		int before = dl_collection_gids(idx, c, NULL, 0);
+		int gone = dl_collection_prune(idx, c, keep, n, orphans,
+		                               COLL_TRACKS_MAX);
+		delete_orphans(orphans, gone < COLL_TRACKS_MAX ? gone
+		                                               : COLL_TRACKS_MAX,
+		               spare);
+		dl_collection_set_order(idx, c, keep, n);
+		*pruned = before - dl_collection_gids(idx, c, NULL, 0);
+		lacks = lacks_any(c, keep, n);
+		dlog("%s: sync, %d out of it, %d off the card", uri, *pruned, gone);
+		sd_full = false;
+		changed();
+	}
+	/* Its failed tracks go back to the queue. */
 	int again = 0;
 	for (int i = 0; c >= 0 && i < idx->ref_count; i++) {
 		int t = idx->refs[i].track;
@@ -1038,8 +1091,10 @@ str_id downloads_sync_collection(dl_coll_kind kind, const char *uri,
 		sd_full = false;
 		changed();
 	}
-	str_id said = downloads_add_collection(kind, uri, name, art);
 	dlog("%s: sync, %d failed tracks queued again", uri, again);
+	if (!lacks)
+		return again ? STR_DL_SYNCING : STR_DL_SYNC_PRUNED_FMT;
+	str_id said = downloads_add_collection(kind, uri, name, art);
 	return said == STR_DL_ADDED ? STR_DL_SYNCING : said;
 }
 

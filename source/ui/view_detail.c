@@ -106,6 +106,8 @@ static int sync_missing, sync_extra;
 static int dl_frames;
 static lang_id dl_lang = LANG_COUNT;
 static str_id notice_id = STR_COUNT, notice_parsed = STR_COUNT;
+/* The number a notice's format takes (view_detail_notice_count), or -1. */
+static int notice_arg = -1, notice_arg_parsed = -1;
 static bool notice_ok;
 /* An album's or playlist's list has its download buttons over it, which
  * the D-pad reaches up from the first row (detail_header_focus). */
@@ -399,7 +401,7 @@ static int label_width(ui_rect button)
 static void parse_download(const detail_doc *doc)
 {
 	if (same_label(dl_parsed, dl_now) && dl_lang == lang_get() &&
-	    notice_parsed == notice_id)
+	    notice_parsed == notice_id && notice_arg_parsed == notice_arg)
 		return;
 	C2D_TextBufClear(dl_buf);
 	char label[96];
@@ -418,12 +420,18 @@ static void parse_download(const detail_doc *doc)
 		C2D_TextOptimize(&dl_right_text);
 	}
 	if (notice_id != STR_COUNT) {
-		ui_parse(&notice_text, dl_buf, tr(notice_id));
+		char said[96];
+		if (notice_arg >= 0)
+			snprintf(said, sizeof(said), tr(notice_id), notice_arg);
+		else
+			snprintf(said, sizeof(said), "%s", tr(notice_id));
+		ui_parse(&notice_text, dl_buf, said);
 		C2D_TextOptimize(&notice_text);
 	}
 	dl_parsed = dl_now;
 	dl_lang = lang_get();
 	notice_parsed = notice_id;
+	notice_arg_parsed = notice_arg;
 }
 
 /* The buttons over a list after `next`'s state: which act, and the focus
@@ -547,10 +555,22 @@ static list_frame skeleton_frame(const detail_doc *doc)
 	return has_header(doc) ? list_frame_under_button() : list_frame_full();
 }
 
-static bool remove_armed(void)
+/* "Press A again to ..." (`confirm`) shows: the next press acts. */
+static bool armed(str_id confirm)
 {
 	return bubble_frames >= 0 && bubble == BUBBLE_NOTICE &&
-	       notice_id == STR_DL_REMOVE_CONFIRM;
+	       notice_id == confirm;
+}
+
+static bool remove_armed(void)
+{
+	return armed(STR_DL_REMOVE_CONFIRM);
+}
+
+/* Either confirmation waits for its second press. */
+static bool any_armed(void)
+{
+	return remove_armed() || armed(STR_DL_SYNC_CONFIRM);
 }
 
 /* A or a tap on the track's download button. Removing asks first: the
@@ -569,13 +589,22 @@ static detail_action download_action(void)
 }
 
 /* A or a tap on a button over the list: download it all; once on the
- * card, sync it (the left one) or, after a second press, delete it. */
+ * card, sync it (the left one) or, after a second press, delete it. A
+ * sync that would delete songs asks for a second press too. */
 static detail_action header_action(detail_header_slot slot)
 {
 	if (dl_now.layout == DL_HEAD_DOWNLOAD)
 		return DETAIL_ACTION_DOWNLOAD_ALL;
-	if (dl_now.layout == DL_HEAD_TWO && slot == HEADER_LEFT)
-		return DETAIL_ACTION_SYNC;
+	if (dl_now.layout == DL_HEAD_TWO && slot == HEADER_LEFT) {
+		if (dl_now.kind != DL_LEFT_SYNC || dl_now.b <= 0)
+			return DETAIL_ACTION_SYNC;
+		if (armed(STR_DL_SYNC_CONFIRM)) {
+			bubble_frames = -1;
+			return DETAIL_ACTION_SYNC;
+		}
+		view_detail_notice(STR_DL_SYNC_CONFIRM, true);
+		return DETAIL_ACTION_NONE;
+	}
 	if (remove_armed()) {
 		bubble_frames = -1;
 		return DETAIL_ACTION_REMOVE_ALL;
@@ -744,7 +773,7 @@ static void tick(void)
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_tick(&press_glyph[i]);
 	/* "Press A again" waits for that press longer than a bubble shows. */
-	int shown = remove_armed() ? CONFIRM_FRAMES : BUBBLE_SHOW;
+	int shown = any_armed() ? CONFIRM_FRAMES : BUBBLE_SHOW;
 	if (bubble_frames >= 0 && ++bubble_frames >= shown)
 		bubble_frames = -1;
 	if (mode == MODE_LOADING || loading_more)
@@ -1046,7 +1075,13 @@ void view_detail_set_offline(bool on)
 
 void view_detail_notice(str_id text, bool ok)
 {
-	notice_id = text;
+	view_detail_notice_count(text, -1, ok);
+}
+
+void view_detail_notice_count(str_id fmt, int n, bool ok)
+{
+	notice_id = fmt;
+	notice_arg = n;
 	notice_ok = ok;
 	bubble = BUBBLE_NOTICE;
 	bubble_frames = 0;
