@@ -1272,7 +1272,9 @@ botones con el foco en «Descargas».
   `t_cuerpo` · `texto`, «Canciones: 48 · Álbumes: 3 · Playlists: 2», «Ocupado: 312 MB»
   y «Libre en la SD: 5,1 GB»; debajo, en `t_cabeza` · `texto_2`, el estado de la cola:
   «Descargando», «Nada pendiente», «En pausa», «La tarjeta SD está llena» o «Sin
-  conexión». El espacio libre se lee al abrir y cada 10 s, no en cada frame.
+  conexión». El espacio libre se pide al abrir y cada 10 s, no en cada frame, y en otro
+  hilo: con una descarga escribiendo, la SD puede tardar segundos en contestar y la
+  interfaz no la espera. Hasta la primera respuesta, «Libre en la SD: ...».
 - Solo pide frame al pulsar, al cambiar las descargas y con el porcentaje (§9).
 
 ### 7.14 Descargas en Inicio

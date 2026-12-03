@@ -153,6 +153,11 @@ bool downloads_pending_info(int i, const char **uri, const char **name,
  * the count on the Settings button. Counted again only when the
  * generation changes. */
 int downloads_waiting(void);
+/* The SD card's free space, for the manager: asked in the background
+ * (the card can take seconds to answer while a download writes to it),
+ * and the last answer read without waiting. False until one came. */
+void downloads_refresh_free(void);
+bool downloads_free_bytes(uint64_t *bytes);
 /* The share of the track downloading now, 0 when none is. */
 int downloads_active_share(void);
 /* A downloaded track as the lists and the detail views take it. */

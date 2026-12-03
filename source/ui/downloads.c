@@ -147,6 +147,14 @@ static uint64_t save_after;
 
 static unsigned generation;
 
+/* The SD card's free space, asked by a thread of its own: the card can
+ * take seconds to answer while a download writes to it, and the main
+ * thread never waits for it (STYLES.md 9). */
+static Thread free_thread;
+static volatile bool free_done;
+static uint64_t free_read, free_known;
+static bool free_valid;
+
 static void secure_clear(void *data, size_t len)
 {
 	volatile unsigned char *p = data;
@@ -221,6 +229,43 @@ static void load_worker(void *arg)
 		dl_store_sweep(idx);
 	__sync_synchronize();
 	load_done = true;
+}
+
+static void free_worker(void *arg)
+{
+	(void)arg;
+	free_read = dl_store_free_bytes();
+	__sync_synchronize();
+	free_done = true;
+}
+
+static void reap_free(void)
+{
+	if (!free_thread || !free_done)
+		return;
+	__sync_synchronize();
+	threadJoin(free_thread, U64_MAX);
+	threadFree(free_thread);
+	free_thread = NULL;
+	free_known = free_read;
+	free_valid = true;
+}
+
+void downloads_refresh_free(void)
+{
+	reap_free();
+	if (free_thread)
+		return;
+	free_done = false;
+	free_thread = threadCreate(free_worker, NULL, IO_STACK,
+	                           background_priority(), -2, false);
+}
+
+bool downloads_free_bytes(uint64_t *bytes)
+{
+	reap_free();
+	*bytes = free_known;
+	return free_valid;
 }
 
 static void save_worker(void *arg)
@@ -322,6 +367,8 @@ static void track_worker(dl_job *j)
 		goto out;
 	}
 
+	/* Asked here, not on the main thread: the card may be slow to say. */
+	j->free_bytes = dl_store_free_bytes();
 	char part[340];
 	dl_store_track_path(j->uri, true, part, sizeof(part));
 	int rc = track_save_download(ts, part, &j->stop, &j->done_bytes,
@@ -821,7 +868,6 @@ static void start_next(uint64_t now)
 	memcpy(job.salt, idx->salt, sizeof(job.salt));
 	snprintf(job.art_small, sizeof(job.art_small), "%s", d->art_small);
 	snprintf(job.art_large, sizeof(job.art_large), "%s", d->art_large);
-	job.free_bytes = dl_store_free_bytes();
 	if (!start_job())
 		return;
 	dlog("%s: start (%s, allowance %d)", job.uri,
@@ -904,6 +950,11 @@ void downloads_exit(void)
 		threadJoin(save_thread, U64_MAX);
 		threadFree(save_thread);
 		save_thread = NULL;
+	}
+	if (free_thread) {
+		threadJoin(free_thread, U64_MAX);
+		threadFree(free_thread);
+		free_thread = NULL;
 	}
 	if (dirty && loaded) {
 		char err[96];

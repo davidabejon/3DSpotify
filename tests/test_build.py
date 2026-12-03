@@ -1031,7 +1031,16 @@ class BuildTests(unittest.TestCase):
         tick = body(view, "static void tick(void)")
         self.assertIn("share_frames >= SHARE_FRAMES", tick)
         self.assertIn("free_frames >= FREE_FRAMES", tick)
-        self.assertIn("dl_store_free_bytes()", tick)
+        self.assertIn("downloads_refresh_free()", tick)
+        # The card answers slowly while a download writes to it: the main
+        # thread never asks it itself, the manager nor the engine.
+        self.assertNotIn("dl_store_free_bytes(", view)
+        engine = (build.ROOT / "ui" / "downloads.c").read_text(
+            encoding="utf-8")
+        self.assertNotIn("dl_store_free_bytes(",
+                         body(engine, "static void start_next("))
+        self.assertIn("free_read = dl_store_free_bytes();",
+                      body(engine, "static void free_worker("))
         # Its covers come through the thumbnail pool like any list's.
         self.assertIn("thumbs_client_frame(&thumbs);", view)
 
