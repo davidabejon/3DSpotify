@@ -11,6 +11,7 @@
  *   P2 the whole list in one request (from=0&length=500, no attributes):
  *      bytes, ms, whether it fits http3ds's default cap; then ten pages of
  *      50 on the same link, for comparison, and the detail's first page.
+ *      Then sp_playlist_gids_s, which must give the same list.
  *   P3 the list against the index's R lines for that collection: what is
  *      on the service and not in the index, and the other way round.
  *   P4 a copy of a downloaded .enc, opened as the player opens it: is it
@@ -442,6 +443,30 @@ static void step_list(http_session *s, pass *p)
 	say("P2 detail page: HTTP %d, %.0f ms\n", st, ms);
 }
 
+/* The function the app uses: it must give the list P2 measured. */
+static void step_gids(http_session *s, const pass *p)
+{
+	if (liked)
+		return;
+	static uint8_t gids[LIST_MAX][16];
+	int count = 0, total = 0;
+	char err[160];
+	double t0 = now_ms();
+	int rc = sp_playlist_gids_s(s, net.token, target, LIST_MAX, gids, &count,
+	                            &total, err, sizeof(err));
+	double ms = now_ms() - t0;
+	int agree = 0;
+	for (int i = 0; rc == 0 && i < count && i < p->count; i++) {
+		uint8_t g[16];
+		if (sp_gid_from_id(p->uris[i] + 14, g) && memcmp(g, gids[i], 16) == 0)
+			agree++;
+	}
+	say("P2 sp_playlist_gids_s: rc %d, %d tracks of %d, %.0f ms; %d of %d "
+	    "agree\n", rc, count, total, ms, agree, p->count);
+	if (rc != 0)
+		note("   %s\n", err);
+}
+
 /* ------------------------------------------------------------ comparisons */
 
 static bool in_list(const pass *p, const char *uri)
@@ -598,6 +623,7 @@ int main(int argc, char **argv)
 		} else {
 			step_revision(s, &passes[0]);
 			step_list(s, &passes[0]);
+			step_gids(s, &passes[0]);
 			step_compare_index(&passes[0]);
 			step_open_delete();
 			say("\nEdit the playlist on another device: add a song, remove "
@@ -605,6 +631,7 @@ int main(int argc, char **argv)
 			if (wait_a()) {
 				step_revision(s, &passes[1]);
 				step_list(s, &passes[1]);
+				step_gids(s, &passes[1]);
 				compare_passes(&passes[0], &passes[1], "after the edit");
 				if (!liked) {
 					say("\nNow rename it only. Then A (B skips).\n");

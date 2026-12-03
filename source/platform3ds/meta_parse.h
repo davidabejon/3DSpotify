@@ -145,6 +145,17 @@ int  sp_parse_rootlist(const uint8_t *body, size_t len, sp_playlist_ref *out,
 void sp_parse_playlist(const uint8_t *body, size_t len, const char *uri,
                        int max_tracks, sp_playlist_info *out);
 
+/* The same answer as its tracks' gids only, 16 bytes each where a URI
+ * takes 40, with no page limit: what syncing a download compares. Appends
+ * to `gids` from gids[*count], stopping once `*count` reaches `max`;
+ * episodes and local files are skipped as in sp_parse_playlist. `*items`
+ * gets how many items this answer's range held as read (where the next
+ * one starts), `*total` (may be NULL) the playlist's length, every kind
+ * included. */
+void sp_parse_playlist_gids(const uint8_t *body, size_t len,
+                            uint8_t (*gids)[16], int max, int *count,
+                            int *items, int *total);
+
 /* The /recently-played/v3 JSON: {"playContexts":[{"uri":"spotify:...",
  * "lastPlayedTime":..., "lastPlayedTrackUri":...}, ...]}. Keeps the
  * spotify:playlist: contexts in the order sent (most recent first),

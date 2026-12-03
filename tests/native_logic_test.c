@@ -624,6 +624,30 @@ static void test_meta_parse_playlist(void)
 	sp_parse_playlist(body.p, body.len, pl_uri, 0, &pl);
 	assert(pl.track_count == 0 && pl.items == 0 && pl.total_tracks == 1275);
 
+	/* The same answer as gids: tracks only, in order, no page limit. */
+	static uint8_t gids[40][16];
+	int count = 0, read = 0, total = 0;
+	sp_parse_playlist_gids(body.p, body.len, gids, 40, &count, &read,
+	                       &total);
+	assert(count == 28 && read == 30 && total == 1275);
+	uint8_t want[16];
+	assert(sp_gid_from_id("0000000000000000000003", want));
+	assert(memcmp(gids[1], want, 16) == 0);
+	assert(sp_gid_from_id("0000000000000000000029", want));
+	assert(memcmp(gids[27], want, 16) == 0);
+	/* Full: reading stops, and `items` says where the next range starts.
+	 * A second answer appends after what the first gave. */
+	count = 0;
+	sp_parse_playlist_gids(body.p, body.len, gids, 5, &count, &read, NULL);
+	assert(count == 5 && read == 7);
+	sp_parse_playlist_gids(body.p, body.len, gids, 8, &count, &read,
+	                       &total);
+	assert(count == 8 && read == 5 && total == 1275);
+	assert(sp_gid_from_id("0000000000000000000000", want));
+	assert(memcmp(gids[5], want, 16) == 0);
+	assert(sp_gid_from_id("0000000000000000000004", want));
+	assert(memcmp(gids[7], want, 16) == 0);
+
 	/* The DJ: lexicon format attributes and no items. */
 	static uint8_t fa_s[64], dj_attrs_s[160], dj_s[200];
 	pb fa, dj_attrs, dj;
