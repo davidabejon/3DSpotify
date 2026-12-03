@@ -2249,23 +2249,28 @@ static void download_from_detail(const sp_track *t)
 	view_detail_notice(said, good_news(said));
 }
 
-/* Whether an album or a playlist is on the card whole. */
-static bool downloaded_whole(const char *uri)
+/* An album's or playlist's kind, as the downloads take it. */
+static dl_coll_kind collection_kind(const detail_doc *doc)
 {
-	bool pending;
-	int done, count;
-	return downloads_collection_state(uri, &pending, &done, &count) &&
-	       dl_collection_button(pending, true, done, count) ==
-	       DL_COLL_BUTTON_DONE;
+	bool album = doc->kind == DETAIL_ALBUM ||
+	             (doc->kind == DETAIL_OFFLINE_COLLECTION && doc->offline_album);
+	return album ? DL_COLL_ALBUM : DL_COLL_PLAYLIST;
 }
 
 /* An album's or playlist's button over its list. */
 static void download_collection(const detail_doc *doc)
 {
-	str_id said = downloads_add_collection(
-		doc->kind == DETAIL_ALBUM ? DL_COLL_ALBUM : DL_COLL_PLAYLIST,
-		doc->uri, doc->title, doc->art);
+	str_id said = downloads_add_collection(collection_kind(doc), doc->uri,
+	                                       doc->title, doc->art);
 	view_detail_notice(said, good_news(said));
+}
+
+/* "Sync" over a downloaded playlist: after a failed check, the check
+ * again. */
+static void sync_collection(const detail_doc *doc)
+{
+	if (details_sync(doc->uri, NULL, NULL) == SYNC_FAILED)
+		details_sync_retry(doc->uri);
 }
 
 /* A detail is on top of the active tab: its view has the input. */
@@ -2322,7 +2327,15 @@ static void detail_input(spotify_session *session, u32 down)
 	case DETAIL_ACTION_REMOVE_ALL: {
 		char uri[SP_URI_MAX];
 		snprintf(uri, sizeof(uri), "%s", doc->uri);
-		/* The level shows nothing any more: back to where it came from. */
+		if (doc->kind != DETAIL_OFFLINE_COLLECTION) {
+			/* The playlist or album stays on screen: its button says
+			 * "Download" again. */
+			downloads_remove(uri);
+			view_detail_notice(STR_DL_REMOVED, true);
+			break;
+		}
+		/* The copy on the card shows nothing any more: back to where it
+		 * came from. */
 		details_back(active_tab);
 		downloads_remove(uri);
 		switch_tab(active_tab);
@@ -2330,6 +2343,9 @@ static void detail_input(spotify_session *session, u32 down)
 			view_detail_notice(STR_DL_REMOVED, true);
 		break;
 	}
+	case DETAIL_ACTION_SYNC:
+		sync_collection(doc);
+		break;
 	case DETAIL_ACTION_RETRY:
 		details_retry(active_tab);
 		break;
@@ -2348,15 +2364,7 @@ static void detail_input(spotify_session *session, u32 down)
 		download_from_detail(track);
 		break;
 	case DETAIL_ACTION_DOWNLOAD_ALL:
-		if (doc->kind != DETAIL_ALBUM && doc->kind != DETAIL_PLAYLIST)
-			break;
-		if (downloaded_whole(doc->uri)) {
-			/* "Downloaded": the copy on the card, with no network. */
-			details_open_offline_collection(active_tab, doc->uri);
-			switch_tab(active_tab);
-		} else {
-			download_collection(doc);
-		}
+		download_collection(doc);
 		break;
 	default:
 		break;

@@ -337,7 +337,8 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   aviso, idioma, nota musical, inicio (casa), reproducción (ecualizador), ajustes
   (engranaje), aleatorio (dos flechas cruzadas) y, para las descargas, descargar (flecha a
   una bandeja), descargada (check), en cola (reloj), álbum (disco), playlist (líneas),
-  sin conexión (Wi-Fi tachado) y cruceta izquierda/derecha (dos triángulos opuestos de
+  sin conexión (Wi-Fi tachado), sincronizar (dos medios aros con punta de flecha), borrar
+  (aspa) y cruceta izquierda/derecha (dos triángulos opuestos de
   4×7 px, macizos, para el glifo de la barra de botones).
 - Embeberlos como arrays C generados (mismo patrón que `ca_bundle.c`).
 - El logotipo no es un icono: se carga en tiempo de ejecución desde `romfs:/gfx/logo.png`
@@ -1100,12 +1101,43 @@ Error:
  └──────────────────────────┘
 ```
 
-  El botón dice «Descargar álbum» o «Descargar playlist» (también «Canciones que te
-  gustan»), «Preparando la descarga...» mientras se resuelve en pistas, «Descargando 8 de
-  12» y «Descargado»; solo el primero responde (§6.1). El foco empieza en la primera fila;
-  arriba desde ella llega al botón (si responde) y abajo vuelve a la lista, donde estaba.
-  Con el foco en el botón ninguna fila lo muestra, A descarga y la barra es
-  `[A] Elegir [Y] ... [B] Volver`. Tocar una fila devuelve el foco a la lista sin reproducir.
+  Sin descargar, el botón dice «Descargar álbum» o «Descargar playlist» (también «Canciones
+  que te gustan») y, mientras su primera descarga se resuelve en pistas, «Preparando la
+  descarga...» (deshabilitado, §6.1).
+
+  Ya en el índice, el mismo sitio lo ocupan dos botones secundarios: el izquierdo de 200 px
+  (x 8..208) y «Borrar» con el icono de borrar a la derecha (x 216..312), a `e2`:
+
+```
+ │ [⟳  Sincronizar (+3 -1)  ] [✕ Borrar] │ 36..68
+```
+
+  El izquierdo dice, por orden de precedencia:
+
+  | Estado | Texto | Icono | A |
+  |--------|-------|-------|---|
+  | resolviéndose otra vez (al sincronizar) | «Preparando...» | en cola | deshabilitado |
+  | con pistas en cola o descargándose | «Descargando 8 de 12» | en cola | deshabilitado |
+  | sin conexión | «Sincronizar» | sincronizar | deshabilitado |
+  | álbum (no se comprueba) | «Descargado» | descargada | deshabilitado |
+  | comprobándose | «Comprobando...» | en cola | deshabilitado |
+  | la comprobación falló | «Sincronizar» | sincronizar | la repite |
+  | con diferencias (o pistas con error) | «Sincronizar (+3 -1)» | sincronizar | deshabilitado por ahora |
+  | igual que en Spotify | «Sincronizada» | descargada | deshabilitado |
+
+  «+3» son las que faltan y «-1» las que sobran; si no caben, el texto se recorta con «...»
+  y la ficha de arriba da los números (§7.12). «Borrar» responde siempre, también mientras se
+  descarga (lo cancela): pide una segunda A («Pulsa A otra vez para borrar»); la playlist
+  sigue en pantalla, su botón vuelve a «Descargar playlist» y una burbuja dice «Descarga
+  borrada».
+
+  El foco empieza en la primera fila; arriba desde ella llega al botón izquierdo si
+  responde, si no al derecho; izquierda y derecha pasan de uno a otro (saltando el que no
+  responde) y abajo vuelve a la lista, donde estaba. Un botón que deja de responder con el
+  foco encima lo pasa al otro, o a la lista. Con el foco en un botón ninguna fila lo
+  muestra, A hace lo del botón y la barra es `[A] Elegir [Y] ... [B] Volver`. Tocar un botón
+  que responde hace lo de A (con su confirmación). Tocar una fila devuelve el foco a la
+  lista sin reproducir.
 - Playlist descargada (también «Canciones que te gustan»): al abrirla con conexión se
   comprueba en segundo plano qué canciones tiene ahora, después de la primera página, y se
   comparan con las de la SD: «faltan» las que están en la playlist y no en la copia (salvo
@@ -1153,7 +1185,9 @@ Error:
   disponible en inglés» en `t_meta` · `texto_2`, que no se desplaza.
   - Playlist: «Playlist» / «11 canciones» o «100 de 312 canciones» (crece con cada
     página). Sin propietario: el
-    servicio solo da un id de usuario opaco.
+    servicio solo da un id de usuario opaco. Descargada y comprobada (§7.11), una línea
+    más, «Nuevas: 3 · Ya no están: 1», solo si alguna no es 0 (también en su copia de la
+    SD, §7.14).
   - Cargando o con error: su estado como título.
 - Vista previa de un resultado de búsqueda (§7.4): se hace con los datos de la fila, sin
   pedir nada salvo la imagen, así que no hay recuentos ni año que contar:
@@ -1234,9 +1268,11 @@ botones con el foco en «Descargas».
 - Colección descargada: como el detalle de álbum o playlist (§7.11, filas con número para
   un álbum y con miniatura para una playlist), con todas sus pistas; las que aún no están en
   la SD van con la variante sin descargar (§5.3) y la cruceta las salta. Reproducir pone en
-  la cola solo las que están en la SD. Encima, el botón fijo de §7.11 dice «Borrar descarga»
-  y pide una segunda A («Pulsa A otra vez para borrar»); al borrar se vuelve al nivel
-  anterior. «Descargado» en el detalle de un álbum o playlist abre esta vista.
+  la cola solo las que están en la SD. Encima, con conexión, los dos botones de §7.11
+  («Sincronizar» y «Borrar»); sin conexión, uno a todo el ancho, «Borrar descarga». Borrar
+  pide una segunda A («Pulsa A otra vez para borrar») y vuelve al nivel anterior. Es la
+  única forma de ver una colección sin conexión: el detalle en línea ya reproduce desde la
+  SD lo descargado.
 - Las dos vistas se actualizan solas cuando cambian las descargas.
 - Sin nada descargado: «Todavía no hay nada descargado».
 - Superior (§7.12): «Descargas» con «Canciones: N · Álbumes y playlists: M»; una colección,

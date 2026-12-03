@@ -86,6 +86,80 @@ static inline sync_diff sync_compare(const uint8_t (*remote)[16], int nr,
 	return d;
 }
 
+/* ------------------------------------------------ the buttons over a list
+ *
+ * What the buttons over an album's or playlist's list say (STYLES.md
+ * 7.11). Not in the index: one button, "Download playlist" (or album),
+ * or, while its first download is resolved into tracks, "Preparing the
+ * download...". In the index: two, the left one below and "Delete" on the
+ * right, which is always enabled and deletes (or cancels) it whole. */
+typedef enum {
+	DL_HEAD_DOWNLOAD,     /* one, full width: download it */
+	DL_HEAD_WAITING,      /* one: its first download being resolved */
+	DL_HEAD_TWO           /* two: `left` and Delete */
+} dl_head_layout;
+
+typedef enum {
+	DL_LEFT_PREPARING,    /* "Preparing...": resolved again (a sync) */
+	DL_LEFT_PROGRESS,     /* "Downloading 8 of 12" (a of b) */
+	DL_LEFT_CHECKING,     /* "Checking...": its check is on its way */
+	DL_LEFT_SYNC,         /* "Sync (+3 -1)" (a missing, b extra) */
+	DL_LEFT_SYNCED,       /* "Up to date" */
+	DL_LEFT_RECHECK,      /* "Sync": the check failed, A asks again */
+	DL_LEFT_OFFLINE,      /* "Sync", with no connection to check */
+	DL_LEFT_DONE          /* an album, never checked: "Downloaded" */
+} dl_head_left;
+
+typedef struct {
+	dl_head_layout layout;
+	dl_head_left   left;
+	int            a, b;
+} dl_head;
+
+/* `pending`, `known`, `done` of `count` and `waiting` (queued or
+ * downloading) are downloads_collection_state's; `checkable`: a playlist,
+ * not an album; `s`, `missing` and `extra`, details_sync's. For one in the
+ * index: being resolved again first, then tracks waiting, then no
+ * connection, then an album, then the check. Tracks that failed (done <
+ * count with none waiting) want a sync too: it queues them again. */
+static inline dl_head dl_collection_head(bool pending, bool known, int done,
+                                         int count, int waiting,
+                                         bool checkable, bool online,
+                                         sync_state s, int missing, int extra)
+{
+	dl_head h = { DL_HEAD_TWO, DL_LEFT_SYNCED, 0, 0 };
+	if (!known) {
+		h.layout = pending ? DL_HEAD_WAITING : DL_HEAD_DOWNLOAD;
+		return h;
+	}
+	if (pending) {
+		h.left = DL_LEFT_PREPARING;
+	} else if (waiting > 0) {
+		h.left = DL_LEFT_PROGRESS;
+		h.a = done;
+		h.b = count;
+	} else if (!online) {
+		h.left = DL_LEFT_OFFLINE;
+	} else if (!checkable) {
+		h.left = DL_LEFT_DONE;
+	} else if (s == SYNC_FAILED) {
+		h.left = DL_LEFT_RECHECK;
+	} else if (s != SYNC_DONE) {
+		h.left = DL_LEFT_CHECKING;
+	} else if (missing > 0 || extra > 0 || done < count) {
+		h.left = DL_LEFT_SYNC;
+		h.a = missing;
+		h.b = extra;
+	}
+	return h;
+}
+
+/* Whether the left button acts: asking for a failed check again. */
+static inline bool dl_head_left_enabled(const dl_head *h)
+{
+	return h->layout == DL_HEAD_TWO && h->left == DL_LEFT_RECHECK;
+}
+
 /* Collection `c`'s tracks as gids, in its order, up to `max`. Returns how
  * many it holds, which may be more than `max`. */
 static inline int dl_collection_gids(const dl_index *idx, int c,

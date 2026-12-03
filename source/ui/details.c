@@ -666,9 +666,9 @@ static bool checkable(const detail_doc *d)
 	if (!playlist || !downloads_online())
 		return false;
 	bool pending;
-	int done, count;
-	return downloads_collection_state(d->uri, &pending, &done, &count) &&
-	       !pending;
+	int done, count, queued;
+	return downloads_collection_state(d->uri, &pending, &done, &count,
+	                                  &queued) && !pending;
 }
 
 /* An entry of `uri` in `state`, other than `not`, or NULL. */

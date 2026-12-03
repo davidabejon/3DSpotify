@@ -1503,16 +1503,51 @@ static void test_detail_buttons(void)
 	assert(detail_focus_move(DETAIL_BUTTON_ARTIST, 0, all) ==
 	       DETAIL_BUTTON_ARTIST);
 
-	/* An album's list and the button over it: up from the first row only,
-	 * down back to the list; a disabled button never holds the focus. */
-	assert(detail_header_focus(false, 0, -1, true));
-	assert(!detail_header_focus(false, 1, -1, true));
-	assert(!detail_header_focus(false, 0, 1, true));
-	assert(!detail_header_focus(false, 0, -1, false));
-	assert(detail_header_focus(true, 0, -1, true));
-	assert(detail_header_focus(true, 3, 0, true));
-	assert(!detail_header_focus(true, 0, 1, true));
-	assert(!detail_header_focus(true, 0, 0, false));
+	/* An album's list and the buttons over it: up from the first row only,
+	 * to the left one when it acts, else the right; left and right between
+	 * them; down back to the list; a disabled button never holds the
+	 * focus. */
+	const bool both[HEADER_SLOTS] = { true, true };
+	const bool left[HEADER_SLOTS] = { true, false };
+	const bool right[HEADER_SLOTS] = { false, true };
+	const bool neither[HEADER_SLOTS] = { false, false };
+	assert(detail_header_focus(HEADER_NONE, 0, 0, -1, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_NONE, 0, 0, -1, right) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_NONE, 0, 0, -1, neither) ==
+	       HEADER_NONE);
+	assert(detail_header_focus(HEADER_NONE, 1, 0, -1, both) == HEADER_NONE);
+	assert(detail_header_focus(HEADER_NONE, 0, 0, 1, both) == HEADER_NONE);
+	assert(detail_header_focus(HEADER_NONE, 0, 1, 0, both) == HEADER_NONE);
+	assert(detail_header_focus(HEADER_LEFT, 0, 1, 0, both) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, -1, 0, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 1, 0, both) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_LEFT, 0, -1, 0, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, -1, 0, right) ==
+	       HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_LEFT, 0, 0, -1, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_LEFT, 3, 0, 0, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 0, 1, both) == HEADER_NONE);
+	/* The focused one turned disabled: the other, or the list. */
+	assert(detail_header_focus(HEADER_LEFT, 0, 0, 0, right) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 0, 0, left) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_LEFT, 0, 0, 0, neither) ==
+	       HEADER_NONE);
+
+	/* One button at full width, or two: 8..208 and 216..312, e2 apart. */
+	ui_rect whole = list_header_button_rect();
+	ui_rect one = detail_header_rect(HEADER_LEFT, false);
+	assert(one.x == whole.x && one.w == whole.w && one.y == whole.y);
+	ui_rect l = detail_header_rect(HEADER_LEFT, true);
+	ui_rect r = detail_header_rect(HEADER_RIGHT, true);
+	assert(l.x == 8 && l.x + l.w == 208 && r.x == 216 && r.x + r.w == 312);
+	assert(l.y == whole.y && r.y == whole.y && l.h == TOUCH_MIN &&
+	       r.h == TOUCH_MIN);
+	assert(detail_header_hit(l.x + 1, l.y + 1, true, both) == HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, both) == HEADER_RIGHT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, left) == HEADER_NONE);
+	assert(detail_header_hit(210, l.y + 1, true, both) == HEADER_NONE);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, left) == HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, right) == HEADER_NONE);
 }
 
 /* The list under an album's or playlist's download button: three rows
@@ -1889,18 +1924,51 @@ static void test_download_buttons(void)
 	assert(!dl_button_enabled(DL_BUTTON_PROGRESS));
 	assert(!dl_button_enabled(DL_BUTTON_HELD));
 
-	assert(dl_collection_button(false, false, 0, 0) ==
-	       DL_COLL_BUTTON_DOWNLOAD);
-	assert(dl_collection_button(true, false, 0, 0) ==
-	       DL_COLL_BUTTON_WAITING);
-	/* Waiting to be resolved again wins over what the index holds. */
-	assert(dl_collection_button(true, true, 12, 12) ==
-	       DL_COLL_BUTTON_WAITING);
-	assert(dl_collection_button(false, true, 8, 12) ==
-	       DL_COLL_BUTTON_PROGRESS);
-	assert(dl_collection_button(false, true, 12, 12) ==
-	       DL_COLL_BUTTON_DONE);
-	assert(dl_collection_button(false, true, 0, 0) == DL_COLL_BUTTON_DONE);
+	/* The buttons over a list. Not on the card: one. */
+	dl_head h = dl_collection_head(false, false, 0, 0, 0, true, true,
+	                               SYNC_NONE, 0, 0);
+	assert(h.layout == DL_HEAD_DOWNLOAD);
+	h = dl_collection_head(true, false, 0, 0, 0, true, true, SYNC_NONE, 0, 0);
+	assert(h.layout == DL_HEAD_WAITING);
+	/* On the card: two, the left one by precedence. Resolved again (a
+	 * sync) first, then tracks waiting, then no connection, an album, and
+	 * the check. */
+	h = dl_collection_head(true, true, 12, 12, 0, true, true, SYNC_DONE, 3,
+	                       1);
+	assert(h.layout == DL_HEAD_TWO && h.left == DL_LEFT_PREPARING);
+	h = dl_collection_head(false, true, 8, 12, 4, true, false, SYNC_DONE, 3,
+	                       1);
+	assert(h.left == DL_LEFT_PROGRESS && h.a == 8 && h.b == 12);
+	h = dl_collection_head(false, true, 12, 12, 0, true, false, SYNC_DONE, 3,
+	                       1);
+	assert(h.left == DL_LEFT_OFFLINE && !dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, false, true, SYNC_NONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_DONE && !dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_WAITING,
+	                       0, 0);
+	assert(h.left == DL_LEFT_CHECKING);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_RUNNING,
+	                       0, 0);
+	assert(h.left == DL_LEFT_CHECKING);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_NONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_CHECKING);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_FAILED,
+	                       0, 0);
+	assert(h.left == DL_LEFT_RECHECK && dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 3,
+	                       1);
+	assert(h.left == DL_LEFT_SYNC && h.a == 3 && h.b == 1);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_SYNCED && !dl_head_left_enabled(&h));
+	/* Tracks that failed, none waiting: a sync queues them again. */
+	h = dl_collection_head(false, true, 10, 12, 0, true, true, SYNC_DONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_SYNC && h.a == 0 && h.b == 0);
+	h = dl_collection_head(false, true, 0, 0, 0, true, true, SYNC_DONE, 0, 0);
+	assert(h.left == DL_LEFT_SYNCED);
 
 	/* The player's icon: right of the album link, a TOUCH_MIN square
 	 * SP_1 from it, ending at the margin, on the links' second row. */

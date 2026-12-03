@@ -88,10 +88,12 @@ bool downloads_local_track(const char *uri, downloads_local *out);
 bool downloads_track_state(const char *uri, dl_state *state, int *pct,
                            bool *standalone);
 /* An album or a playlist: `pending` while it waits to be resolved into
- * tracks; otherwise `done` of the `count` tracks the index holds for it are
- * on the card. False when it is neither waiting nor in the index. */
+ * tracks (the first time, or again for a sync); `done` of the `count`
+ * tracks the index holds for it are on the card, and `waiting` are queued
+ * or downloading. Returns whether it is in the index: `pending` may be
+ * true either way. */
 bool downloads_collection_state(const char *uri, bool *pending, int *done,
-                                int *count);
+                                int *count, int *waiting);
 /* The index, NULL while loading, unreadable, or another account's. */
 const dl_index *downloads_index(void);
 /* Bumped on every change, as home_feed_generation. */

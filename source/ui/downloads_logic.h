@@ -1099,23 +1099,7 @@ static inline bool dl_button_enabled(dl_button b)
 	       b == DL_BUTTON_REMOVE;
 }
 
-/* An album's or a playlist's button: download it all; it is being
- * resolved into tracks; "8 of 12"; all on the card. Only DOWNLOAD acts. */
-typedef enum {
-	DL_COLL_BUTTON_DOWNLOAD,
-	DL_COLL_BUTTON_WAITING,
-	DL_COLL_BUTTON_PROGRESS,
-	DL_COLL_BUTTON_DONE
-} dl_coll_button;
-
-static inline dl_coll_button dl_collection_button(bool pending, bool known,
-                                                  int done, int count)
-{
-	if (pending)
-		return DL_COLL_BUTTON_WAITING;
-	if (!known)
-		return DL_COLL_BUTTON_DOWNLOAD;
-	return done >= count ? DL_COLL_BUTTON_DONE : DL_COLL_BUTTON_PROGRESS;
-}
+/* An album's or a playlist's buttons are sync_logic.h's (dl_collection_head):
+ * they depend on its check against the service. */
 
 #endif

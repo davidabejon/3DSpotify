@@ -948,21 +948,22 @@ bool downloads_track_state(const char *uri, dl_state *state, int *pct,
 }
 
 bool downloads_collection_state(const char *uri, bool *pending_out,
-                                int *done, int *count)
+                                int *done, int *count, int *waiting)
 {
 	*pending_out = false;
-	*done = *count = 0;
+	*done = *count = *waiting = 0;
 	if (!usable() || !uri)
 		return false;
 	for (int i = 0; i < pending_count; i++)
 		if (strcmp(pending[i].uri, uri) == 0 && pending[i].failures >= 0) {
 			*pending_out = true;
-			return true;
+			break;
 		}
 	int c = dl_find_collection(idx, uri);
 	if (c < 0)
 		return false;
 	dl_collection_progress(idx, c, done, count);
+	*waiting = dl_collection_waiting(idx, c);
 	return true;
 }
 
