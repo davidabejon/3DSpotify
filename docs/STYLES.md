@@ -1046,6 +1046,13 @@ Error:
   | falló | «Reintentar descarga» | la vuelve a poner en cola |
   | en la SD | «Borrar descarga» | burbuja «Pulsa A otra vez para borrar»; otra A en 2 s la borra |
   | en la SD por un álbum o playlist | «Descargado» | deshabilitado: se quita con ellos |
+  | ...y abierta desde ese álbum o playlist descargado | «Borrar de esta descarga» | burbuja «Pulsa A otra vez para borrar»; otra A en 2 s la saca de esa descarga |
+
+  Sacarla de una descarga la borra de la SD solo si ninguna otra descarga la quiere (ni como
+  canción suelta), funciona sin conexión y no la trae de vuelta al sincronizar (§7.11): se
+  recuerda hasta borrar la descarga entera. Burbuja «Descarga borrada»; desde el detalle en
+  línea el botón pasa a «Descargar» (descargarla entonces la deja como canción suelta), y
+  desde su copia en la SD (§7.14) se vuelve a ella.
 
   Una burbuja (§5.9) dice lo que pasó («Añadida a descargas», o por qué no). Si el botón se
   deshabilita con el foco encima (al ponerla en cola), el foco vuelve a «Reproducir».
@@ -1281,7 +1288,8 @@ botones con el foco en «Descargas».
 - Colección descargada: como el detalle de álbum o playlist (§7.11, filas con número para
   un álbum y con miniatura para una playlist), con todas sus pistas; las que aún no están en
   la SD van con la variante sin descargar (§5.3) y la cruceta las salta. Reproducir pone en
-  la cola solo las que están en la SD. Encima, con conexión, los dos botones de §7.11
+  la cola solo las que están en la SD. X en una canción abre su detalle con «Borrar de esta
+  descarga» (§7.10). Encima, con conexión, los dos botones de §7.11
   («Sincronizar» y «Borrar»); sin conexión, uno a todo el ancho, «Borrar descarga». Borrar
   pide una segunda A («Pulsa A otra vez para borrar») y vuelve al nivel anterior. Es la
   única forma de ver una colección sin conexión: el detalle en línea ya reproduce desde la

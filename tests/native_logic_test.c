@@ -1910,16 +1910,35 @@ static void test_offline_owner(void)
 
 static void test_download_buttons(void)
 {
-	assert(dl_track_button(false, DL_DONE, true) == DL_BUTTON_DOWNLOAD);
-	assert(dl_track_button(true, DL_QUEUED, true) == DL_BUTTON_QUEUED);
-	assert(dl_track_button(true, DL_ACTIVE, false) == DL_BUTTON_PROGRESS);
-	assert(dl_track_button(true, DL_FAILED, true) == DL_BUTTON_RETRY);
-	assert(dl_track_button(true, DL_DONE, true) == DL_BUTTON_REMOVE);
-	/* On the card for an album only: removed with the album. */
-	assert(dl_track_button(true, DL_DONE, false) == DL_BUTTON_HELD);
+	for (int in = 0; in < 2; in++) {
+		/* Opened from a collection that holds it or not, the same until
+		 * it is on the card for collections only. */
+		assert(dl_track_button(false, DL_DONE, true, in) ==
+		       DL_BUTTON_DOWNLOAD);
+		assert(dl_track_button(false, DL_DONE, false, in) ==
+		       DL_BUTTON_DOWNLOAD);
+		assert(dl_track_button(true, DL_QUEUED, true, in) ==
+		       DL_BUTTON_QUEUED);
+		assert(dl_track_button(true, DL_QUEUED, false, in) ==
+		       DL_BUTTON_QUEUED);
+		assert(dl_track_button(true, DL_ACTIVE, false, in) ==
+		       DL_BUTTON_PROGRESS);
+		assert(dl_track_button(true, DL_FAILED, true, in) ==
+		       DL_BUTTON_RETRY);
+		assert(dl_track_button(true, DL_FAILED, false, in) ==
+		       DL_BUTTON_RETRY);
+		/* On its own too: off the card, as before. */
+		assert(dl_track_button(true, DL_DONE, true, in) == DL_BUTTON_REMOVE);
+	}
+	/* On the card for an album only: removed with the album, or out of
+	 * the one it was opened from. */
+	assert(dl_track_button(true, DL_DONE, false, false) == DL_BUTTON_HELD);
+	assert(dl_track_button(true, DL_DONE, false, true) ==
+	       DL_BUTTON_REMOVE_FROM);
 	assert(dl_button_enabled(DL_BUTTON_DOWNLOAD));
 	assert(dl_button_enabled(DL_BUTTON_RETRY));
 	assert(dl_button_enabled(DL_BUTTON_REMOVE));
+	assert(dl_button_enabled(DL_BUTTON_REMOVE_FROM));
 	assert(!dl_button_enabled(DL_BUTTON_QUEUED));
 	assert(!dl_button_enabled(DL_BUTTON_PROGRESS));
 	assert(!dl_button_enabled(DL_BUTTON_HELD));

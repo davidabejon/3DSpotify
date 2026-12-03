@@ -1348,7 +1348,7 @@ static player_info player_snapshot(void)
 		            dl.stream.dl_done &&
 		            dl.stream.len > SPOTIFY_OGG_HEADER && duration > 0,
 		.error = player.error,
-		.saved = dl_track_button(dl_known, dl_now, dl_alone),
+		.saved = dl_track_button(dl_known, dl_now, dl_alone, false),
 		.saved_pct = dl_pct,
 		.offline = !net_online,
 	};
@@ -2225,16 +2225,19 @@ static void download_playing(void)
 }
 
 /* The track detail's download button, as it is now: download (or retry),
- * or remove. Queued and downloading tracks have it disabled. */
-static void download_from_detail(const sp_track *t)
+ * remove, or take it out of the download it was opened from. Queued and
+ * downloading tracks have it disabled. */
+static void download_from_detail(const detail_doc *doc, const sp_track *t)
 {
 	if (!t)
 		return;
 	dl_state state = DL_QUEUED;
 	bool alone = false;
 	bool known = downloads_track_state(t->uri, &state, NULL, &alone);
+	bool in_coll = downloads_track_in_collection(doc->from_coll, t->uri);
+	const sp_track *playing = player_track();
 	str_id said;
-	switch (dl_track_button(known, state, alone)) {
+	switch (dl_track_button(known, state, alone, in_coll)) {
 	case DL_BUTTON_DOWNLOAD:
 	case DL_BUTTON_RETRY:
 		said = download_track(t);
@@ -2242,6 +2245,17 @@ static void download_from_detail(const sp_track *t)
 	case DL_BUTTON_REMOVE:
 		downloads_remove(t->uri);
 		said = STR_DL_REMOVED;
+		break;
+	case DL_BUTTON_REMOVE_FROM:
+		downloads_remove_from_collection(doc->from_coll, t->uri,
+		                                 playing ? playing->uri : NULL);
+		said = STR_DL_REMOVED;
+		/* The copy on the card it came from no longer lists it: back to
+		 * it. Online the detail stays, its button saying "Download". */
+		if (doc->from_card) {
+			details_back(active_tab);
+			switch_tab(active_tab);
+		}
 		break;
 	default:
 		return;
@@ -2323,9 +2337,26 @@ static void detail_input(spotify_session *session, u32 down)
 		 * to play. */
 		int from, n;
 		if (details_track_span(doc, &from, &n) && doc->selected >= from &&
-		    doc->selected < from + n)
+		    doc->selected < from + n) {
+			/* From a downloaded album or playlist: the track's download
+			 * button can take it out of that one. */
+			bool held = doc->kind == DETAIL_OFFLINE_COLLECTION ||
+			            ((doc->kind == DETAIL_ALBUM ||
+			              doc->kind == DETAIL_PLAYLIST) &&
+			             downloads_track_in_collection(
+			                 doc->uri, doc->tracks[doc->selected].uri));
+			char coll[SP_URI_MAX];
+			snprintf(coll, sizeof(coll), "%s", held ? doc->uri : "");
+			bool card = doc->kind == DETAIL_OFFLINE_COLLECTION;
 			details_open_track(active_tab, doc->tracks + from, n,
 			                   doc->selected - from, false);
+			detail_doc *opened = details_top(active_tab);
+			if (opened && opened != doc && opened->kind == DETAIL_TRACK) {
+				snprintf(opened->from_coll, sizeof(opened->from_coll), "%s",
+				         coll);
+				opened->from_card = card && held;
+			}
+		}
 		switch_tab(active_tab);
 		break;
 	}
@@ -2378,7 +2409,7 @@ static void detail_input(spotify_session *session, u32 down)
 		toggle_shuffle();
 		break;
 	case DETAIL_ACTION_DOWNLOAD:
-		download_from_detail(track);
+		download_from_detail(doc, track);
 		break;
 	case DETAIL_ACTION_DOWNLOAD_ALL:
 		download_collection(doc);

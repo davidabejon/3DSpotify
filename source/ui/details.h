@@ -96,6 +96,11 @@ typedef struct {
 	 * search result, or the radio playing): "Play" starts a radio from it
 	 * instead of queueing the list. */
 	bool single;
+	/* DETAIL_TRACK opened from a downloaded album or playlist (online, or
+	 * its copy on the card when `from_card`): its URI, so the download
+	 * button can take the track out of it. Empty otherwise. */
+	char from_coll[SP_URI_MAX];
+	bool from_card;
 	sp_track inline_tracks[DETAIL_MAX_TRACKS];
 	sp_track *owned;
 	/* DETAIL_PLAYLIST paging: the first item not read yet; whether items

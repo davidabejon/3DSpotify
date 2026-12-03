@@ -125,6 +125,17 @@ void downloads_retry(const char *uri);
 /* A track or a collection off the card. A track a collection still holds
  * stays for it. */
 void downloads_remove(const char *uri);
+/* Whether the downloaded album or playlist `coll_uri` holds the track. */
+bool downloads_track_in_collection(const char *coll_uri,
+                                   const char *track_uri);
+/* A track out of one album's or playlist's download: that collection
+ * leaves it out from now on, also when synced (downloads_logic.h), until
+ * the whole download is deleted. Its file goes unless something else
+ * wants the track; `spare` (the track that plays, may be NULL) keeps its
+ * file until the sweep at the next start. */
+void downloads_remove_from_collection(const char *coll_uri,
+                                      const char *track_uri,
+                                      const char *spare);
 void downloads_set_paused(bool paused);
 bool downloads_paused(void);
 /* The queue stopped because the card is full. */

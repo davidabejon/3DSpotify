@@ -1215,6 +1215,40 @@ void downloads_remove(const char *uri)
 	changed();
 }
 
+bool downloads_track_in_collection(const char *coll_uri,
+                                   const char *track_uri)
+{
+	if (!usable() || !coll_uri || !coll_uri[0] || !track_uri)
+		return false;
+	int c = dl_find_collection(idx, coll_uri);
+	int t = dl_find_track(idx, track_uri);
+	for (int i = 0; c >= 0 && t >= 0 && i < idx->ref_count; i++)
+		if (idx->refs[i].coll == c && idx->refs[i].track == t)
+			return true;
+	return false;
+}
+
+void downloads_remove_from_collection(const char *coll_uri,
+                                      const char *track_uri,
+                                      const char *spare)
+{
+	if (!usable() || !coll_uri || !track_uri)
+		return;
+	int c = dl_find_collection(idx, coll_uri);
+	int t = dl_find_track(idx, track_uri);
+	if (c < 0 || t < 0)
+		return;
+	char orphan[1][SP_URI_MAX];
+	snprintf(orphan[0], sizeof(orphan[0]), "%s", track_uri);
+	bool gone = dl_remove_from_collection(idx, c, t);
+	if (gone) {
+		delete_orphans(orphan, 1, spare);
+		sd_full = false;
+	}
+	dlog("%s: out of %s%s", track_uri, coll_uri, gone ? ", off the card" : "");
+	changed();
+}
+
 void downloads_cancel(const char *uri)
 {
 	downloads_remove(uri);

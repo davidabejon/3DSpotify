@@ -1100,18 +1100,23 @@ static inline bool dl_player_busy(bool preparing, bool playing,
 /* ------------------------------------------------------------ buttons */
 
 /* What a track's download button says, and does on A. Only DOWNLOAD,
- * RETRY and REMOVE act; the rest are disabled (STYLES.md 6.1). */
+ * RETRY, REMOVE and REMOVE_FROM act; the rest are disabled (STYLES.md
+ * 6.1). */
 typedef enum {
 	DL_BUTTON_DOWNLOAD,    /* not in the index: queue it */
 	DL_BUTTON_QUEUED,      /* waiting its turn */
 	DL_BUTTON_PROGRESS,    /* downloading, with its share */
 	DL_BUTTON_RETRY,       /* failed: back in the queue */
 	DL_BUTTON_REMOVE,      /* on the card as a song of its own: off it */
-	DL_BUTTON_HELD         /* on the card for an album or playlist only */
+	DL_BUTTON_HELD,        /* on the card for an album or playlist only */
+	DL_BUTTON_REMOVE_FROM  /* ...and opened from one that holds it: out of
+	                        * that download */
 } dl_button;
 
+/* `in_coll`: the track was opened from a downloaded album or playlist that
+ * holds it. */
 static inline dl_button dl_track_button(bool known, dl_state state,
-                                        bool standalone)
+                                        bool standalone, bool in_coll)
 {
 	if (!known)
 		return DL_BUTTON_DOWNLOAD;
@@ -1123,14 +1128,15 @@ static inline dl_button dl_track_button(bool known, dl_state state,
 	case DL_FAILED:
 		return DL_BUTTON_RETRY;
 	default:
-		return standalone ? DL_BUTTON_REMOVE : DL_BUTTON_HELD;
+		return standalone ? DL_BUTTON_REMOVE
+		     : in_coll ? DL_BUTTON_REMOVE_FROM : DL_BUTTON_HELD;
 	}
 }
 
 static inline bool dl_button_enabled(dl_button b)
 {
 	return b == DL_BUTTON_DOWNLOAD || b == DL_BUTTON_RETRY ||
-	       b == DL_BUTTON_REMOVE;
+	       b == DL_BUTTON_REMOVE || b == DL_BUTTON_REMOVE_FROM;
 }
 
 /* An album's or a playlist's buttons are sync_logic.h's (dl_collection_head):

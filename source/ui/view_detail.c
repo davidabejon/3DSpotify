@@ -344,6 +344,9 @@ static void label_string(const detail_doc *doc, char *out, size_t len)
 		case DL_BUTTON_REMOVE:
 			id = STR_DL_REMOVE;
 			break;
+		case DL_BUTTON_REMOVE_FROM:
+			id = STR_DL_REMOVE_FROM;
+			break;
 		case DL_BUTTON_HELD:
 			id = STR_DL_DONE;
 			break;
@@ -497,13 +500,17 @@ static void follow_download(const detail_doc *doc, bool force)
 		bool alone = false;
 		int pct = 0;
 		bool known = downloads_track_state(t->uri, &state, &pct, &alone);
-		next.kind = dl_track_button(known, state, alone);
+		/* Opened from a downloaded album or playlist that holds it: it can
+		 * leave that download. */
+		bool in_coll = downloads_track_in_collection(doc->from_coll, t->uri);
+		next.kind = dl_track_button(known, state, alone, in_coll);
 		if (next.kind == DL_BUTTON_PROGRESS)
 			next.a = pct;
 		/* Removing needs no connection; downloading does. */
 		enabled[DETAIL_BUTTON_DOWNLOAD] = dl_button_enabled(next.kind) &&
 		                                  (!offline ||
-		                                   next.kind == DL_BUTTON_REMOVE);
+		                                   next.kind == DL_BUTTON_REMOVE ||
+		                                   next.kind == DL_BUTTON_REMOVE_FROM);
 		/* Queued by its own press: a disabled button holds no focus. */
 		focus = detail_focus_move(focus, 0, enabled);
 	} else {
@@ -578,7 +585,8 @@ static bool any_armed(void)
  * removes. */
 static detail_action download_action(void)
 {
-	if (dl_now.kind != DL_BUTTON_REMOVE)
+	if (dl_now.kind != DL_BUTTON_REMOVE &&
+	    dl_now.kind != DL_BUTTON_REMOVE_FROM)
 		return DETAIL_ACTION_DOWNLOAD;
 	if (remove_armed()) {
 		bubble_frames = -1;
@@ -1108,6 +1116,7 @@ static icon_id download_icon(const detail_look *look)
 		case DL_BUTTON_QUEUED:
 			return ICON_QUEUED;
 		case DL_BUTTON_REMOVE:
+		case DL_BUTTON_REMOVE_FROM:
 		case DL_BUTTON_HELD:
 			return ICON_DOWNLOADED;
 		default:

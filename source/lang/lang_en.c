@@ -205,6 +205,7 @@ const char *const lang_strings_en[STR_COUNT] = {
 	[STR_DL_SYNCING] = "Syncing the download",
 	[STR_DL_SYNC_CONFIRM] = "Press A again to sync",
 	[STR_DL_SYNC_PRUNED_FMT] = "Synced · deleted: %d",
+	[STR_DL_REMOVE_FROM] = "Delete from this download",
 	[STR_HINT_DOWNLOAD] = "Download",
 	[STR_SETTINGS_DOWNLOADS] = "Downloads",
 	[STR_SETTINGS_DOWNLOADS_FMT] = "Downloads (%d waiting)",

@@ -256,6 +256,7 @@ typedef enum {
 	STR_DL_SYNCING,
 	STR_DL_SYNC_CONFIRM,
 	STR_DL_SYNC_PRUNED_FMT,
+	STR_DL_REMOVE_FROM,
 	STR_HINT_DOWNLOAD,
 	/* The downloads manager in Settings, and its top screen. */
 	STR_SETTINGS_DOWNLOADS,
