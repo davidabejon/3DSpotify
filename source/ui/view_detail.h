@@ -7,8 +7,11 @@
  * last two disabled when the track does not name them -- and
  * "[A] Choose [B] Back". The focus starts on Play. The download button
  * says where the track is (downloads.h): "Download", "Queued",
- * "Downloading 42%", "Retry download", "Remove download", the last asking
- * for a second A while "Press A again to remove" shows.
+ * "Downloading 42%", "Retry download", "Remove download", "Downloaded"
+ * (disabled: there for an album or playlist), or, opened from a downloaded
+ * album or playlist that holds it, "Delete from this download"
+ * (detail_doc's from_coll). Removing asks for a second A while "Press A
+ * again to remove" shows.
  *
  * Album and artist: while loading, skeleton rows under a "Loading..."
  * bubble, B cancelling; if it failed, the notice with the reason and a

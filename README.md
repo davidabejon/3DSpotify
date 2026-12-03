@@ -271,10 +271,21 @@ From a song you can open its detail, and from there its artist and album:
   from the search results, or from the radio playing, a radio from it. The download button
   shows where the song is: **Download**, **Queued**, **Downloading 42%**, **Retry
   download**, **Remove download** (press **A** twice) or **Downloaded** when it came with an
-  album or playlist (remove it with them).
+  album or playlist (remove it with them). Opened from that downloaded album or playlist, it
+  says **Delete from this download** (press **A** twice): the song leaves that download, and
+  the SD card unless something else keeps it, and syncing does not bring it back.
 - **Album and playlist:** a **Download album** / **Download playlist** button above the
-  list downloads them whole; up from the first song reaches it. It then shows the progress
-  ("Downloading 8 of 12") and **Downloaded**, which opens the downloaded copy.
+  list downloads them whole; up from the first song reaches it. Once downloaded, two
+  buttons take its place (left/right between them): on the left, the progress
+  ("Downloading 8 of 12") and then how the copy stands against Spotify, and **Delete** on
+  the right (press **A** twice), which deletes the whole download.
+  A downloaded playlist (Liked Songs too) is checked against Spotify in the background when
+  you open it with a connection: if songs were added or removed elsewhere, a bubble says so,
+  the left button reads **Sync (+3 -1)** (3 missing, 1 no longer in the playlist) and the
+  top screen gives the same numbers. **Sync** downloads only the missing songs, each in its
+  place, deletes the ones no longer there (asking for a second **A** when it deletes), and
+  retries any that failed; otherwise it reads **Up to date**. Albums show **Downloaded**.
+  Offline, **Sync** is disabled and **Delete** still works.
 - **Album:** its tracks, numbered. **Artist:** popular tracks, then their discography
   (albums, singles and EPs, compilations); A on a release opens the album. The button
   on the "Popular tracks" header shows the whole biography on the top screen, to scroll
@@ -315,7 +326,8 @@ without a connection.
   network use for its audio.
 - **Home → Downloads:** your downloaded albums and playlists, then the loose songs, most
   recent first. Open an album or playlist to play it; songs not yet downloaded are dimmed
-  and skipped. Its **Remove download** button (press **A** twice) deletes it.
+  and skipped. Online it has the same **Sync** and **Delete** buttons as its detail;
+  offline, a **Remove download** button (press **A** twice) deletes it.
 - **Settings → Downloads** (the manager): every download by state (downloading, queued,
   failed, downloaded), with the space used and free on the SD card.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
