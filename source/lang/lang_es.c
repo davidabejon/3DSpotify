@@ -203,6 +203,7 @@ const char *const lang_strings_es[STR_COUNT] = {
 	[STR_DL_COLL_PREPARING] = "Preparando...",
 	[STR_DL_REMOVE_SHORT] = "Borrar",
 	[STR_DL_SYNC_DIFF_FMT] = "Nuevas: %d · Ya no están: %d",
+	[STR_DL_SYNCING] = "Sincronizando la descarga",
 	[STR_HINT_DOWNLOAD] = "Descargar",
 	[STR_SETTINGS_DOWNLOADS] = "Descargas",
 	[STR_SETTINGS_DOWNLOADS_FMT] = "Descargas (%d en cola)",

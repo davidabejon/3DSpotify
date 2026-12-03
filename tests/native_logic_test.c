@@ -1966,7 +1966,12 @@ static void test_download_buttons(void)
 	/* Tracks that failed, none waiting: a sync queues them again. */
 	h = dl_collection_head(false, true, 10, 12, 0, true, true, SYNC_DONE, 0,
 	                       0);
-	assert(h.left == DL_LEFT_SYNC && h.a == 0 && h.b == 0);
+	assert(h.left == DL_LEFT_SYNC && h.a == 0 && h.b == 0 && h.failed == 2);
+	assert(dl_head_left_enabled(&h));
+	/* A sync acts when it would bring tracks. */
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 2,
+	                       0);
+	assert(dl_head_left_enabled(&h));
 	h = dl_collection_head(false, true, 0, 0, 0, true, true, SYNC_DONE, 0, 0);
 	assert(h.left == DL_LEFT_SYNCED);
 
@@ -4638,6 +4643,70 @@ static void test_downloads_remove_from_collection(void)
 	assert(dl_collection_waiting(idx, cp) == 0);
 }
 
+static void test_downloads_apply_resolved(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	sync_test_add(idx, cp, 1);
+	sync_test_add(idx, cp, 2);
+	sync_test_add(idx, cp, 3);
+	uint8_t g[16];
+	sync_test_gid(5, g);
+	dl_add_excl(idx, cp, g, DL_EXCL_USER);          /* deleted by the user */
+	sync_test_gid(6, g);
+	dl_add_excl(idx, cp, g, DL_EXCL_UNAVAILABLE);   /* unnamed before */
+
+	/* What a sync need not name: its tracks and its exclusions, sorted. */
+	uint8_t known[8][16];
+	assert(dl_collection_known(idx, cp, known, 8) == 5);
+	for (int i = 1; i < 5; i++)
+		assert(memcmp(known[i - 1], known[i], 16) < 0);
+	sync_test_gid(2, g);
+	assert(sync_sorted_has((const uint8_t (*)[16])known, 5, g));
+	sync_test_gid(7, g);
+	assert(!sync_sorted_has((const uint8_t (*)[16])known, 5, g));
+	assert(dl_collection_known(idx, cp, known, 3) == 3);
+
+	/* The service now: 1 4 5 2 6 7 3 8. Named: 4, 5 (the user deleted
+	 * it: not back), 6 (named at last), 7; 8 left out. */
+	int list[] = { 1, 4, 5, 2, 6, 7, 3, 8 };
+	uint8_t order[8][16], omitted[1][16];
+	for (int i = 0; i < 8; i++)
+		sync_test_gid(list[i], order[i]);
+	sync_test_gid(8, omitted[0]);
+	dl_track named[4] = { sync_test_track(4), sync_test_track(5),
+	                      sync_test_track(6), sync_test_track(7) };
+	assert(dl_apply_resolved(idx, cp, named, 4,
+	                         (const uint8_t (*)[16])order, 8,
+	                         (const uint8_t (*)[16])omitted, 1, 9));
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 6);
+	int expect[] = { 1, 4, 2, 6, 7, 3 };
+	for (int i = 0; i < 6; i++)
+		assert(got[i] == expect[i]);
+	assert(dl_find_track(idx, sync_test_track(5).uri) < 0);
+	sync_test_gid(5, g);
+	assert(idx->excls[dl_find_excl(idx, cp, g)].why == DL_EXCL_USER);
+	sync_test_gid(6, g);
+	assert(!dl_is_excluded(idx, cp, g));
+	sync_test_gid(8, g);
+	assert(idx->excls[dl_find_excl(idx, cp, g)].why == DL_EXCL_UNAVAILABLE);
+	/* New tracks wait their turn. */
+	assert(idx->tracks[dl_find_track(idx, sync_test_track(7).uri)].state ==
+	       DL_QUEUED);
+	/* Compared again, nothing is missing: 8 is left out. */
+	static uint8_t local[8][16], excl[8][16], scratch[32][16];
+	int nl = dl_collection_gids(idx, cp, local, 8);
+	int ne = dl_collection_excl_gids(idx, cp, excl, 8);
+	sync_diff d = sync_compare((const uint8_t (*)[16])order, 8,
+	                           (const uint8_t (*)[16])local, nl,
+	                           (const uint8_t (*)[16])excl, ne, scratch, 32);
+	assert(d.missing == 0 && d.extra == 0);
+	assert(!dl_apply_resolved(idx, 7, named, 4, NULL, 0, NULL, 0, 9));
+}
+
 static void test_sync_compare(void)
 {
 	static uint8_t remote[600][16], local[600][16], excl[8][16];
@@ -5498,6 +5567,7 @@ int main(void)
 	test_downloads_set_order();
 	test_downloads_prune();
 	test_downloads_remove_from_collection();
+	test_downloads_apply_resolved();
 	test_sync_compare();
 	test_downloads_queue_order();
 	test_downloads_owner();

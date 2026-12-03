@@ -68,6 +68,16 @@ str_id downloads_add_track_keyed(const sp_track *t, const uint8_t key[16],
 str_id downloads_add_collection(dl_coll_kind kind, const char *uri,
                               const char *name, const char *art);
 
+/* "Sync" on an album or playlist on the card: its failed tracks back in
+ * the queue, and the collection resolved again, as when it was first
+ * downloaded but naming only the tracks it lacks. Those it does not have
+ * are added in their place, except the ones the user deleted from it;
+ * those the service will not name are left out (downloads_logic.h); and
+ * its tracks take the service's order. STR_DL_SYNCING, or as
+ * downloads_add_collection. */
+str_id downloads_sync_collection(dl_coll_kind kind, const char *uri,
+                                 const char *name, const char *art);
+
 /* What the player needs to play a download from the card, instead of the
  * network: the file, its key as stored (wrapped) and the salt that opens
  * it, and the format. A copy, so the preparation thread can use it. */

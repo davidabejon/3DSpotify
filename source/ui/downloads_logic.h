@@ -545,6 +545,40 @@ static inline bool dl_remove_from_collection(dl_index *idx, int c, int t)
 	return true;
 }
 
+/* An album or playlist resolved into tracks (again, for a sync) into
+ * collection `c`: the `n` tracks named, each added and put in the
+ * collection unless the user deleted it from this download; the `nomit`
+ * the service would not name, left out as DL_EXCL_UNAVAILABLE (so a
+ * playlist with one of them is not out of date for ever); and the
+ * collection in the service's order, the `norder` gids of its list. A
+ * track named now that was left out before is no longer left out. False
+ * when the index is full. */
+static inline bool dl_apply_resolved(dl_index *idx, int c,
+                                     const dl_track *tracks, int n,
+                                     const uint8_t (*order)[16], int norder,
+                                     const uint8_t (*omitted)[16], int nomit,
+                                     uint32_t now)
+{
+	if (c < 0 || c >= idx->coll_count)
+		return false;
+	bool room = true;
+	for (int i = 0; i < n && room; i++) {
+		uint8_t gid[16];
+		bool has_gid = dl_uri_gid(tracks[i].uri, gid);
+		int x = has_gid ? dl_find_excl(idx, c, gid) : -1;
+		if (x >= 0 && idx->excls[x].why == DL_EXCL_USER)
+			continue;
+		if (x >= 0)
+			idx->excls[x] = idx->excls[--idx->excl_count];
+		int t = dl_add_track(idx, &tracks[i], false, now);
+		room = t >= 0 && dl_add_ref(idx, c, t);
+	}
+	for (int i = 0; i < nomit; i++)
+		dl_add_excl(idx, c, omitted[i], DL_EXCL_UNAVAILABLE);
+	dl_collection_set_order(idx, c, order, norder);
+	return room;
+}
+
 /* Collection `c`'s tracks that are queued or downloading. */
 static inline int dl_collection_waiting(const dl_index *idx, int c)
 {

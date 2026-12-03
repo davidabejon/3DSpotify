@@ -2211,7 +2211,7 @@ static str_id download_track(const sp_track *t)
 static bool good_news(str_id said)
 {
 	return said == STR_DL_ADDED || said == STR_DL_ALREADY ||
-	       said == STR_DL_REMOVED;
+	       said == STR_DL_REMOVED || said == STR_DL_SYNCING;
 }
 
 /* X on the Playing tab: the track that plays, kept on the SD card. */
@@ -2266,11 +2266,16 @@ static void download_collection(const detail_doc *doc)
 }
 
 /* "Sync" over a downloaded playlist: after a failed check, the check
- * again. */
+ * again; else what it lacks downloaded, in its place. */
 static void sync_collection(const detail_doc *doc)
 {
-	if (details_sync(doc->uri, NULL, NULL) == SYNC_FAILED)
+	if (details_sync(doc->uri, NULL, NULL) == SYNC_FAILED) {
 		details_sync_retry(doc->uri);
+		return;
+	}
+	str_id said = downloads_sync_collection(collection_kind(doc), doc->uri,
+	                                        doc->title, doc->art);
+	view_detail_notice(said, good_news(said));
 }
 
 /* A detail is on top of the active tab: its view has the input. */

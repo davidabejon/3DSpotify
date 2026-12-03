@@ -202,6 +202,7 @@ const char *const lang_strings_en[STR_COUNT] = {
 	[STR_DL_COLL_PREPARING] = "Preparing...",
 	[STR_DL_REMOVE_SHORT] = "Delete",
 	[STR_DL_SYNC_DIFF_FMT] = "New: %d · Gone: %d",
+	[STR_DL_SYNCING] = "Syncing the download",
 	[STR_HINT_DOWNLOAD] = "Download",
 	[STR_SETTINGS_DOWNLOADS] = "Downloads",
 	[STR_SETTINGS_DOWNLOADS_FMT] = "Downloads (%d waiting)",

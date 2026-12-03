@@ -253,6 +253,7 @@ typedef enum {
 	STR_DL_COLL_PREPARING,
 	STR_DL_REMOVE_SHORT,
 	STR_DL_SYNC_DIFF_FMT,
+	STR_DL_SYNCING,
 	STR_HINT_DOWNLOAD,
 	/* The downloads manager in Settings, and its top screen. */
 	STR_SETTINGS_DOWNLOADS,

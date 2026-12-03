@@ -114,6 +114,7 @@ typedef struct {
 	dl_head_layout layout;
 	dl_head_left   left;
 	int            a, b;
+	int            failed;   /* DL_LEFT_SYNC: tracks a sync queues again */
 } dl_head;
 
 /* `pending`, `known`, `done` of `count` and `waiting` (queued or
@@ -127,7 +128,7 @@ static inline dl_head dl_collection_head(bool pending, bool known, int done,
                                          bool checkable, bool online,
                                          sync_state s, int missing, int extra)
 {
-	dl_head h = { DL_HEAD_TWO, DL_LEFT_SYNCED, 0, 0 };
+	dl_head h = { DL_HEAD_TWO, DL_LEFT_SYNCED, 0, 0, 0 };
 	if (!known) {
 		h.layout = pending ? DL_HEAD_WAITING : DL_HEAD_DOWNLOAD;
 		return h;
@@ -150,14 +151,19 @@ static inline dl_head dl_collection_head(bool pending, bool known, int done,
 		h.left = DL_LEFT_SYNC;
 		h.a = missing;
 		h.b = extra;
+		h.failed = count - done;
 	}
 	return h;
 }
 
-/* Whether the left button acts: asking for a failed check again. */
+/* Whether the left button acts: asking for a failed check again, or a
+ * sync that would bring tracks (missing, or failed to download). */
 static inline bool dl_head_left_enabled(const dl_head *h)
 {
-	return h->layout == DL_HEAD_TWO && h->left == DL_LEFT_RECHECK;
+	if (h->layout != DL_HEAD_TWO)
+		return false;
+	return h->left == DL_LEFT_RECHECK ||
+	       (h->left == DL_LEFT_SYNC && (h->a > 0 || h->failed > 0));
 }
 
 /* Collection `c`'s tracks as gids, in its order, up to `max`. Returns how
@@ -191,6 +197,22 @@ static inline int dl_collection_excl_gids(const dl_index *idx, int c,
 			memcpy(out[n], idx->excls[i].gid, 16);
 		n++;
 	}
+	return n;
+}
+
+/* What resolving collection `c` again need not name: its tracks and its
+ * exclusions, as gids, sorted for sync_sorted_has, up to `max`. Returns
+ * how many went to `out`. */
+static inline int dl_collection_known(const dl_index *idx, int c,
+                                      uint8_t (*out)[16], int max)
+{
+	int n = dl_collection_gids(idx, c, out, max);
+	if (n > max)
+		n = max;
+	int ne = dl_collection_excl_gids(idx, c, out + n, max - n);
+	n += ne < max - n ? ne : max - n;
+	if (n > 1)
+		qsort(out, (size_t)n, 16, sync_gid_cmp);
 	return n;
 }
 

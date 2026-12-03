@@ -1122,11 +1122,18 @@ Error:
   | álbum (no se comprueba) | «Descargado» | descargada | deshabilitado |
   | comprobándose | «Comprobando...» | en cola | deshabilitado |
   | la comprobación falló | «Sincronizar» | sincronizar | la repite |
-  | con diferencias (o pistas con error) | «Sincronizar (+3 -1)» | sincronizar | deshabilitado por ahora |
+  | con diferencias (o pistas con error) | «Sincronizar (+3 -1)» | sincronizar | sincroniza si falta alguna o alguna falló |
   | igual que en Spotify | «Sincronizada» | descargada | deshabilitado |
 
   «+3» son las que faltan y «-1» las que sobran; si no caben, el texto se recorta con «...»
-  y la ficha de arriba da los números (§7.12). «Borrar» responde siempre, también mientras se
+  y la ficha de arriba da los números (§7.12). «Sincronizar» deja la copia de la SD como
+  la playlist ahora: vuelve a poner en cola las pistas con error, descarga solo las que
+  faltan (las demás no se vuelven a pedir ni a nombrar), cada una en su sitio, y ordena la
+  copia como la playlist; la burbuja dice «Sincronizando la descarga» y el botón pasa por
+  «Preparando...» y «Descargando 13 de 15» hasta «Sincronizada». Las canciones que el
+  usuario borró de la descarga no vuelven; las que Spotify no deja nombrar quedan fuera sin
+  contar como «faltan». Las claves salen del mismo cupo que las demás descargas (§9).
+  «Borrar» responde siempre, también mientras se
   descarga (lo cancela): pide una segunda A («Pulsa A otra vez para borrar»); la playlist
   sigue en pantalla, su botón vuelve a «Descargar playlist» y una burbuja dice «Descarga
   borrada».
@@ -1233,7 +1240,8 @@ botones con el foco en «Descargas».
   - En cola: los álbumes y playlists que aún se están preparando («Preparando la
     descarga...»), los que tienen canciones esperando («Descargando 8 de 12»), y después
     las canciones sueltas, en el orden de la cola. Las de un álbum o playlist en cola no
-    salen sueltas: las representa su fila.
+    salen sueltas: las representa su fila. Una playlist que se sincroniza (§7.11) sale aquí
+    igual: «Preparando la descarga...» y luego «Descargando 13 de 15».
   - Con error: todas las que fallaron, con el motivo.
   - Descargadas: álbumes y playlists sin nada en cola («Canciones: 12»; también los que se
     quedaron cortos por canciones con error), y las canciones en la SD que ninguno de ellos
