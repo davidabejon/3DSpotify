@@ -53,6 +53,9 @@ typedef enum {
 	SETTINGS_ID_AUTOSYNC,
 	SETTINGS_ID_RECONNECT,
 	SETTINGS_ID_PAIR,
+	SETTINGS_ID_START_TAB,
+	SETTINGS_ID_LID,
+	SETTINGS_ID_CLEAR_SEARCHES,
 	SETTINGS_ID_COUNT
 } settings_id;
 
@@ -66,8 +69,9 @@ typedef struct {
 	int icon;
 	/* Where a category or a navigation row leads. */
 	settings_page target;
-	/* An action that stops the music asks for a second A while it would
-	 * (view_settings_set_value says when), with this bubble; STR_COUNT
+	/* An action that would undo something (stop the music, delete what
+	 * cannot come back) asks for a second A while it would:
+	 * view_settings_set_value says when, this is the bubble. STR_COUNT
 	 * for one that never asks. */
 	str_id confirm;
 } settings_entry;
@@ -94,6 +98,13 @@ static const settings_entry settings_root_entries[] = {
 static const settings_entry settings_general_entries[] = {
 	{ SETTINGS_ID_LANGUAGE, SETTINGS_KIND_CHOICE, STR_SETTINGS_LANGUAGE,
 	  STR_SETTINGS_DESC_LANGUAGE, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_START_TAB, SETTINGS_KIND_CHOICE, STR_SETTINGS_START_TAB,
+	  STR_SETTINGS_DESC_START_TAB, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_LID, SETTINGS_KIND_CHOICE, STR_SETTINGS_LID,
+	  STR_SETTINGS_DESC_LID, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_CLEAR_SEARCHES, SETTINGS_KIND_ACTION,
+	  STR_SETTINGS_CLEAR_SEARCHES, STR_SETTINGS_DESC_CLEAR_SEARCHES, 0,
+	  SETTINGS_PAGE_ROOT, STR_SETTINGS_CONFIRM_CLEAR_SEARCHES },
 };
 
 static const settings_entry settings_playback_entries[] = {
@@ -196,19 +207,69 @@ static inline str_id settings_page_title(settings_page page)
 
 /* --- The options of each choice ------------------------------------- */
 
-/* Sound: the value is 0 for stereo, 1 for mono. Language: the lang_id. */
+/* The values: the option's index. Language: the lang_id. */
 enum { SETTINGS_SOUND_STEREO, SETTINGS_SOUND_MONO, SETTINGS_SOUND_COUNT };
+/* What closing the lid does with music on: the screens go dark and it
+ * plays on, or the console sleeps as with any game. */
+enum { SETTINGS_LID_PLAY, SETTINGS_LID_SLEEP, SETTINGS_LID_COUNT };
+/* The tab the app opens on (main.c maps them to tabs_logic.h's). */
+enum {
+	SETTINGS_START_HOME,
+	SETTINGS_START_SEARCH,
+	SETTINGS_START_PLAYING,
+	SETTINGS_START_COUNT
+};
+
+/* A choice's options: a name each and, if they say more than the choice,
+ * a description each (NULL for none). */
+typedef struct {
+	settings_id id;
+	int count;
+	const str_id *labels;
+	const str_id *descs;
+} settings_options;
+
+static const str_id settings_sound_labels[SETTINGS_SOUND_COUNT] = {
+	STR_SETTINGS_STEREO, STR_SETTINGS_MONO
+};
+static const str_id settings_sound_descs[SETTINGS_SOUND_COUNT] = {
+	STR_SETTINGS_DESC_STEREO, STR_SETTINGS_DESC_MONO
+};
+static const str_id settings_lid_labels[SETTINGS_LID_COUNT] = {
+	STR_SETTINGS_LID_PLAY, STR_SETTINGS_LID_SLEEP
+};
+static const str_id settings_lid_descs[SETTINGS_LID_COUNT] = {
+	STR_SETTINGS_DESC_LID_PLAY, STR_SETTINGS_DESC_LID_SLEEP
+};
+static const str_id settings_start_labels[SETTINGS_START_COUNT] = {
+	STR_SETTINGS_TAB_HOME, STR_SETTINGS_TAB_SEARCH, STR_SETTINGS_TAB_PLAYING
+};
+
+static const settings_options settings_option_tables[] = {
+	{ SETTINGS_ID_SOUND, SETTINGS_SOUND_COUNT, settings_sound_labels,
+	  settings_sound_descs },
+	{ SETTINGS_ID_LID, SETTINGS_LID_COUNT, settings_lid_labels,
+	  settings_lid_descs },
+	{ SETTINGS_ID_START_TAB, SETTINGS_START_COUNT, settings_start_labels,
+	  NULL },
+};
+
+/* `id`'s table of options; NULL for the language, whose options are the
+ * languages, and for anything that is not a choice. */
+static inline const settings_options *settings_options_of(settings_id id)
+{
+	for (int i = 0; i < SETTINGS_COUNT_OF(settings_option_tables); i++)
+		if (settings_option_tables[i].id == id)
+			return &settings_option_tables[i];
+	return NULL;
+}
 
 static inline int settings_choice_count(settings_id id)
 {
-	switch (id) {
-	case SETTINGS_ID_LANGUAGE:
+	if (id == SETTINGS_ID_LANGUAGE)
 		return LANG_COUNT;
-	case SETTINGS_ID_SOUND:
-		return SETTINGS_SOUND_COUNT;
-	default:
-		return 0;
-	}
+	const settings_options *o = settings_options_of(id);
+	return o ? o->count : 0;
 }
 
 /* Option `i`'s name in the current language. A language is named in its
@@ -219,18 +280,17 @@ static inline const char *settings_choice_label(settings_id id, int i)
 		return "";
 	if (id == SETTINGS_ID_LANGUAGE)
 		return lang_text((lang_id)i, STR_LANG_NAME);
-	return tr(i == SETTINGS_SOUND_MONO ? STR_SETTINGS_MONO
-	                                   : STR_SETTINGS_STEREO);
+	return tr(settings_options_of(id)->labels[i]);
 }
 
 /* What option `i` does, for the top screen; STR_COUNT when it says
  * nothing of its own (the choice's then shows). */
 static inline str_id settings_choice_desc(settings_id id, int i)
 {
-	if (id != SETTINGS_ID_SOUND || i < 0 || i >= SETTINGS_SOUND_COUNT)
+	const settings_options *o = settings_options_of(id);
+	if (!o || !o->descs || i < 0 || i >= o->count)
 		return STR_COUNT;
-	return i == SETTINGS_SOUND_MONO ? STR_SETTINGS_DESC_MONO
-	                                : STR_SETTINGS_DESC_STEREO;
+	return o->descs[i];
 }
 
 #endif

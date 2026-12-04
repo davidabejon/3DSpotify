@@ -3381,6 +3381,33 @@ static void test_settings_model(void)
 	assert(settings_choice_desc(SETTINGS_ID_SOUND, SETTINGS_SOUND_MONO) ==
 	       STR_SETTINGS_DESC_MONO);
 	assert(settings_choice_desc(SETTINGS_ID_LANGUAGE, 0) == STR_COUNT);
+
+	/* General: the language, the tab on start, the lid and the recent
+	 * searches, which fit the page whole; deleting them asks twice. */
+	settings_page_entries(SETTINGS_PAGE_GENERAL, &n);
+	assert(n == 4);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_LANGUAGE) == 0);
+	assert(settings_choice_count(SETTINGS_ID_START_TAB) ==
+	       SETTINGS_START_COUNT);
+	assert(settings_choice_count(SETTINGS_ID_LID) == SETTINGS_LID_COUNT);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_LID, SETTINGS_LID_SLEEP),
+	              tr(STR_SETTINGS_LID_SLEEP)) == 0);
+	assert(settings_choice_desc(SETTINGS_ID_LID, SETTINGS_LID_PLAY) ==
+	       STR_SETTINGS_DESC_LID_PLAY);
+	assert(settings_choice_desc(SETTINGS_ID_START_TAB, 0) == STR_COUNT);
+	assert(settings_find(SETTINGS_ID_CLEAR_SEARCHES, NULL)->confirm ==
+	       STR_SETTINGS_CONFIRM_CLEAR_SEARCHES);
+	/* Every table of options names each of them. */
+	for (int t = 0; t < SETTINGS_COUNT_OF(settings_option_tables); t++) {
+		const settings_options *o = &settings_option_tables[t];
+		assert(settings_find(o->id, NULL)->kind == SETTINGS_KIND_CHOICE);
+		assert(o->count >= 2 && o->count <= SETTINGS_PAGE_MAX);
+		for (int i = 0; i < o->count; i++) {
+			assert(o->labels[i] > 0 && o->labels[i] < STR_COUNT);
+			assert(!o->descs ||
+			       (o->descs[i] > 0 && o->descs[i] < STR_COUNT));
+		}
+	}
 }
 
 static void test_settings_layout(void)

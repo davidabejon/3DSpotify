@@ -140,7 +140,7 @@ pestañas, cada una con su icono:
 | Casa | **Inicio** | Tus playlists recientes, tus descargas y un atajo a la búsqueda. |
 | Lupa | **Búsqueda** | Los últimos resultados, la búsqueda en curso o su error. |
 | Ecualizador | **Reproducción** | La canción que suena, con sus controles. |
-| Engranaje | **Ajustes** | Cuatro categorías: General (idioma), Reproducción (sonido estéreo o mono), Descargas (el gestor y sincronizar al iniciar) y Cuenta (volver a conectar, emparejar otra cuenta). |
+| Engranaje | **Ajustes** | Cuatro categorías: General (idioma, pestaña al abrir, qué hace cerrar la tapa, borrar las búsquedas recientes), Reproducción (sonido estéreo o mono), Descargas (el gestor y sincronizar al iniciar) y Cuenta (volver a conectar, emparejar otra cuenta). |
 
 - Toca una pestaña para abrirla (se activa al levantar el lápiz dentro de ella).
 - **L/R** pasan a la pestaña anterior o siguiente desde cualquier pantalla; **ZL/ZR** (solo
@@ -387,6 +387,11 @@ tocándolas; en cada página, la pantalla superior explica qué hace la opción 
 
 - **General → Idioma** — el idioma de la app (también con **SELECT** desde cualquier
   pestaña).
+- **General → Pestaña al abrir** — Inicio (por defecto), Búsqueda o Reproducción.
+- **General → Al cerrar la tapa** — con música: seguir sonando con las pantallas apagadas
+  (por defecto) o entrar en reposo como cualquier juego, que para la música hasta abrirla.
+- **General → Borrar búsquedas recientes** — vacía la lista que ofrece la pestaña
+  Búsqueda (pulsa **A** dos veces).
 - **Reproducción → Salida de sonido** — estéreo (por defecto) o mono, con los dos canales
   mezclados en cada altavoz; cambia al momento y se recuerda.
 - **Descargas → Gestor de descargas** — abre el gestor de descargas

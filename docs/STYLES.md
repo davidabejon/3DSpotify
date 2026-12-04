@@ -1124,7 +1124,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 
 ```
  Raíz (categorías)
- ├── General ............ Idioma ▸ [selector]
+ ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Al cerrar la tapa ▸ · Borrar búsquedas
  ├── Reproducción ....... Salida de sonido ▸ [selector]
  ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐
  └── Cuenta ............. Volver a conectar · Emparejar otra cuenta
@@ -1157,7 +1157,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 
   | Categoría | Resumen |
   |-----------|---------|
-  | General | el nombre del idioma |
+  | General | el nombre del idioma (su primera fila) |
   | Reproducción | «Estéreo» o «Mono» |
   | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
   | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
@@ -1168,7 +1168,18 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   caben la cabecera y cuatro filas enteras (36 + 32 + 4 + 4 × 36 = 216); con más, la página
   se desplaza por píxeles con la cabecera, sigue al foco y se arrastra (§6.9), con el
   indicador de §5.11.
-  - General: Idioma (elección).
+  - General: Idioma, Pestaña al abrir y Al cerrar la tapa (elecciones), y Borrar
+    búsquedas recientes (acción). Las cuatro llenan la página justa.
+    - Pestaña al abrir: Inicio (por defecto), Búsqueda o Reproducción. Solo cuenta al
+      abrir la app: al volver de reconectar o emparejar, y al arrancar sin conexión (donde
+      Inicio explica por qué), se entra en Inicio.
+    - Al cerrar la tapa: Seguir sonando (por defecto: las pantallas se apagan y la música
+      sigue) o Reposo (la consola duerme como con cualquier juego y la música se para hasta
+      abrirla).
+    - Borrar búsquedas recientes: vacía la lista de la pestaña Búsqueda y la configuración.
+      Si hay alguna, pide una segunda A («Pulsa A otra vez para borrarlas»); al acabar, la
+      burbuja «Búsquedas recientes borradas». Sin ninguna, la burbuja lo dice y no pide
+      nada.
   - Reproducción: Salida de sonido (elección: estéreo o mono). En mono el DSP mezcla los
     dos canales en cada altavoz; si no suena nada, se aplica al empezar la siguiente
     canción.

@@ -137,7 +137,7 @@ icon:
 | House | **Home** | Your recent playlists, your downloads, and a shortcut to search. |
 | Magnifying glass | **Search** | The latest results, the search in progress, or its error. |
 | Equalizer | **Playing** | The current track and its controls. |
-| Gear | **Settings** | Four categories: General (language), Playback (stereo or mono sound), Downloads (the manager and syncing playlists on start) and Account (reconnect, pair another account). |
+| Gear | **Settings** | Four categories: General (language, tab on start, what closing the lid does, clearing recent searches), Playback (stereo or mono sound), Downloads (the manager and syncing playlists on start) and Account (reconnect, pair another account). |
 
 - Tap a tab to open it (it switches when you lift the stylus inside it).
 - **L/R** move to the previous or next tab from any screen; **ZL/ZR** (New 3DS only) do the
@@ -373,6 +373,11 @@ language, the sound, what is queued, the account or "Offline"). Open one with **
 tap; each page says on the top screen what the highlighted option does.
 
 - **General → Language** — the app's language (so does **SELECT** from any tab).
+- **General → Tab on start** — Home (the default), Search or Playing.
+- **General → When the lid closes** — with music on: keep playing with the screens off
+  (the default), or sleep like any game, which stops the music until you open it.
+- **General → Clear recent searches** — empties the list the Search tab offers (press
+  **A** twice).
 - **Playback → Sound output** — stereo (the default) or mono, with both channels mixed
   into each speaker; it switches at once and is remembered.
 - **Downloads → Download manager** — opens the downloads manager

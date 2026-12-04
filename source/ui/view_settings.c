@@ -439,6 +439,11 @@ static void show_bubble(str_id text, int armed)
 	armed_row = armed;
 }
 
+void view_settings_notice(str_id text)
+{
+	show_bubble(text, -1);
+}
+
 /* --- Input ------------------------------------------------------------- */
 
 static settings_event no_event(void)

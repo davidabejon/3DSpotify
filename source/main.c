@@ -203,6 +203,11 @@ static void set_backlights(bool on)
 	gspLcdExit();
 }
 static bool screens_dark;
+/* Settings: closing the lid over music sleeps like any game instead. */
+static bool lid_sleep;
+/* Settings: the tab the app opens on, and whether it has. */
+static app_tab start_tab = TAB_HOME;
+static bool tabs_started;
 /* NDM drops the Wi-Fi when the lid shuts, sleep or not, unless the app
  * holds the connection in the exclusive infrastructure state. */
 static bool ndm_ready;
@@ -266,6 +271,59 @@ static void sound_init(void)
 	                        ? SETTINGS_SOUND_MONO : SETTINGS_SOUND_STEREO);
 }
 
+/* What closing the lid does with music on, as it was left: the screens go
+ * dark and it plays on unless set to sleep. */
+static void lid_init(void)
+{
+	char value[8];
+	lid_sleep = cfg_get("lid", value, sizeof(value)) &&
+	            strcmp(value, "sleep") == 0;
+	view_settings_set_value(SETTINGS_ID_LID, lid_sleep ? SETTINGS_LID_SLEEP
+	                                                   : SETTINGS_LID_PLAY);
+}
+
+static void lid_set(int option)
+{
+	lid_sleep = option == SETTINGS_LID_SLEEP;
+	view_settings_set_value(SETTINGS_ID_LID, lid_sleep ? SETTINGS_LID_SLEEP
+	                                                   : SETTINGS_LID_PLAY);
+	cfg_set_async("lid", lid_sleep ? "sleep" : "play");
+}
+
+/* The tab the app opens on, by its option in Settings and its name in the
+ * config. */
+static const app_tab start_tabs[SETTINGS_START_COUNT] = {
+	[SETTINGS_START_HOME] = TAB_HOME,
+	[SETTINGS_START_SEARCH] = TAB_SEARCH,
+	[SETTINGS_START_PLAYING] = TAB_PLAYER,
+};
+static const char *const start_names[SETTINGS_START_COUNT] = {
+	[SETTINGS_START_HOME] = "home",
+	[SETTINGS_START_SEARCH] = "search",
+	[SETTINGS_START_PLAYING] = "playing",
+};
+
+static void start_tab_set_option(int option, bool save)
+{
+	if (option < 0 || option >= SETTINGS_START_COUNT)
+		option = SETTINGS_START_HOME;
+	start_tab = start_tabs[option];
+	view_settings_set_value(SETTINGS_ID_START_TAB, option);
+	if (save)
+		cfg_set_async("start_tab", start_names[option]);
+}
+
+static void start_tab_init(void)
+{
+	char value[16];
+	int option = SETTINGS_START_HOME;
+	if (cfg_get("start_tab", value, sizeof(value)))
+		for (int i = 0; i < SETTINGS_START_COUNT; i++)
+			if (strcmp(value, start_names[i]) == 0)
+				option = i;
+	start_tab_set_option(option, false);
+}
+
 /* Shuffle, as it was left. */
 static void shuffle_init(void)
 {
@@ -322,6 +380,19 @@ static void recent_init(void)
 	recent_parse(&recent_searches,
 	             cfg_get("searches", value, sizeof(value)) ? value : NULL);
 	view_results_set_recent(&recent_searches);
+}
+
+/* Settings' "Clear recent searches": the list, the config and the card. */
+static void recent_clear(void)
+{
+	if (recent_searches.count == 0) {
+		view_settings_notice(STR_SETTINGS_NO_SEARCHES);
+		return;
+	}
+	recent_parse(&recent_searches, NULL);
+	cfg_set_async("searches", "");
+	view_results_set_recent(&recent_searches);
+	view_settings_notice(STR_SETTINGS_SEARCHES_CLEARED);
 }
 
 /* `query` on top of the recent searches, on the card at once. */
@@ -1433,7 +1504,9 @@ static void power_poll(void)
 	 * a radio's next batch once it comes (player_pump). */
 	bool follows = queue_step(queue_pos, playback_queue_count, 1) >= 0 ||
 	               queue_source == QUEUE_RADIO || !queue_feed_idle();
-	bool awake = power_keep_awake(player.phase, player.paused || player.held,
+	/* Asked to sleep with the lid, nothing keeps the console awake. */
+	bool awake = !lid_sleep &&
+	             power_keep_awake(player.phase, player.paused || player.held,
 	                              follows, osIsHeadsetConnected());
 	u8 shell = 1;
 	if (R_FAILED(PTMU_GetShellState(&shell)))
@@ -1500,6 +1573,9 @@ static void settings_refresh(const player_info *info)
 	/* Offline, reconnecting stays in the tabs and the music plays on. */
 	view_settings_set_value(SETTINGS_ID_RECONNECT, music && net_online);
 	view_settings_set_value(SETTINGS_ID_PAIR, music);
+	/* Deleting the searches asks twice, when there are any. */
+	view_settings_set_value(SETTINGS_ID_CLEAR_SEARCHES,
+	                        recent_searches.count > 0);
 }
 
 static void frame(void)
@@ -2686,6 +2762,12 @@ static void apply_setting(settings_id id, int value)
 	case SETTINGS_ID_AUTOSYNC:
 		autosync_set(value != 0);
 		break;
+	case SETTINGS_ID_START_TAB:
+		start_tab_set_option(value, true);
+		break;
+	case SETTINGS_ID_LID:
+		lid_set(value);
+		break;
 	default:
 		break;
 	}
@@ -2770,7 +2852,12 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	 * have had the whole sign-in to load. */
 	ui_font_wait();
 	account_start(session);
-	tabbar_reset(TAB_HOME);
+	/* The app opens on the tab chosen in Settings; coming back from
+	 * reconnecting or pairing, and offline, where Home says why, on
+	 * Home. */
+	app_tab first = !tabs_started && !still_offline ? start_tab : TAB_HOME;
+	tabs_started = true;
+	tabbar_reset(first);
 	/* In the background: the home tab shows its skeleton meanwhile.
 	 * Offline it shows the downloads, and searching says it cannot. */
 	if (net_online) {
@@ -2786,7 +2873,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	downloads_start(session->host, session->library_token, session->username,
 	                net_online ? downloads_open_ap : NULL);
 	autosync_start();
-	switch_tab(TAB_HOME);
+	switch_tab(first);
 	if (still_offline)
 		view_home_notice(STR_OFFLINE_STILL, false);
 	for (;;) {
@@ -3015,6 +3102,8 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				}
 				if (ev.id == SETTINGS_ID_PAIR)
 					return TABS_PAIR;
+				if (ev.id == SETTINGS_ID_CLEAR_SEARCHES)
+					recent_clear();
 				break;
 			case SETTINGS_EVENT_BACK:
 				switch_tab(TAB_HOME);
@@ -3828,6 +3917,8 @@ int main(int argc, char **argv)
 	shuffle_init();
 	autosync_init();
 	sound_init();
+	lid_init();
+	start_tab_init();
 	recent_init();
 	volume_init();
 	hidSetRepeatParameters(NAV_REPEAT_DELAY, NAV_REPEAT_INTERVAL);
