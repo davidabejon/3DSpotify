@@ -451,7 +451,8 @@ static void recent_clear(void)
 		return;
 	}
 	recent_parse(&recent_searches, NULL);
-	cfg_set_async("searches", "");
+	/* An empty value is never written: the key goes instead. */
+	cfg_remove_async("searches");
 	view_results_set_recent(&recent_searches);
 	view_settings_notice(STR_SETTINGS_SEARCHES_CLEARED);
 }

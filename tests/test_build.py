@@ -1874,10 +1874,13 @@ class BuildTests(unittest.TestCase):
         wait_fn = thumbs[thumbs.index("void thumbs_wait(void)"):
                          thumbs.index("void thumbs_exit(void)")]
         self.assertIn("threadJoin(worker, U64_MAX);", wait_fn)
-        # Two threads may write the config file: it is locked.
+        # Two threads may write the config file: it is locked, reading,
+        # setting a key, taking one out, and clearing it.
         cfg = (build.ROOT / "platform3ds" / "cfg3ds.c").read_text(
             encoding="utf-8")
-        self.assertEqual(cfg.count("LightLock_Lock(&file_lock);"), 3)
+        self.assertEqual(cfg.count("LightLock_Lock(&file_lock);"), 4)
+        self.assertEqual(cfg.count("LightLock_Unlock(&file_lock);"),
+                         cfg.count("LightLock_Lock(&file_lock);"))
 
     def test_gitignore_keeps_romfs(self):
         ignore = (build.ROOT.parent / ".gitignore").read_text(encoding="utf-8")
