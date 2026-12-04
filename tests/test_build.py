@@ -1020,7 +1020,9 @@ class BuildTests(unittest.TestCase):
         self.assertIn("view_settings_set_summary(SETTINGS_ID_MANAGER, text);",
                       app)
         self.assertIn("tr(view_downloads_queue_state())", app)
-        self.assertIn("top_set_manager(view_settings_in_manager());", app)
+        self.assertIn("top_set_settings(view_settings_in_manager() ? "
+                      "TOP_SETTINGS_MANAGER", app)
+        self.assertIn("case TOP_SETTINGS:", top)
         self.assertIn("case TOP_DOWNLOADS:", top)
         # Cancelling and removing take a second press of the same button
         # on the same row.

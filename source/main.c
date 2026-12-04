@@ -1533,7 +1533,9 @@ static void frame(void)
 		top_set_results(top_shows_strip(active_tab,
 		                                details_active(active_tab), listed)
 		                ? &strip : NULL);
-		top_set_manager(view_settings_in_manager());
+		top_set_settings(view_settings_in_manager() ? TOP_SETTINGS_MANAGER
+		                 : view_settings_at_root() ? TOP_SETTINGS_ROOT
+		                 : TOP_SETTINGS_PAGE);
 		settings_refresh(&info);
 		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art);
 		if (details_active(active_tab))

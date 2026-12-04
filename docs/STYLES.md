@@ -559,8 +559,8 @@ La fila de lista (§5.3) en compacto, de una sola línea, para rejillas de 1, 2 
 
 Lo que suena, en la esquina inferior derecha, mientras la pantalla superior muestra otra
 cosa: la ficha de un detalle o de una vista previa (§7.12), también bajo la franja de tipos
-(§5.17), y el gestor de descargas (§7.13). La biografía completa no lo lleva: es una
-página para leer.
+(§5.17), el gestor de descargas (§7.13) y las páginas de Ajustes (§7.8). La biografía
+completa no lo lleva: es una página para leer.
 
 - **No es un control:** la pantalla superior no tiene táctil y no lleva ningún botón. Pausar
   y saltar se hace en «Reproducción» (§7.5).
@@ -617,7 +617,7 @@ línea (15 y 14 px con la fuente del sistema: cy 12 y 27).
   Avanza cada `LOADER_STEP` frames, como el grande. En las pantallas sin mini, el spinner
   sigue en el centro, como siempre (§2.7).
 - La franja de tipos no lo toca.
-- Ajustes no lo lleva (§7.8).
+- La raíz de Ajustes no lo lleva (§7.8); sus páginas sí, en la misma esquina que el gestor.
 - Nada más se anima en él (§8): ni marquesina ni indicador de carga.
 - Lógica pura en `now_layout.h` (`now_mini_*`, un rectángulo por pantalla) y `top_logic.h`
   (`top_shows_mini`); dibujo en `top_mini.[ch]`.
@@ -1217,8 +1217,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 - Implementación: las páginas y sus filas son tablas en `settings_model.h`; el layout, el
   foco y la pila, `settings_nav_logic.h`; la vista (`view_settings.c`) dibuja por tipo de
   fila y no guarda ningún valor: `main.c` se los pasa y aplica lo que pide.
-- Superior: el logotipo en su sitio, oscurecido junto con el fondo por el velo de §2.7, y
-  encima, con márgenes de 16 px (`about_layout.h`):
+- Superior en la raíz: el logotipo en su sitio, oscurecido junto con el fondo por el velo de
+  §2.7, y encima, con márgenes de 16 px (`about_layout.h`):
 
 ```
  SUPERIOR
@@ -1248,11 +1248,38 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   - Créditos: etiqueta en `t_meta` · `clorofila` y valor en `t_cuerpo` · `texto`, recortado
     con «...». El autor y lo que nombra `NOTICE`; los nombres propios no se traducen.
   - Aviso de marca de `NOTICE` en `t_meta` · `texto_2`, en varias líneas.
-  - Se muestra en Ajustes siempre, suene música o no; el spinner de descarga va encima.
+  - Se muestra en la raíz siempre, suene música o no; el spinner de descarga va encima.
   - Sin mini reproductor (§5.18), suene algo o no: los créditos llegan hasta x 384 y el
     aviso de marca, que `NOTICE` exige mantener visible, ocupa todo el ancho desde y 188;
     no queda una esquina libre de 40 px sin rehacerlos.
-- B vuelve a «Inicio».
+- Superior en una página o un selector: un panel que dice dónde se está y qué hace la fila
+  en foco, sobre el fondo y con las medidas de la ficha del gestor (§7.13), mini
+  reproductor incluido (`settings_top_layout.h`). En el gestor, su propia ficha.
+
+```
+ SUPERIOR (página)
+ ┌──────────────────────────────────────┐
+ │ ┌──────────────────────────────────┐ │ panel `capa` a `e4` (16..384)
+ │ │ Reproducción                     │ │ 32..56 t_titulo · texto: la página
+ │ │ ──────────────────────────────── │ │ 64, regla 1 px `capa_luz`
+ │ │ Salida de sonido                 │ │ 73..93 t_cabeza · texto: la fila en foco
+ │ │ Estéreo                          │ │ 93..111 t_cuerpo · clorofila: su valor
+ │ │ Cómo suena por los altavoces y   │ │ 115.. t_cuerpo · texto_2, por palabras,
+ │ │ los auriculares.                 │ │ líneas de 15 px: 4, o 3 con el mini
+ │ └──────────────────────────────────┘ │ 16..224, o 16..176 con música
+ │                      ┌─────────────┐ │
+ │                      │ mini §5.18  │ │ x 184..384, y 184..224
+ └──────────────────────────────────────┘
+```
+
+  - Valor: «Sí»/«No» para un interruptor, el nombre de la opción para una elección; las
+    navegaciones y las acciones no lo llevan, y la descripción sube a su sitio.
+  - En un selector: la opción en foco y su descripción si la tiene (Estéreo y Mono sí; los
+    idiomas no: sale la de «Idioma»).
+  - Los textos van anclados arriba: no se mueven cuando aparece el mini, que solo quita la
+    cuarta línea de la descripción. Las descripciones se escriben para caber en tres
+    (unos 120 caracteres); si alguna no cabe, la última línea acaba en «...».
+  - Se redibuja solo al cambiar el foco, la página, el valor, el idioma o el mini (§9).
 
 ### 7.9 Detalles: navegación común
 

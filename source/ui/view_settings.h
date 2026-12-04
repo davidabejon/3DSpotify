@@ -72,6 +72,8 @@ void view_settings_set_summary(settings_id id, const char *text);
  * and the tabs stay with the caller. */
 settings_event view_settings_update(u32 down);
 
+/* The root is on screen: the top screen shows the account (top_about.h). */
+bool view_settings_at_root(void);
 /* The downloads manager is the page on screen: view_downloads.h runs and
  * draws it, and its top screen card shows. */
 bool view_settings_in_manager(void);
@@ -79,6 +81,21 @@ bool view_settings_in_manager(void);
 void view_settings_close_manager(void);
 
 bool view_settings_dirty(void);
+
+/* What the top screen says on a page (top_settings.h): the page's name,
+ * the focused row, its value (a switch's "On" or "Off", a choice's
+ * option; empty for none) and what it does (STR_COUNT for nothing). On a
+ * picker, the option, and its own description or else the choice's. In
+ * the current language; zeroed first, so two can be compared whole. */
+#define SETTINGS_TOP_TEXT 128
+typedef struct {
+	str_id title;
+	str_id desc;
+	char label[SETTINGS_TOP_TEXT];
+	char value[SETTINGS_TOP_TEXT];
+} settings_top_info;
+
+void view_settings_top_info(settings_top_info *out);
 
 /* The bottom screen; the top one is top.h's. */
 void view_settings_draw_bottom(void);

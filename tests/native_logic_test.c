@@ -35,6 +35,7 @@
 #include "autosync_logic.h"
 #include "spotify_id.h"
 #include "settings_nav_logic.h"
+#include "settings_top_layout.h"
 #include "tabs_logic.h"
 #include "text_compose.h"
 #include "text_fit.h"
@@ -1766,10 +1767,16 @@ static void test_downloads_manager_list(void)
 	assert(strcmp(text, "1.0 GB") == 0);
 
 	/* The manager's top screen is Settings' in another mode. */
-	assert(top_mode_with_manager(TOP_ABOUT, true) == TOP_DOWNLOADS);
-	assert(top_mode_with_manager(TOP_ABOUT, false) == TOP_ABOUT);
-	assert(top_mode_with_manager(TOP_DETAIL, true) == TOP_DETAIL);
-	assert(top_mode_with_manager(TOP_NOW_CARD, true) == TOP_NOW_CARD);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_MANAGER) ==
+	       TOP_DOWNLOADS);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_ROOT) == TOP_ABOUT);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_PAGE) ==
+	       TOP_SETTINGS);
+	/* A detail, or another tab, keeps its own. */
+	assert(top_mode_in_settings(TOP_DETAIL, TOP_SETTINGS_MANAGER) ==
+	       TOP_DETAIL);
+	assert(top_mode_in_settings(TOP_NOW_CARD, TOP_SETTINGS_PAGE) ==
+	       TOP_NOW_CARD);
 }
 
 static void test_offline_rows(void)
@@ -4130,13 +4137,14 @@ static void test_top_mode(void)
 	 * artist's whole biography. */
 	static const top_mode modes[] = {
 		TOP_LOGO, TOP_NOW_CARD, TOP_ART_BIG, TOP_DETAIL, TOP_ABOUT,
-		TOP_DOWNLOADS
+		TOP_DOWNLOADS, TOP_SETTINGS
 	};
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++)
 			for (int page = 0; page < 2; page++) {
 				bool expect = ((modes[m] == TOP_DETAIL && !page) ||
-				               modes[m] == TOP_DOWNLOADS) &&
+				               modes[m] == TOP_DOWNLOADS ||
+				               modes[m] == TOP_SETTINGS) &&
 				              top_music_on(phases[i]);
 				assert(top_shows_mini(modes[m], phases[i], page) ==
 				       expect);
@@ -4150,6 +4158,57 @@ static void test_top_mode(void)
 	assert(top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_PLAYING, false));
 	assert(!top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_IDLE, false));
 	assert(!top_shows_mini(TOP_ABOUT, PLAYER_PHASE_PLAYING, false));
+	assert(top_shows_mini(TOP_SETTINGS, PLAYER_PHASE_PLAYING, false));
+	assert(!top_shows_mini(TOP_SETTINGS, PLAYER_PHASE_IDLE, false));
+}
+
+static void test_settings_top_layout(void)
+{
+	/* The manager's panel, mini player and all. */
+	for (int mini = 0; mini < 2; mini++) {
+		ui_rect a = settings_top_panel_rect(mini);
+		ui_rect b = dlv_top_panel_rect(mini);
+		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+	}
+	ui_rect panel = settings_top_panel_rect(false);
+	ui_rect short_panel = settings_top_panel_rect(true);
+	ui_rect mini = now_mini_panel_rect();
+	assert(panel.x == SP_4 && panel.y == SP_4 &&
+	       panel.x + panel.w == SCREEN_TOP_W - SP_4 &&
+	       panel.y + panel.h == SCREEN_H - SP_4);
+	assert(short_panel.y + short_panel.h == 176 && mini.y == 184);
+	assert(short_panel.y + short_panel.h + SP_2 <= mini.y);
+	assert(settings_top_text_x() == panel.x + SP_4 &&
+	       settings_top_text_x() + settings_top_text_w() ==
+	       panel.x + panel.w - SP_4);
+
+	/* From the top: title, rule, label, value, description. */
+	assert(settings_top_title_cy() == 44);
+	assert(settings_top_rule_rect().y == 64 &&
+	       settings_top_rule_rect().h == 1);
+	assert(settings_top_label_cy() == 83);
+	assert(settings_top_value_cy() == 102);
+	assert(settings_top_desc_y(true) == 115);
+	assert(settings_top_desc_y(false) == 97);
+
+	/* Four lines alone, three over the mini player, and none of them
+	 * under its panel's bottom margin or over the mini player. */
+	assert(settings_top_desc_lines(false, true) == 4);
+	assert(settings_top_desc_lines(false, false) == 4);
+	assert(settings_top_desc_lines(true, true) == 3);
+	assert(settings_top_desc_lines(true, false) == 3);
+	for (int m = 0; m < 2; m++)
+		for (int v = 0; v < 2; v++) {
+			ui_rect p = settings_top_panel_rect(m);
+			int n = settings_top_desc_lines(m, v);
+			int last = settings_top_desc_cy(v, n - 1) +
+			           SETTINGS_TOP_LINE_H / 2;
+			assert(last <= p.y + p.h - SP_4);
+			if (m)
+				assert(last < mini.y);
+		}
+	/* Anchored to the top: the mini player moves no text. */
+	assert(settings_top_desc_cy(true, 0) == 115 + SETTINGS_TOP_LINE_H / 2);
 }
 
 static void test_http_redirects(void)
@@ -6030,6 +6089,7 @@ int main(void)
 	test_settings_model();
 	test_settings_layout();
 	test_settings_focus_and_stack();
+	test_settings_top_layout();
 	test_player_layout();
 	test_stream_chunks();
 	test_player_shared_helpers();

@@ -267,6 +267,11 @@ void view_settings_leave(void)
 	settings_nav_leave_tab(&nav);
 }
 
+bool view_settings_at_root(void)
+{
+	return nav.depth == 0;
+}
+
 bool view_settings_in_manager(void)
 {
 	return page() == SETTINGS_PAGE_MANAGER;
@@ -710,6 +715,40 @@ bool view_settings_dirty(void)
 		return true;
 	settings_look look = current_look();
 	return memcmp(&look, &drawn, sizeof(look)) != 0;
+}
+
+/* --- Top screen -------------------------------------------------------- */
+
+void view_settings_top_info(settings_top_info *out)
+{
+	memset(out, 0, sizeof(*out));
+	out->title = page_title();
+	out->desc = STR_COUNT;
+	settings_layout l = settings_nav_layout(&nav);
+	int focus = *focus_ref();
+	if (!settings_focusable(&l, focus, disabled_rows()))
+		return;
+	if (page() == SETTINGS_PAGE_PICKER) {
+		snprintf(out->label, sizeof(out->label), "%s",
+		         settings_choice_label(nav.choice, focus));
+		out->desc = settings_choice_desc(nav.choice, focus);
+		const settings_entry *choice = settings_find(nav.choice, NULL);
+		if (out->desc == STR_COUNT && choice)
+			out->desc = choice->desc;
+		return;
+	}
+	const settings_entry *e = entry(focus);
+	if (!e)
+		return;
+	snprintf(out->label, sizeof(out->label), "%s", tr(e->label));
+	out->desc = e->desc;
+	const char *value = NULL;
+	if (e->kind == SETTINGS_KIND_TOGGLE)
+		value = tr(value_of(e->id) ? STR_SETTINGS_ON : STR_SETTINGS_OFF);
+	else if (e->kind == SETTINGS_KIND_CHOICE)
+		value = row_value(e);
+	if (value)
+		snprintf(out->value, sizeof(out->value), "%s", value);
 }
 
 /* --- Drawing ----------------------------------------------------------- */
