@@ -140,7 +140,7 @@ pestañas, cada una con su icono:
 | Casa | **Inicio** | Tus playlists recientes, tus descargas y un atajo a la búsqueda. |
 | Lupa | **Búsqueda** | Los últimos resultados, la búsqueda en curso o su error. |
 | Ecualizador | **Reproducción** | La canción que suena, con sus controles. |
-| Engranaje | **Ajustes** | Idioma, descargas, sincronizar al iniciar, volver a conectar y emparejar otra cuenta. |
+| Engranaje | **Ajustes** | Idioma, descargas, sincronizar al iniciar, volver a conectar, emparejar otra cuenta y sonido estéreo o mono. |
 
 - Toca una pestaña para abrirla (se activa al levantar el lápiz dentro de ella).
 - **L/R** pasan a la pestaña anterior o siguiente desde cualquier pantalla; **ZL/ZR** (solo
@@ -390,6 +390,8 @@ Wi-Fi se va mientras la usas, sin cortar lo que suena desde la SD.
   reintenta las que fallaron. Una burbuja lo dice si sincronizó alguna.
 - **Volver a conectar** — vuelve a abrir la sesión con la credencial guardada.
 - **Emparejar otra cuenta** — empieza el emparejamiento con un código nuevo.
+- **Sonido** — estéreo (por defecto) o mono, con los dos canales mezclados en cada
+  altavoz; cambia al momento y se recuerda.
 
 Elige con arriba/abajo y **A**, o tocando el botón; los botones se desplazan con el foco
 o arrastrándolos. Volver a conectar con conexión y emparejar detienen la reproducción. **B** vuelve a la pestaña Inicio.

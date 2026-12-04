@@ -1050,6 +1050,7 @@ Error:
  │ [(⟳) Sincronizar al ...]▐│ 132..164
  │ [  Volver a conectar   ] │ 176..208
  │ [Emparejar otra cuenta ] │ 220..252, bajo la barra hasta desplazar
+ │ [   Sonido: Estéreo    ] │ 264..296
  │──────────────────────────│
  │ [A] Elegir  [B] Volver   │
  └──────────────────────────┘
@@ -1057,8 +1058,8 @@ Error:
 
 - Botones secundarios a todo el ancho útil, 32 px de alto y `e3` (12 px) de separación, el
   primero a `e3` de la barra de pestañas, con su anillo de foco y su sombra separados
-  ≥ 4 px (§4.4). Cinco no caben sobre la barra de botones: se desplazan por píxeles entre
-  las dos barras (y 32..216), hasta 48 px, lo justo para dejar el último a `e3` de la barra
+  ≥ 4 px (§4.4). Seis no caben sobre la barra de botones: se desplazan por píxeles entre
+  las dos barras (y 32..216), hasta 92 px, lo justo para dejar el último a `e3` de la barra
   de botones (`settings_logic.h`). El foco se trae entero a la vista, a `e3` de las barras,
   al moverlo con la cruceta (§6.2) o pulsar A; arrastrar desplaza (§6.9) y los botones pasan
   por debajo de las barras; el indicador de §5.11 va en el borde derecho. Toque (§6.4)
@@ -1078,6 +1079,9 @@ Error:
   (§7.13). Al acabar, si sincronizó alguna, la burbuja «Playlists descargadas
   sincronizadas»; si todo estaba al día, nada. Desactivarlo a medias lo detiene.
 - Volver a conectar y emparejar detienen la reproducción y vuelven a la pantalla de sesión.
+- Sonido: el último. «Sonido: Estéreo» (por defecto) o «Sonido: Mono», sin icono; A lo
+  cambia al momento, sin burbuja, y se guarda en la configuración. En mono el DSP mezcla los
+  dos canales en cada altavoz; si no suena nada, se aplica al empezar la siguiente canción.
 - Superior: el logotipo en su sitio, oscurecido junto con el fondo por el velo de §2.7, y
   encima, con márgenes de 16 px (`about_layout.h`):
 

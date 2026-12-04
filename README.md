@@ -137,7 +137,7 @@ icon:
 | House | **Home** | Your recent playlists, your downloads, and a shortcut to search. |
 | Magnifying glass | **Search** | The latest results, the search in progress, or its error. |
 | Equalizer | **Playing** | The current track and its controls. |
-| Gear | **Settings** | Language, downloads, syncing playlists on start, reconnect and pair another account. |
+| Gear | **Settings** | Language, downloads, syncing playlists on start, reconnect, pair another account and stereo or mono sound. |
 
 - Tap a tab to open it (it switches when you lift the stylus inside it).
 - **L/R** move to the previous or next tab from any screen; **ZL/ZR** (New 3DS only) do the
@@ -376,6 +376,8 @@ Wi-Fi goes while you use it, without stopping what plays from the SD card.
   when it synced any.
 - **Reconnect** — opens the session again with the saved credential.
 - **Pair another account** — starts pairing with a new code.
+- **Sound** — stereo (the default) or mono, with both channels mixed into each speaker;
+  it switches at once and is remembered.
 
 Choose with up/down and **A**, or by tapping the button; the buttons scroll with the focus
 or by dragging them. Reconnecting while online and pairing stop playback. **B** returns to the Home tab.
