@@ -101,7 +101,6 @@ typedef enum {
 	STR_ARTIST_LISTENER_ONE,
 
 	/* Settings tab. */
-	STR_SETTINGS_LANGUAGE_FMT,
 	STR_SETTINGS_RECONNECT,
 	STR_SETTINGS_PAIR,
 	/* The top screen of Settings: the account, the credits, the licence
@@ -258,17 +257,13 @@ typedef enum {
 	STR_DL_SYNC_PRUNED_FMT,
 	STR_DL_REMOVE_FROM,
 	STR_HINT_DOWNLOAD,
-	/* The downloads manager in Settings, and its top screen. */
+	/* The downloads category of Settings, and the manager's top screen. */
 	STR_SETTINGS_DOWNLOADS,
-	STR_SETTINGS_DOWNLOADS_FMT,
-	/* Syncing the downloaded playlists on start, and its switch. */
-	STR_SETTINGS_AUTOSYNC_FMT,
+	/* A switch's value on Settings' top screen. */
 	STR_SETTINGS_ON,
 	STR_SETTINGS_OFF,
+	/* The bubble once syncing the playlists on start synced any. */
 	STR_AUTOSYNC_DONE,
-	/* The sound button in Settings. */
-	STR_SETTINGS_SOUND_STEREO,
-	STR_SETTINGS_SOUND_MONO,
 	STR_DLV_SECTION_ACTIVE,
 	STR_DLV_SECTION_QUEUED_FMT,
 	STR_DLV_SECTION_FAILED_FMT,

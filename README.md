@@ -137,7 +137,7 @@ icon:
 | House | **Home** | Your recent playlists, your downloads, and a shortcut to search. |
 | Magnifying glass | **Search** | The latest results, the search in progress, or its error. |
 | Equalizer | **Playing** | The current track and its controls. |
-| Gear | **Settings** | Language, downloads, syncing playlists on start, reconnect, pair another account and stereo or mono sound. |
+| Gear | **Settings** | Four categories: General (language), Playback (stereo or mono sound), Downloads (the manager and syncing playlists on start) and Account (reconnect, pair another account). |
 
 - Tap a tab to open it (it switches when you lift the stylus inside it).
 - **L/R** move to the previous or next tab from any screen; **ZL/ZR** (New 3DS only) do the
@@ -149,10 +149,12 @@ icon:
 ### Top screen
 
 - With nothing playing, or after a playback error, every tab shows the logo.
-- While a track loads, plays (paused too) or has just finished, **Home**,
-  **Search** and **Settings** show the now-playing card: cover, title, artist,
-  album, the time and the progress bar with the download ahead of it. The
-  **Playing** tab shows the cover large instead.
+- While a track loads, plays (paused too) or has just finished, **Home** and
+  **Search** show the now-playing card: cover, title, artist, album, the time and
+  the progress bar with the download ahead of it. The **Playing** tab shows the
+  cover large instead.
+- **Settings** shows your account and the credits on its first page, whatever
+  plays; on its other pages, where you are and what the highlighted option does.
 - While a search runs, the **Search** tab adds a floating "Searching…" bubble
   with the loading indicator over the logo or the card.
 - With a detail open ([Details](#details)), the top screen shows its card instead:
@@ -163,8 +165,8 @@ icon:
   types with how many of each were found, the one on screen highlighted, and below it
   the card of the highlighted result (its cover or portrait arrives once you stop on it
   for a moment).
-- With a detail, a preview or the downloads manager on the top screen, if something is
-  playing, a mini player in the bottom right corner shows the cover, the title, the
+- With a detail, a preview, a page of Settings or the downloads manager on the top
+  screen, if something is playing, a mini player in the bottom right corner shows the cover, the title, the
   artist, whether it is paused and the progress; while a track loads, the loading
   spinner turns in it instead of in the middle of the screen. An artist's whole
   biography, a page to read, has none. It is not a control: pause and skip on the
@@ -334,7 +336,7 @@ without a connection.
   recent first. Open an album or playlist to play it; songs not yet downloaded are dimmed
   and skipped. Online it has the same **Sync** and **Delete** buttons as its detail;
   offline, a **Remove download** button (press **A** twice) deletes it.
-- **Settings → Downloads** (the manager): every download by state (downloading, queued,
+- **Settings → Downloads → Download manager**: every download by state (downloading, queued,
   failed, downloaded), with the space used and free on the SD card.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
     cancels a queued or running song, retries a failed one, or opens a downloaded one. An
@@ -366,21 +368,28 @@ Wi-Fi goes while you use it, without stopping what plays from the SD card.
 
 ### Settings
 
-- **Language** — shows the current language and switches it (so does **SELECT** from any tab).
-- **Downloads** — opens the downloads manager ([Downloads](#downloads)); it shows how many
-  are waiting.
-- **Sync playlists on start** — off by default. When on, the first time the app has a
-  connection it checks every downloaded playlist (Liked Songs too) against Spotify in the
-  background, one at a time, and syncs the ones that changed as **Sync** would: new songs
-  downloaded, removed ones deleted (without asking), failed ones retried. A bubble says so
-  when it synced any.
-- **Reconnect** — opens the session again with the saved credential.
-- **Pair another account** — starts pairing with a new code.
-- **Sound** — stereo (the default) or mono, with both channels mixed into each speaker;
-  it switches at once and is remembered.
+The first page lists four categories, each with a summary of how it is set (the
+language, the sound, what is queued, the account or "Offline"). Open one with **A** or a
+tap; each page says on the top screen what the highlighted option does.
 
-Choose with up/down and **A**, or by tapping the button; the buttons scroll with the focus
-or by dragging them. Reconnecting while online and pairing stop playback. **B** returns to the Home tab.
+- **General → Language** — the app's language (so does **SELECT** from any tab).
+- **Playback → Sound output** — stereo (the default) or mono, with both channels mixed
+  into each speaker; it switches at once and is remembered.
+- **Downloads → Download manager** — opens the downloads manager
+  ([Downloads](#downloads)); it shows how many are waiting, or how the queue is.
+- **Downloads → Sync playlists on start** — a switch, off by default. When on, the first
+  time the app has a connection it checks every downloaded playlist (Liked Songs too)
+  against Spotify in the background, one at a time, and syncs the ones that changed as
+  **Sync** would: new songs downloaded, removed ones deleted (without asking), failed ones
+  retried. A bubble says so when it synced any.
+- **Account → Reconnect** — opens the session again with the saved credential.
+- **Account → Pair another account** — starts pairing with a new code.
+
+Move with up/down and press **A**, or tap an option; **B**, or tapping the page's title,
+goes back a level (from the first page, to Home). A choice (language, sound) opens its
+options; left/right on it switch to the previous or next one without opening them.
+Reconnecting while online and pairing stop playback: while music is on, they ask for a
+second **A**.
 
 ## Probes
 

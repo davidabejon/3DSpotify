@@ -69,7 +69,6 @@ const char *const lang_strings_en[STR_COUNT] = {
 	[STR_ARTIST_LISTENER_ONE] = "1 monthly listener",
 
 	/* Settings tab. */
-	[STR_SETTINGS_LANGUAGE_FMT] = "Language: %s",
 	[STR_SETTINGS_RECONNECT] = "Reconnect",
 	[STR_SETTINGS_PAIR] = "Pair another account",
 	[STR_ABOUT_USER_FMT] = "User: %s",
@@ -208,13 +207,9 @@ const char *const lang_strings_en[STR_COUNT] = {
 	[STR_DL_REMOVE_FROM] = "Delete from this download",
 	[STR_HINT_DOWNLOAD] = "Download",
 	[STR_SETTINGS_DOWNLOADS] = "Downloads",
-	[STR_SETTINGS_DOWNLOADS_FMT] = "Downloads (%d waiting)",
-	[STR_SETTINGS_AUTOSYNC_FMT] = "Sync playlists on start: %s",
 	[STR_SETTINGS_ON] = "On",
 	[STR_SETTINGS_OFF] = "Off",
 	[STR_AUTOSYNC_DONE] = "Downloaded playlists synced",
-	[STR_SETTINGS_SOUND_STEREO] = "Sound: Stereo",
-	[STR_SETTINGS_SOUND_MONO] = "Sound: Mono",
 	[STR_DLV_SECTION_ACTIVE] = "DOWNLOADING",
 	[STR_DLV_SECTION_QUEUED_FMT] = "QUEUED (%d)",
 	[STR_DLV_SECTION_FAILED_FMT] = "FAILED (%d)",

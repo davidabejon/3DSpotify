@@ -1216,7 +1216,16 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   nombre del idioma (§6.5).
 - Implementación: las páginas y sus filas son tablas en `settings_model.h`; el layout, el
   foco y la pila, `settings_nav_logic.h`; la vista (`view_settings.c`) dibuja por tipo de
-  fila y no guarda ningún valor: `main.c` se los pasa y aplica lo que pide.
+  fila y no guarda ningún valor: `main.c` se los pasa (`view_settings_set_value`,
+  `view_settings_set_summary`) y aplica lo que piden sus eventos. Una opción nueva:
+  1. Un `SETTINGS_ID_*` y una fila en la tabla de su página (o una página nueva y su
+     categoría en la raíz). Si es una elección, sus opciones en `settings_choice_*`.
+  2. Su etiqueta y su descripción (y sus opciones) en `lang_en.c` y `lang_es.c`.
+  3. Su `case` en `apply_setting` de `main.c`: aplicarla, `cfg_set_async(clave, ...)` y
+     `view_settings_set_value(...)`; y leerla al arrancar, como `sound_init`.
+  4. Los tests de invariantes del modelo (`native_logic_test.c`) la cubren sin tocarlos.
+
+  Ni la vista ni el layout cambian.
 - Superior en la raíz: el logotipo en su sitio, oscurecido junto con el fondo por el velo de
   §2.7, y encima, con márgenes de 16 px (`about_layout.h`):
 
