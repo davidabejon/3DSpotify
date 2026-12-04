@@ -66,7 +66,9 @@ typedef struct {
 	settings_id id;
 	settings_kind kind;
 	str_id label;
-	/* What it does, on the top screen; STR_COUNT for nothing. */
+	/* What it does, on the top screen; STR_COUNT for nothing. A
+	 * category's is what it holds, under its name on the root, for one
+	 * with no state worth showing there instead. */
 	str_id desc;
 	/* A category's icon (icons_data.h); 0 for any other row. */
 	int icon;
@@ -85,10 +87,10 @@ typedef struct {
 
 static const settings_entry settings_root_entries[] = {
 	{ SETTINGS_ID_CAT_GENERAL, SETTINGS_KIND_CATEGORY,
-	  STR_SETTINGS_CAT_GENERAL, STR_COUNT, ICON_SLIDERS,
+	  STR_SETTINGS_CAT_GENERAL, STR_SETTINGS_SUMMARY_GENERAL, ICON_SLIDERS,
 	  SETTINGS_PAGE_GENERAL, STR_COUNT },
 	{ SETTINGS_ID_CAT_PLAYBACK, SETTINGS_KIND_CATEGORY,
-	  STR_SETTINGS_CAT_PLAYBACK, STR_COUNT, ICON_SPEAKER,
+	  STR_SETTINGS_CAT_PLAYBACK, STR_SETTINGS_SUMMARY_PLAYBACK, ICON_SPEAKER,
 	  SETTINGS_PAGE_PLAYBACK, STR_COUNT },
 	{ SETTINGS_ID_CAT_DOWNLOADS, SETTINGS_KIND_CATEGORY,
 	  STR_SETTINGS_DOWNLOADS, STR_COUNT, ICON_DOWNLOAD,

@@ -3349,6 +3349,15 @@ static void test_settings_model(void)
 		assert(seen[id]);
 	assert(settings_find(SETTINGS_ID_NONE, NULL) == NULL);
 
+	/* General and Playback say what they hold under their names; the
+	 * downloads and the account show their state instead. */
+	assert(settings_find(SETTINGS_ID_CAT_GENERAL, NULL)->desc ==
+	       STR_SETTINGS_SUMMARY_GENERAL);
+	assert(settings_find(SETTINGS_ID_CAT_PLAYBACK, NULL)->desc ==
+	       STR_SETTINGS_SUMMARY_PLAYBACK);
+	assert(settings_find(SETTINGS_ID_CAT_DOWNLOADS, NULL)->desc == STR_COUNT);
+	assert(settings_find(SETTINGS_ID_CAT_ACCOUNT, NULL)->desc == STR_COUNT);
+
 	/* Four categories, and the rows where the plan puts them. */
 	assert(level[SETTINGS_PAGE_MANAGER] == 2 &&
 	       level[SETTINGS_PAGE_PICKER] == 2);

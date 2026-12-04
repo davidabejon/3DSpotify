@@ -1166,13 +1166,14 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   que sigue `capa_alta` en foco; el nombre en `t_cabeza`, debajo un resumen de su estado en
   `t_cuerpo` · `texto_2` recortado con «...», y el chevron `>` a la derecha. Las cuatro
   caben siempre; con más, la lista se desplaza como cualquier otra.
-- Resumen de cada categoría: el valor de su primera fila, salvo que tenga uno propio. Lo
-  importante se lee sin entrar:
+- Resumen de cada categoría: su estado cuando hay algo vivo que contar; si no, lo que
+  contiene (sus opciones se eligen una vez y casi no se miran, y enseñar el valor de una
+  sola sería arbitrario):
 
   | Categoría | Resumen |
   |-----------|---------|
-  | General | el nombre del idioma (su primera fila) |
-  | Reproducción | «Estéreo» o «Mono» |
+  | General | lo que contiene: «Idioma, inicio, tapa y búsquedas» |
+  | Reproducción | lo que contiene: «Sonido, calidad y temporizador» |
   | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
   | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
 

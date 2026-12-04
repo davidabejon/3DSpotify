@@ -381,8 +381,8 @@ Wi-Fi se va mientras la usas, sin cortar lo que suena desde la SD.
 
 ### Ajustes
 
-La primera página tiene cuatro categorías, cada una con un resumen de cómo está (el
-idioma, el sonido, lo que hay en cola, la cuenta o «Sin conexión»). Ábrelas con **A** o
+La primera página tiene cuatro categorías: General y Reproducción dicen lo que contienen,
+Descargas y Cuenta cómo están (lo que hay en cola, la cuenta o «Sin conexión»). Ábrelas con **A** o
 tocándolas; en cada página, la pantalla superior explica qué hace la opción resaltada.
 
 - **General → Idioma** — el idioma de la app (también con **SELECT** desde cualquier

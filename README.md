@@ -368,8 +368,8 @@ Wi-Fi goes while you use it, without stopping what plays from the SD card.
 
 ### Settings
 
-The first page lists four categories, each with a summary of how it is set (the
-language, the sound, what is queued, the account or "Offline"). Open one with **A** or a
+The first page lists four categories: General and Playback say what they hold, Downloads
+and Account how they are (what is queued, the account or "Offline"). Open one with **A** or a
 tap; each page says on the top screen what the highlighted option does.
 
 - **General → Language** — the app's language (so does **SELECT** from any tab).

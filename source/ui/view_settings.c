@@ -187,14 +187,17 @@ static int value_of(settings_id id)
 }
 
 /* What a row shows on its right, NULL for nothing: a choice's option, a
- * navigation row's summary; a category's own summary, or its first
- * row's. */
+ * navigation row's summary. A category shows its state when main.c gives
+ * one (the account), else what it holds when it says (its options, set
+ * once and seldom looked at), else its first row's (the queue). */
 static const char *row_value(const settings_entry *e)
 {
 	switch (e->kind) {
 	case SETTINGS_KIND_CATEGORY: {
 		if (summaries[e->id][0])
 			return summaries[e->id];
+		if (e->desc != STR_COUNT)
+			return tr(e->desc);
 		int n;
 		const settings_entry *first = settings_page_entries(e->target, &n);
 		return n > 0 && first[0].kind != SETTINGS_KIND_CATEGORY

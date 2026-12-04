@@ -363,6 +363,10 @@ typedef enum {
 	STR_SETTINGS_DESC_DOWNLOAD_QUALITY,
 	STR_SETTINGS_DESC_SLEEP,
 
+	/* Under a category's name on Settings' root: what it holds. */
+	STR_SETTINGS_SUMMARY_GENERAL,
+	STR_SETTINGS_SUMMARY_PLAYBACK,
+
 	STR_COUNT
 } str_id;
 
