@@ -2521,7 +2521,7 @@ static void tabs_notice(str_id text, bool ok)
 	}
 	switch (active_tab) {
 	case TAB_HOME:
-		view_home_notice(text);
+		view_home_notice(text, ok);
 		break;
 	case TAB_PLAYER:
 		view_player_notice(text, ok);
@@ -2708,7 +2708,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	autosync_start();
 	switch_tab(TAB_HOME);
 	if (still_offline)
-		view_home_notice(STR_OFFLINE_STILL);
+		view_home_notice(STR_OFFLINE_STILL, false);
 	for (;;) {
 		hidScanInput();
 		u32 down = keys_down();
