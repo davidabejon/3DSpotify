@@ -768,6 +768,10 @@ Duración:
   6 frames.
 - En una lista con secciones (artista, §7.11), la cruceta salta las cabeceras; la primera
   fila de una sección trae su cabecera a la vista.
+- En Ajustes (§7.8), izquierda/derecha solo actúan sobre una elección: pasan a la opción
+  anterior o siguiente sin abrir el selector y sin dar la vuelta; en el extremo, la fila se
+  desplaza 3 px hacia ese lado y el glifo de la cruceta se invierte mientras se pulsa. En
+  el resto de filas no hacen nada: las páginas son cortas.
 
 ### 6.7 Volumen
 
@@ -1162,7 +1166,15 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   - Cuenta: Volver a conectar y Emparejar otra cuenta (acciones). Detienen la reproducción
     y vuelven a la pantalla de sesión; sin conexión, volver a conectar lo intenta sin salir
     de las pestañas (§7.15).
-- Una elección cambia al siguiente valor con A, al momento. Un interruptor también.
+- Un interruptor cambia con A (o un toque) al momento.
+- Una elección abre con A (o un toque) su selector: una página más de la pila, no un panel
+  encima (§2.7), con la cabecera «< Nombre de la elección» y una fila por opción (§5.20,
+  con el check en la elegida). El foco entra en la opción actual. A (o tocarla) la aplica
+  al momento y sube a la página de la elección, con el foco en ella y el valor nuevo; B sube
+  sin cambiar nada. Los idiomas salen de la tabla de idiomas, cada uno con su propio nombre
+  («English», «Español»): uno nuevo aparece solo.
+- ◀▶ sobre una elección cambia de opción sin abrir el selector, sin dar la vuelta (§6.6):
+  el atajo para quien conoce las opciones.
 - Sincronizar al iniciar: apagado por defecto y guardado en la configuración. Encendido, la
   primera vez que la app tiene conexión en cada arranque (al entrar online o al
   reconectar) recorre en segundo plano las playlists descargadas (también «Canciones que te
@@ -1177,10 +1189,11 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   la vuelta, con el desplazamiento de borde de §6.6. Toque: pulsa al tocar y actúa al
   levantar dentro (§6.4); arrastrar desplaza. Cada nivel recuerda su foco y su
   desplazamiento: al subir, el foco vuelve a la fila desde la que se entró. Cambiar de
-  pestaña y volver deja la página donde estaba.
+  pestaña y volver deja la página donde estaba, salvo un selector, que se cierra al salir:
+  encontrarse días después una lista de idiomas abierta desorienta.
 - Barra de botones según la fila en foco: `[A] Abrir` en una categoría o una navegación,
-  `[A] Activar` o `[A] Desactivar` en un interruptor, `[A] Elegir` en el resto; siempre
-  `[B] Volver`.
+  `[A] Activar` o `[A] Desactivar` en un interruptor, `[A] Elegir  [◀▶] Cambiar` en una
+  elección, `[A] Elegir` en el resto; siempre `[B] Volver`.
 - SELECT cambia de idioma desde cualquier sitio; con la fila Idioma en pantalla, esta se ve
   pulsada y con el idioma nuevo.
 - Implementación: las páginas y sus filas son tablas en `settings_model.h`; el layout, el

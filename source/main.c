@@ -2492,6 +2492,9 @@ static void detail_input(spotify_session *session, u32 down)
 /* Shows `tab`: its view starts with no press in progress. */
 static void switch_tab(app_tab tab)
 {
+	/* A picker left open in Settings closes. */
+	if (active_tab == TAB_SETTINGS && tab != TAB_SETTINGS)
+		view_settings_leave();
 	active_tab = tab;
 	tabbar_set_active(tab);
 	/* A detail left open on the tab is still there (STYLES.md 7.9). */

@@ -21,16 +21,16 @@
 #define TEXT_GLYPHS 1024
 #define SUMMARY_SIZE 64
 
-/* The button bar (STYLES.md 5.6). */
-enum { GLYPH_A, GLYPH_B, GLYPH_COUNT };
-static const char *const glyph_letters[GLYPH_COUNT] = { "A", "B" };
-static const u32 glyph_colors[GLYPH_COUNT] = { COL_BTN_A, COL_BTN_B };
+/* The button bar (STYLES.md 5.6); left and right only on a choice. */
+enum { GLYPH_A, GLYPH_B, GLYPH_DPAD, GLYPH_COUNT };
+static const char *const glyph_letters[GLYPH_COUNT] = { "A", "B", "" };
+static const u32 glyph_colors[GLYPH_COUNT] = { COL_BTN_A, COL_BTN_B, 0 };
 /* What A says, by the focused row's kind; B always goes back. */
 enum { HINT_OPEN, HINT_CHOOSE, HINT_TURN_ON, HINT_TURN_OFF, HINT_BACK,
-       HINT_COUNT };
+       HINT_CHANGE, HINT_COUNT };
 static const str_id hint_ids[HINT_COUNT] = {
 	STR_HINT_OPEN, STR_HINT_CHOOSE, STR_HINT_TURN_ON, STR_HINT_TURN_OFF,
-	STR_HINT_BACK
+	STR_HINT_BACK, STR_HINT_CHANGE
 };
 
 /* The page's header as a touch target, beside the rows' indices. */
@@ -63,7 +63,10 @@ static press_state press_row[SETTINGS_PAGE_MAX];
 static press_state press_header;
 static press_state press_glyph[GLYPH_COUNT];
 static touch_track touch = { -1 };
+/* The focused row's nudge at an end (6.6): up and down the page, or left
+ * and right through a choice's options. */
 static int edge_frames, edge_dir;
+static bool edge_across;
 
 /* What waits for its press to be seen: opening a row, or going back. */
 typedef enum { STEP_NONE, STEP_OPEN, STEP_BACK } settings_step;
@@ -75,6 +78,7 @@ typedef struct {
 	settings_page page;
 	settings_id choice;
 	int focus, scroll, edge;
+	bool edge_across;
 	unsigned rows;          /* pressed rows, a bit each */
 	bool header;
 	bool glyph[GLYPH_COUNT];
@@ -239,6 +243,11 @@ static void go_up(void)
 		page_changed();
 }
 
+void view_settings_leave(void)
+{
+	settings_nav_leave_tab(&nav);
+}
+
 bool view_settings_in_manager(void)
 {
 	return page() == SETTINGS_PAGE_MANAGER;
@@ -360,6 +369,7 @@ static settings_look current_look(void)
 	look.focus = *focus_ref();
 	look.scroll = *scroll_ref();
 	look.edge = edge_frames > 0 ? edge_dir * EDGE_SHIFT : 0;
+	look.edge_across = look.edge && edge_across;
 	for (int i = 0; i < SETTINGS_PAGE_MAX; i++)
 		if (press_down(&press_row[i]))
 			look.rows |= 1u << i;
@@ -406,17 +416,18 @@ static void queue(settings_step step, int row, const press_state *press)
  * changes at once; what opens waits for the press to show. */
 static settings_event activate(int i)
 {
+	if (page() == SETTINGS_PAGE_PICKER) {
+		/* An option: chosen at once, and back to its choice, which
+		 * already shows it, once the press has been seen. */
+		queue(STEP_BACK, -1, &press_row[i]);
+		return event(SETTINGS_EVENT_SET, nav.choice, i);
+	}
 	const settings_entry *e = entry(i);
 	if (!e)
 		return no_event();
 	switch (e->kind) {
 	case SETTINGS_KIND_TOGGLE:
 		return event(SETTINGS_EVENT_SET, e->id, !value_of(e->id));
-	case SETTINGS_KIND_CHOICE: {
-		int count = settings_choice_count(e->id);
-		int next = count > 0 ? (value_of(e->id) + 1) % count : 0;
-		return event(SETTINGS_EVENT_SET, e->id, next);
-	}
 	default:
 		queue(STEP_OPEN, i, &press_row[i]);
 		return no_event();
@@ -440,6 +451,11 @@ static settings_event run_step(settings_step step, int i)
 	case SETTINGS_KIND_NAV:
 		open_page(e->target, 0);
 		return no_event();
+	case SETTINGS_KIND_CHOICE:
+		/* Its options, the focus on the current one. */
+		if (settings_nav_open_picker(&nav, e->id, value_of(e->id)))
+			page_changed();
+		return no_event();
 	case SETTINGS_KIND_ACTION:
 		return event(SETTINGS_EVENT_RUN, e->id, 0);
 	default:
@@ -460,6 +476,8 @@ static void release_keys(u32 up)
 		if (touch.target < 0)
 			press_end(&press_header);
 	}
+	if (up & (KEY_LEFT | KEY_RIGHT))
+		press_end(&press_glyph[GLYPH_DPAD]);
 	if (up & KEY_SELECT) {
 		int i = settings_index_of(page(), SETTINGS_ID_LANGUAGE);
 		if (i >= 0 && touch.target < 0)
@@ -571,11 +589,30 @@ settings_event view_settings_update(u32 down)
 		if (bumped) {
 			edge_frames = ANIM_EDGE;
 			edge_dir = delta;
+			edge_across = false;
 		}
 	}
 	/* The focus shows whole, also after a drag left it out of view. */
 	if (down & (KEY_UP | KEY_DOWN | KEY_A))
 		*scroll_ref() = settings_scroll_to(&l, *focus, *scroll_ref());
+	/* Left and right step through a choice's options without opening
+	 * them: in Settings they do nothing else, the pages are short. */
+	const settings_entry *focused = entry(*focus);
+	if ((down & (KEY_LEFT | KEY_RIGHT)) && focused &&
+	    focused->kind == SETTINGS_KIND_CHOICE) {
+		int delta = (down & KEY_LEFT) ? -1 : 1;
+		press_begin(&press_glyph[GLYPH_DPAD]);
+		bool bumped;
+		int next = settings_choice_step(value_of(focused->id), delta,
+		                                settings_choice_count(focused->id),
+		                                &bumped);
+		if (!bumped)
+			return event(SETTINGS_EVENT_SET, focused->id, next);
+		edge_frames = ANIM_EDGE;
+		edge_dir = delta;
+		edge_across = true;
+		return no_event();
+	}
 	if ((down & KEY_A) && settings_focusable(&l, *focus, disabled_rows())) {
 		press_begin(&press_row[*focus]);
 		press_begin(&press_glyph[GLYPH_A]);
@@ -615,7 +652,8 @@ static void draw_row(const settings_layout *l, int i,
 	ui_rect r = settings_row_rect_at(l, i, look->scroll);
 	bool focused = i == look->focus;
 	if (focused)
-		r = ui_rect_offset(r, 0, look->edge);
+		r = look->edge_across ? ui_rect_offset(r, look->edge, 0)
+		                      : ui_rect_offset(r, 0, look->edge);
 	/* Scrolled rows slide under the bars, drawn after them (the tab bar
 	 * by the caller). */
 	if (r.y + r.h + PRESS_SHIFT <= settings_view_top() ||
@@ -694,13 +732,21 @@ void view_settings_draw_bottom(void)
 		ui_fill(settings_scroll_thumb(&l, look.scroll), COL_CLOROFILA);
 	}
 
-	ui_hint hints[GLYPH_COUNT] = {
-		{ &letter_text[GLYPH_A], &hint_text[a_hint(&l, look.focus)],
-		  glyph_colors[GLYPH_A], look.glyph[GLYPH_A], NULL },
-		{ &letter_text[GLYPH_B], &hint_text[HINT_BACK],
-		  glyph_colors[GLYPH_B], look.glyph[GLYPH_B], NULL },
-	};
-	ui_button_bar(settings_hints_rect(), hints, GLYPH_COUNT);
+	ui_hint hints[GLYPH_COUNT];
+	int n = 0;
+	hints[n++] = (ui_hint){ &letter_text[GLYPH_A],
+	                        &hint_text[a_hint(&l, look.focus)],
+	                        glyph_colors[GLYPH_A], look.glyph[GLYPH_A], NULL };
+	C2D_Image dpad = icon_image(ICON_DPAD_LR);
+	const settings_entry *focused = entry(look.focus);
+	if (focused && focused->kind == SETTINGS_KIND_CHOICE)
+		hints[n++] = (ui_hint){ &letter_text[GLYPH_DPAD],
+		                        &hint_text[HINT_CHANGE],
+		                        glyph_colors[GLYPH_DPAD],
+		                        look.glyph[GLYPH_DPAD], &dpad };
+	hints[n++] = (ui_hint){ &letter_text[GLYPH_B], &hint_text[HINT_BACK],
+	                        glyph_colors[GLYPH_B], look.glyph[GLYPH_B], NULL };
+	ui_button_bar(settings_hints_rect(), hints, n);
 
 	drawn = look;
 	drawn_valid = true;

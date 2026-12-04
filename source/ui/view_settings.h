@@ -13,10 +13,12 @@
  * Input follows STYLES.md 6 like the other views: the D-pad moves the
  * focus, A acts on it, B goes up a level (on the root, to Home), the
  * stylus taps a row (acting on lifting it) or the header, and drags a
- * long page. Pressed states show for at least ANIM_PRESS_MIN frames; a
- * switch or a choice changes at once, and what opens or leaves waits for
- * its press to be seen. SELECT still switches the language from any tab.
- * Main thread only. */
+ * long page. A choice opens a picker of its options, where A chooses one
+ * and goes back; left and right step through them without opening it.
+ * Pressed states show for at least ANIM_PRESS_MIN frames; a switch or an
+ * option changes at once, and what opens or leaves waits for its press to
+ * be seen. SELECT still switches the language from any tab. Main thread
+ * only. */
 #ifndef VIEW_SETTINGS_H
 #define VIEW_SETTINGS_H
 
@@ -28,9 +30,9 @@
 
 typedef enum {
 	SETTINGS_EVENT_NONE,
-	/* A switch or a choice: `id` takes `value` (the switch's 0 or 1, the
-	 * option's index). The row shows it once view_settings_set_value
-	 * says so. */
+	/* A switch, a choice (left or right on it) or a picker's option:
+	 * `id` takes `value` (the switch's 0 or 1, the option's index). The
+	 * row shows it once view_settings_set_value says so. */
 	SETTINGS_EVENT_SET,
 	/* An action: run `id`. */
 	SETTINGS_EVENT_RUN,
@@ -54,6 +56,9 @@ void view_settings_exit(void);
 void view_settings_reset(void);
 /* Switching to the tab: resets the animations and forces a repaint. */
 void view_settings_enter(void);
+/* Leaving the tab: a picker left open closes (a list of options found
+ * open days later is confusing); the pages and the manager stay. */
+void view_settings_leave(void);
 
 /* What a row shows. A switch: 0 or 1; a choice: its option; an action
  * that stops the music: 1 while it would (it then asks for a second A).
