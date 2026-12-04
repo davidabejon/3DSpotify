@@ -140,7 +140,7 @@ pestañas, cada una con su icono:
 | Casa | **Inicio** | Tus playlists recientes, tus descargas y un atajo a la búsqueda. |
 | Lupa | **Búsqueda** | Los últimos resultados, la búsqueda en curso o su error. |
 | Ecualizador | **Reproducción** | La canción que suena, con sus controles. |
-| Engranaje | **Ajustes** | Idioma, descargas, sincronizar al iniciar, volver a conectar, emparejar otra cuenta y sonido estéreo o mono. |
+| Engranaje | **Ajustes** | Cuatro categorías: General (idioma, pestaña al abrir, qué hace cerrar la tapa, borrar las búsquedas recientes), Reproducción (sonido estéreo o mono, calidad del streaming, temporizador de apagado), Descargas (el gestor, sincronizar al iniciar y calidad de las descargas) y Cuenta (volver a conectar, emparejar otra cuenta). |
 
 - Toca una pestaña para abrirla (se activa al levantar el lápiz dentro de ella).
 - **L/R** pasan a la pestaña anterior o siguiente desde cualquier pantalla; **ZL/ZR** (solo
@@ -154,10 +154,11 @@ pestañas, cada una con su icono:
 - Sin nada sonando, o tras un error de reproducción, todas las pestañas
   muestran el logo.
 - Mientras una pista carga, suena (también en pausa) o acaba de terminar,
-  **Inicio**, **Búsqueda** y **Ajustes** muestran la ficha de lo que suena:
-  carátula, título, artista, álbum, el tiempo y la barra de progreso con la
-  descarga por delante. La pestaña **Reproducción** muestra la carátula en
-  grande.
+  **Inicio** y **Búsqueda** muestran la ficha de lo que suena: carátula, título,
+  artista, álbum, el tiempo y la barra de progreso con la descarga por delante.
+  La pestaña **Reproducción** muestra la carátula en grande.
+- **Ajustes** muestra tu cuenta y los créditos en su primera página, suene lo que
+  suene; en las demás, dónde estás y qué hace la opción resaltada.
 - Mientras hay una búsqueda en curso, la pestaña **Búsqueda** añade encima
   del logo o de la ficha una burbuja flotante «Buscando…» con el indicador de
   carga.
@@ -169,8 +170,8 @@ pestañas, cada una con su icono:
   con los tipos de resultado y cuántos hay de cada uno, con el que está en pantalla
   resaltado, y debajo la ficha del resultado resaltado (su portada o retrato llega
   cuando te paras un momento en él).
-- Con un detalle, una vista previa o el gestor de descargas en la pantalla superior, si
-  suena algo, un mini reproductor en la esquina inferior derecha muestra la carátula, el
+- Con un detalle, una vista previa, una página de Ajustes o el gestor de descargas en la
+  pantalla superior, si suena algo, un mini reproductor en la esquina inferior derecha muestra la carátula, el
   título, el artista, si está en pausa y el progreso; mientras carga una pista, el spinner
   de carga gira dentro de él en lugar de en el centro de la pantalla. La biografía
   completa de un artista, una página para leer, no lo lleva. No es un control: pausar y
@@ -347,7 +348,7 @@ la SD y escuchar sin conexión.
   canciones que aún no están descargadas salen atenuadas y se saltan. Con conexión tiene
   los mismos botones **Sincronizar** y **Borrar** que su detalle; sin conexión, un botón
   **Borrar descarga** (pulsa **A** dos veces) lo borra.
-- **Ajustes → Descargas** (el gestor): todas las descargas por estado (en curso, en cola,
+- **Ajustes → Descargas → Gestor de descargas**: todas las descargas por estado (en curso, en cola,
   con error, descargadas), con el espacio ocupado y el libre en la SD.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
     cancela una canción en cola o en curso, reintenta una con error o abre una descargada.
@@ -380,21 +381,43 @@ Wi-Fi se va mientras la usas, sin cortar lo que suena desde la SD.
 
 ### Ajustes
 
-- **Idioma** — muestra el idioma actual y lo cambia (también con **SELECT** desde cualquier pestaña).
-- **Descargas** — abre el gestor de descargas ([Descargas](#descargas)); dice cuántas
-  esperan.
-- **Sincronizar al iniciar** — desactivado por defecto. Activado, la primera vez que la app
-  tiene conexión revisa contra Spotify todas las playlists descargadas (también «Canciones
-  que te gustan») en segundo plano, una a una, y sincroniza las que cambiaron como haría
-  **Sincronizar**: descarga las nuevas, borra las que ya no están (sin preguntar) y
-  reintenta las que fallaron. Una burbuja lo dice si sincronizó alguna.
-- **Volver a conectar** — vuelve a abrir la sesión con la credencial guardada.
-- **Emparejar otra cuenta** — empieza el emparejamiento con un código nuevo.
-- **Sonido** — estéreo (por defecto) o mono, con los dos canales mezclados en cada
-  altavoz; cambia al momento y se recuerda.
+La primera página tiene cuatro categorías: General y Reproducción dicen lo que contienen,
+Descargas y Cuenta cómo están (lo que hay en cola, la cuenta o «Sin conexión»). Ábrelas con **A** o
+tocándolas; en cada página, la pantalla superior explica qué hace la opción resaltada.
 
-Elige con arriba/abajo y **A**, o tocando el botón; los botones se desplazan con el foco
-o arrastrándolos. Volver a conectar con conexión y emparejar detienen la reproducción. **B** vuelve a la pestaña Inicio.
+- **General → Idioma** — el idioma de la app (también con **SELECT** desde cualquier
+  pestaña).
+- **General → Pestaña al abrir** — Inicio (por defecto), Búsqueda o Reproducción.
+- **General → Al cerrar la tapa** — con música: seguir sonando con las pantallas apagadas
+  (por defecto; solo con auriculares) o entrar en reposo como cualquier juego, que para la
+  música hasta abrirla.
+- **General → Borrar búsquedas recientes** — vacía la lista que ofrece la pestaña
+  Búsqueda (pulsa **A** dos veces).
+- **Reproducción → Salida de sonido** — estéreo (por defecto) o mono, con los dos canales
+  mezclados en cada altavoz; cambia al momento y se recuerda.
+- **Reproducción → Calidad del streaming** — Baja (96 kbps), Normal (160, por defecto) o
+  Alta (320), desde la siguiente canción.
+- **Reproducción → Temporizador de apagado** — no, 15 o 30 minutos, 1 hora o al acabar la
+  canción: entonces la música se pausa y, con la tapa cerrada, la consola entra en reposo.
+  La fila cuenta los minutos que quedan.
+- **Descargas → Gestor de descargas** — abre el gestor de descargas
+  ([Descargas](#descargas)); dice cuántas esperan, o cómo está la cola.
+- **Descargas → Sincronizar al iniciar** — un interruptor, desactivado por defecto.
+  Activado, la primera vez que la app tiene conexión revisa contra Spotify todas las
+  playlists descargadas (también «Canciones que te gustan») en segundo plano, una a una,
+  y sincroniza las que cambiaron como haría **Sincronizar**: descarga las nuevas, borra
+  las que ya no están (sin preguntar) y reintenta las que fallaron. Una burbuja lo dice si
+  sincronizó alguna.
+- **Descargas → Calidad de las descargas** — las mismas opciones, para las descargas que
+  empiecen desde entonces; lo que ya está en la SD no cambia.
+- **Cuenta → Volver a conectar** — vuelve a abrir la sesión con la credencial guardada.
+- **Cuenta → Emparejar otra cuenta** — empieza el emparejamiento con un código nuevo.
+
+Muévete con arriba/abajo y pulsa **A**, o toca una opción; **B**, o el botón **<** junto al nombre de la
+página, sube un nivel (desde la primera página, a Inicio). Una elección (idioma, sonido)
+abre sus opciones; izquierda/derecha sobre ella pasan a la anterior o la siguiente sin
+abrirlas. Volver a conectar con conexión y emparejar detienen la reproducción: si suena
+música, piden una segunda **A**.
 
 ## Probes
 

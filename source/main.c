@@ -44,7 +44,6 @@
 #include "view_results.h"
 #include "view_downloads.h"
 #include "view_settings.h"
-#include "settings_logic.h"
 #include "worker_priority.h"
 #include "stb_vorbis.h"
 
@@ -179,8 +178,6 @@ static app_tab active_tab = TAB_HOME;
 static bool net_online = true;
 /* Sockets and TLS came up: without them no connection can be tried. */
 static bool net_ready = true;
-/* Settings shows the downloads manager instead of its buttons. */
-static bool manager_open;
 /* Syncing the downloaded playlists on start (Settings, off by default),
  * and whether this run has already swept them all. */
 static bool autosync_on;
@@ -206,6 +203,22 @@ static void set_backlights(bool on)
 	gspLcdExit();
 }
 static bool screens_dark;
+/* Settings: closing the lid over music sleeps like any game instead. */
+static bool lid_sleep;
+/* Settings: the audio's quality, streamed and downloaded
+ * (SETTINGS_QUALITY_*). */
+static int stream_quality = SETTINGS_QUALITY_NORMAL;
+static int download_quality = SETTINGS_QUALITY_NORMAL;
+/* Settings: the sleep timer (SETTINGS_SLEEP_*), when a timed one is up
+ * (osGetTime), whether its time came while nothing could be paused yet,
+ * and whether it stopped the queue at a track's end. */
+static int sleep_option = SETTINGS_SLEEP_OFF;
+static u64 sleep_deadline;
+static bool sleep_due;
+static bool sleep_halt;
+/* Settings: the tab the app opens on, and whether it has. */
+static app_tab start_tab = TAB_HOME;
+static bool tabs_started;
 /* NDM drops the Wi-Fi when the lid shuts, sleep or not, unless the app
  * holds the connection in the exclusive infrastructure state. */
 static bool ndm_ready;
@@ -265,7 +278,111 @@ static void sound_init(void)
 	char value[8];
 	sound_mono = cfg_get("sound", value, sizeof(value)) &&
 	             strcmp(value, "mono") == 0;
-	view_settings_set_mono(sound_mono);
+	view_settings_set_value(SETTINGS_ID_SOUND, sound_mono
+	                        ? SETTINGS_SOUND_MONO : SETTINGS_SOUND_STEREO);
+}
+
+/* What closing the lid does with music on, as it was left: the screens go
+ * dark and it plays on unless set to sleep. */
+static void lid_init(void)
+{
+	char value[8];
+	lid_sleep = cfg_get("lid", value, sizeof(value)) &&
+	            strcmp(value, "sleep") == 0;
+	view_settings_set_value(SETTINGS_ID_LID, lid_sleep ? SETTINGS_LID_SLEEP
+	                                                   : SETTINGS_LID_PLAY);
+}
+
+static void lid_set(int option)
+{
+	lid_sleep = option == SETTINGS_LID_SLEEP;
+	view_settings_set_value(SETTINGS_ID_LID, lid_sleep ? SETTINGS_LID_SLEEP
+	                                                   : SETTINGS_LID_PLAY);
+	cfg_set_async("lid", lid_sleep ? "sleep" : "play");
+}
+
+/* The audio's quality by its option and its name in the config. */
+static const char *const quality_names[SETTINGS_QUALITY_COUNT] = {
+	[SETTINGS_QUALITY_LOW] = "low",
+	[SETTINGS_QUALITY_NORMAL] = "normal",
+	[SETTINGS_QUALITY_HIGH] = "high",
+};
+
+static int quality_read(const char *key)
+{
+	char value[16];
+	if (cfg_get(key, value, sizeof(value)))
+		for (int i = 0; i < SETTINGS_QUALITY_COUNT; i++)
+			if (strcmp(value, quality_names[i]) == 0)
+				return i;
+	return SETTINGS_QUALITY_NORMAL;
+}
+
+/* The file to ask for. */
+static int quality_format(int option)
+{
+	if (option == SETTINGS_QUALITY_LOW)
+		return SP_FMT_OGG_96;
+	if (option == SETTINGS_QUALITY_HIGH)
+		return SP_FMT_OGG_320;
+	return SP_FMT_OGG_160;
+}
+
+static void quality_set(settings_id id, int option, bool save)
+{
+	if (option < 0 || option >= SETTINGS_QUALITY_COUNT)
+		option = SETTINGS_QUALITY_NORMAL;
+	if (id == SETTINGS_ID_STREAM_QUALITY)
+		stream_quality = option;
+	else
+		download_quality = option;
+	view_settings_set_value(id, option);
+	if (save)
+		cfg_set_async(id == SETTINGS_ID_STREAM_QUALITY ? "stream_quality"
+		                                               : "download_quality",
+		              quality_names[option]);
+}
+
+static void quality_init(void)
+{
+	quality_set(SETTINGS_ID_STREAM_QUALITY, quality_read("stream_quality"),
+	            false);
+	quality_set(SETTINGS_ID_DOWNLOAD_QUALITY,
+	            quality_read("download_quality"), false);
+}
+
+/* The tab the app opens on, by its option in Settings and its name in the
+ * config. */
+static const app_tab start_tabs[SETTINGS_START_COUNT] = {
+	[SETTINGS_START_HOME] = TAB_HOME,
+	[SETTINGS_START_SEARCH] = TAB_SEARCH,
+	[SETTINGS_START_PLAYING] = TAB_PLAYER,
+};
+static const char *const start_names[SETTINGS_START_COUNT] = {
+	[SETTINGS_START_HOME] = "home",
+	[SETTINGS_START_SEARCH] = "search",
+	[SETTINGS_START_PLAYING] = "playing",
+};
+
+static void start_tab_set_option(int option, bool save)
+{
+	if (option < 0 || option >= SETTINGS_START_COUNT)
+		option = SETTINGS_START_HOME;
+	start_tab = start_tabs[option];
+	view_settings_set_value(SETTINGS_ID_START_TAB, option);
+	if (save)
+		cfg_set_async("start_tab", start_names[option]);
+}
+
+static void start_tab_init(void)
+{
+	char value[16];
+	int option = SETTINGS_START_HOME;
+	if (cfg_get("start_tab", value, sizeof(value)))
+		for (int i = 0; i < SETTINGS_START_COUNT; i++)
+			if (strcmp(value, start_names[i]) == 0)
+				option = i;
+	start_tab_set_option(option, false);
 }
 
 /* Shuffle, as it was left. */
@@ -284,7 +401,7 @@ static void autosync_init(void)
 	char value[4];
 	autosync_on = cfg_get("autosync", value, sizeof(value)) &&
 	              strcmp(value, "1") == 0;
-	view_settings_set_autosync(autosync_on);
+	view_settings_set_value(SETTINGS_ID_AUTOSYNC, autosync_on);
 }
 
 /* The volume, as it was left; the default with none kept or a bad one. */
@@ -326,6 +443,20 @@ static void recent_init(void)
 	view_results_set_recent(&recent_searches);
 }
 
+/* Settings' "Clear recent searches": the list, the config and the card. */
+static void recent_clear(void)
+{
+	if (recent_searches.count == 0) {
+		view_settings_notice(STR_SETTINGS_NO_SEARCHES);
+		return;
+	}
+	recent_parse(&recent_searches, NULL);
+	/* An empty value is never written: the key goes instead. */
+	cfg_remove_async("searches");
+	view_results_set_recent(&recent_searches);
+	view_settings_notice(STR_SETTINGS_SEARCHES_CLEARED);
+}
+
 /* `query` on top of the recent searches, on the card at once. */
 static void recent_remember(const char *query)
 {
@@ -337,21 +468,28 @@ static void recent_remember(const char *query)
 	view_results_set_recent(&recent_searches);
 }
 
-/* SELECT, or the language button in Settings, switches the language from
- * any screen and remembers the choice. */
-static void switch_language(void)
+/* The language chosen in Settings, at once on every screen, and
+ * remembered. */
+static void set_language(lang_id lang)
 {
-	lang_set(lang_next(lang_get()));
+	lang_set(lang);
 	cfg_set_async("language", lang_code(lang_get()));
 }
 
-/* The sound button in Settings: stereo or mono, at once if the DSP is up
- * (else when the next track starts), and remembered. */
-static void apply_sound_mode(void);
-static void switch_sound(void)
+/* SELECT switches the language from any screen. */
+static void switch_language(void)
 {
-	sound_mono = !sound_mono;
-	view_settings_set_mono(sound_mono);
+	set_language(lang_next(lang_get()));
+}
+
+/* Settings' sound output: stereo or mono, at once if the DSP is up (else
+ * when the next track starts), and remembered. */
+static void apply_sound_mode(void);
+static void set_sound(bool mono)
+{
+	sound_mono = mono;
+	view_settings_set_value(SETTINGS_ID_SOUND, mono ? SETTINGS_SOUND_MONO
+	                                                : SETTINGS_SOUND_STEREO);
 	apply_sound_mode();
 	cfg_set_async("sound", sound_mono ? "mono" : "stereo");
 }
@@ -587,6 +725,7 @@ static bool audio_open(void)
 typedef struct {
 	spotify_session *session;
 	sp_track track;          /* a copy: the queue may change meanwhile */
+	int format;              /* the file to stream (SP_FMT_OGG_*) */
 	/* The track is downloaded: played from the card, with no network. */
 	bool local;
 	downloads_local local_src;
@@ -704,8 +843,8 @@ static void prepare_worker(void *arg)
 		job->stage = STR_PLAYER_AUDIO_KEY;
 		job->rc = track_stream_begin_cached(job->session->host,
 		                                    job->session->library_token,
-		                                    ap, &job->track, NULL,
-		                                    &job->stream, job->error,
+		                                    ap, &job->track, job->format,
+		                                    NULL, &job->stream, job->error,
 		                                    sizeof(job->error));
 		ap_close(ap);
 		/* The key counts against the allowance the downloads share. */
@@ -857,6 +996,7 @@ static void player_start_prepare(void)
 	memset(&prep, 0, sizeof(prep));
 	prep.session = player.session;
 	prep.track = playback_queue[player.index];
+	prep.format = quality_format(stream_quality);
 	prep.local = downloads_local_track(prep.track.uri, &prep.local_src);
 	prep.stage = STR_PLAYER_AUDIO_PREPARING;
 	prep.thread = threadCreate(prepare_worker, &prep, PREPARE_STACK,
@@ -1238,6 +1378,23 @@ static pump_step pump_once(void)
 	return PUMP_YIELD;
 }
 
+/* The sleep timer has run out: off in Settings, and a bubble on the tabs. */
+static void tabs_notice(str_id text, bool ok);
+static void sleep_timer_done(void)
+{
+	sleep_option = SETTINGS_SLEEP_OFF;
+	sleep_due = false;
+	view_settings_set_value(SETTINGS_ID_SLEEP_TIMER, SETTINGS_SLEEP_OFF);
+	tabs_notice(STR_SETTINGS_SLEEP_DONE, true);
+}
+
+/* At a track's end: the queue waits there, and the console may sleep. */
+static void sleep_stop_queue(void)
+{
+	sleep_halt = true;
+	sleep_timer_done();
+}
+
 /* Once per frame from the main loop, on every tab: decodes until the
  * wave buffers are full or the download is behind, so the frame's wait for
  * VBlank only comes once the DSP has its cushion. */
@@ -1262,6 +1419,11 @@ static void player_pump(void)
 		return;
 	}
 	if (player.phase == PLAYER_PHASE_FINISHED) {
+		/* The sleep timer set to the end of the track stops here. */
+		if (sleep_option == SETTINGS_SLEEP_TRACK || sleep_due)
+			sleep_stop_queue();
+		if (sleep_halt)
+			return;
 		/* The next track follows on its own. At the end of the queue the
 		 * player waits: a radio's next batch, once it comes, starts it. A
 		 * failed track does not skip: without a connection that would
@@ -1426,9 +1588,12 @@ static void power_poll(void)
 		return;   /* without both, closing the lid just sleeps as before */
 	/* After a finished track the queue goes on with its next one, or with
 	 * a radio's next batch once it comes (player_pump). */
-	bool follows = queue_step(queue_pos, playback_queue_count, 1) >= 0 ||
-	               queue_source == QUEUE_RADIO || !queue_feed_idle();
-	bool awake = power_keep_awake(player.phase, player.paused || player.held,
+	bool follows = !sleep_halt &&
+	               (queue_step(queue_pos, playback_queue_count, 1) >= 0 ||
+	                queue_source == QUEUE_RADIO || !queue_feed_idle());
+	/* Asked to sleep with the lid, nothing keeps the console awake. */
+	bool awake = !lid_sleep &&
+	             power_keep_awake(player.phase, player.paused || player.held,
 	                              follows, osIsHeadsetConnected());
 	u8 shell = 1;
 	if (R_FAILED(PTMU_GetShellState(&shell)))
@@ -1475,6 +1640,33 @@ static const detail_doc *top_detail_sync(void)
 	return doc;
 }
 
+/* What Settings' rows summarise, and which of its actions would stop the
+ * music, once per frame: compared, so only a change reaches the screen. */
+static void settings_refresh(const player_info *info)
+{
+	char text[64];
+	int waiting = downloads_waiting();
+	if (waiting > 0)
+		snprintf(text, sizeof(text), tr(STR_SETTINGS_QUEUED_FMT), waiting);
+	else
+		snprintf(text, sizeof(text), "%s", tr(view_downloads_queue_state()));
+	view_settings_set_summary(SETTINGS_ID_MANAGER, text);
+	/* The account's name is personal, but Settings is where it shows. */
+	view_settings_set_summary(SETTINGS_ID_CAT_ACCOUNT,
+	                          !net_online ? tr(STR_DLV_STATE_OFFLINE)
+	                          : account.display_name[0] ? account.display_name
+	                          : account.username);
+	bool music = top_music_on(info->phase);
+	/* Offline, reconnecting stays in the tabs and the music plays on. */
+	view_settings_set_value(SETTINGS_ID_RECONNECT, music && net_online);
+	view_settings_set_value(SETTINGS_ID_PAIR, music);
+	/* New downloads take the chosen quality. */
+	downloads_set_format(quality_format(download_quality));
+	/* Deleting the searches asks twice, when there are any. */
+	view_settings_set_value(SETTINGS_ID_CLEAR_SEARCHES,
+	                        recent_searches.count > 0);
+}
+
 static void frame(void)
 {
 	/* 0: the login view; 1 + tab: that tab. */
@@ -1506,8 +1698,10 @@ static void frame(void)
 		top_set_results(top_shows_strip(active_tab,
 		                                details_active(active_tab), listed)
 		                ? &strip : NULL);
-		top_set_manager(manager_open);
-		view_settings_set_waiting(downloads_waiting());
+		top_set_settings(view_settings_in_manager() ? TOP_SETTINGS_MANAGER
+		                 : view_settings_at_root() ? TOP_SETTINGS_ROOT
+		                 : TOP_SETTINGS_PAGE);
+		settings_refresh(&info);
 		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art);
 		if (details_active(active_tab))
 			changed |= view_detail_dirty(details_top(active_tab));
@@ -1522,8 +1716,8 @@ static void frame(void)
 			changed |= view_player_dirty();
 			break;
 		default:
-			changed |= manager_open ? view_downloads_dirty()
-			                        : view_settings_dirty();
+			changed |= view_settings_in_manager() ? view_downloads_dirty()
+			                                      : view_settings_dirty();
 			break;
 		}
 	}
@@ -1555,7 +1749,7 @@ static void frame(void)
 			view_player_draw_bottom();
 			break;
 		default:
-			if (manager_open)
+			if (view_settings_in_manager())
 				view_downloads_draw_bottom();
 			else
 				view_settings_draw_bottom();
@@ -2476,6 +2670,9 @@ static void detail_input(spotify_session *session, u32 down)
 /* Shows `tab`: its view starts with no press in progress. */
 static void switch_tab(app_tab tab)
 {
+	/* A picker left open in Settings closes. */
+	if (active_tab == TAB_SETTINGS && tab != TAB_SETTINGS)
+		view_settings_leave();
 	active_tab = tab;
 	tabbar_set_active(tab);
 	/* A detail left open on the tab is still there (STYLES.md 7.9). */
@@ -2494,7 +2691,7 @@ static void switch_tab(app_tab tab)
 		view_player_enter();
 		break;
 	default:
-		if (manager_open)
+		if (view_settings_in_manager())
 			view_downloads_enter();
 		else
 			view_settings_enter();
@@ -2630,15 +2827,104 @@ static void autosync_poll(void)
 
 /* The switch in Settings: kept at once; switched on with a connection, the
  * sweep starts if this run has not had it, and off, it stops. */
-static void autosync_toggle(void)
+static void autosync_set(bool on)
 {
-	autosync_on = !autosync_on;
+	autosync_on = on;
 	cfg_set_async("autosync", autosync_on ? "1" : "0");
-	view_settings_set_autosync(autosync_on);
+	view_settings_set_value(SETTINGS_ID_AUTOSYNC, autosync_on);
 	if (autosync_on)
 		autosync_start();
 	else
 		details_autosync_cancel();
+}
+
+/* The sleep timer from Settings: a time counts from now. */
+static void sleep_timer_set(int option)
+{
+	static const int minutes[SETTINGS_SLEEP_COUNT] = {
+		[SETTINGS_SLEEP_15] = 15,
+		[SETTINGS_SLEEP_30] = 30,
+		[SETTINGS_SLEEP_60] = 60,
+	};
+	if (option < 0 || option >= SETTINGS_SLEEP_COUNT)
+		option = SETTINGS_SLEEP_OFF;
+	sleep_option = option;
+	sleep_due = false;
+	sleep_deadline = osGetTime() + (u64)minutes[option] * 60 * 1000;
+	view_settings_set_value(SETTINGS_ID_SLEEP_TIMER, option);
+}
+
+/* Once per frame: when the time is up, what plays pauses (as soon as it
+ * plays, if it was still loading), and a finished track stops the queue
+ * there. Paused, the console sleeps with the lid shut (power_poll). The
+ * time left shows on the row, by the minute. */
+static void sleep_timer_poll(void)
+{
+	if (player.phase != PLAYER_PHASE_FINISHED)
+		sleep_halt = false;
+	bool timed = sleep_option != SETTINGS_SLEEP_OFF &&
+	             sleep_option != SETTINGS_SLEEP_TRACK;
+	u64 now = osGetTime();
+	if (timed && now >= sleep_deadline) {
+		sleep_option = SETTINGS_SLEEP_OFF;
+		view_settings_set_value(SETTINGS_ID_SLEEP_TIMER, SETTINGS_SLEEP_OFF);
+		sleep_due = true;
+		timed = false;
+	}
+	if (sleep_due) {
+		if (player.phase == PLAYER_PHASE_PLAYING) {
+			if (!player.paused) {
+				player.paused = true;
+				player_apply_pause();
+			}
+			sleep_timer_done();
+		} else if (player.phase == PLAYER_PHASE_FINISHED) {
+			sleep_stop_queue();
+		} else if (player.phase != PLAYER_PHASE_LOADING) {
+			sleep_timer_done();
+		}
+	}
+	char left[32] = "";
+	if (timed) {
+		int minutes = (int)((sleep_deadline - now + 59999) / 60000);
+		snprintf(left, sizeof(left), tr(STR_SETTINGS_SLEEP_LEFT_FMT),
+		         minutes);
+	}
+	view_settings_set_summary(SETTINGS_ID_SLEEP_TIMER, left);
+}
+
+/* What a switch or a choice in Settings asks for (settings_model.h). */
+static void apply_setting(settings_id id, int value)
+{
+	switch (id) {
+	case SETTINGS_ID_LANGUAGE:
+		set_language((lang_id)value);
+		break;
+	case SETTINGS_ID_SOUND:
+		set_sound(value == SETTINGS_SOUND_MONO);
+		break;
+	case SETTINGS_ID_AUTOSYNC:
+		autosync_set(value != 0);
+		break;
+	case SETTINGS_ID_START_TAB:
+		start_tab_set_option(value, true);
+		break;
+	case SETTINGS_ID_LID:
+		lid_set(value);
+		break;
+	case SETTINGS_ID_STREAM_QUALITY:
+		quality_set(id, value, true);
+		break;
+	case SETTINGS_ID_DOWNLOAD_QUALITY:
+		quality_set(id, value, true);
+		downloads_set_format(quality_format(download_quality));
+		break;
+	case SETTINGS_ID_SLEEP_TIMER:
+		sleep_timer_set(value);
+		break;
+	default:
+		break;
+	}
 }
 
 /* Connected from the tabs: what an online start does, without stopping
@@ -2711,7 +2997,7 @@ static bool connection_lost(void)
 static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 {
 	active_view = VIEW_TABS;
-	manager_open = false;
+	view_settings_reset();
 	net_online = session->online;
 	tabbar_set_offline(!net_online);
 	view_home_set_offline(!net_online);
@@ -2720,7 +3006,12 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	 * have had the whole sign-in to load. */
 	ui_font_wait();
 	account_start(session);
-	tabbar_reset(TAB_HOME);
+	/* The app opens on the tab chosen in Settings; coming back from
+	 * reconnecting or pairing, and offline, where Home says why, on
+	 * Home. */
+	app_tab first = !tabs_started && !still_offline ? start_tab : TAB_HOME;
+	tabs_started = true;
+	tabbar_reset(first);
 	/* In the background: the home tab shows its skeleton meanwhile.
 	 * Offline it shows the downloads, and searching says it cannot. */
 	if (net_online) {
@@ -2736,7 +3027,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	downloads_start(session->host, session->library_token, session->username,
 	                net_online ? downloads_open_ap : NULL);
 	autosync_start();
-	switch_tab(TAB_HOME);
+	switch_tab(first);
 	if (still_offline)
 		view_home_notice(STR_OFFLINE_STILL, false);
 	for (;;) {
@@ -2749,6 +3040,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 
 		/* The audio first: the DSP's cushion is ~370 ms. */
 		player_pump();
+		sleep_timer_poll();
 		/* Radios and playlist pages come from the network. */
 		if (net_online)
 			queue_feed_tick(session);
@@ -2923,14 +3215,12 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				break;
 			}
 			break;
-		default:
-			if (manager_open) {
+		default: {
+			if (view_settings_in_manager()) {
 				dlv_action action = view_downloads_update(down);
 				switch (action) {
 				case DLV_ACTION_BACK:
-					manager_open = false;
-					view_settings_enter();
-					view_settings_focus(SETTINGS_ITEM_DOWNLOADS);
+					view_settings_close_manager();
 					break;
 				case DLV_ACTION_LANGUAGE:
 					switch_language();
@@ -2944,38 +3234,40 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				}
 				break;
 			}
-			switch (view_settings_update(down)) {
-			case SETTINGS_ACTION_LANGUAGE:
-				/* The language button shows the new one by itself. */
+			settings_event ev = view_settings_update(down);
+			/* The manager's row opened it: it starts afresh. */
+			if (view_settings_in_manager())
+				view_downloads_enter();
+			switch (ev.kind) {
+			case SETTINGS_EVENT_LANGUAGE:
+				/* The language row shows the new one by itself. */
 				switch_language();
 				break;
-			case SETTINGS_ACTION_SOUND:
-				/* The sound button shows the new mode by itself. */
-				switch_sound();
+			case SETTINGS_EVENT_SET:
+				apply_setting(ev.id, ev.value);
 				break;
-			case SETTINGS_ACTION_DOWNLOADS:
-				manager_open = true;
-				view_downloads_enter();
-				break;
-			case SETTINGS_ACTION_AUTOSYNC:
-				autosync_toggle();
-				break;
-			case SETTINGS_ACTION_RECONNECT:
-				/* Offline it connects without leaving the tabs. */
-				if (!net_online) {
-					try_reconnect();
-					break;
+			case SETTINGS_EVENT_RUN:
+				if (ev.id == SETTINGS_ID_RECONNECT) {
+					/* Offline it connects without leaving the tabs. */
+					if (!net_online) {
+						try_reconnect();
+						break;
+					}
+					return TABS_RECONNECT;
 				}
-				return TABS_RECONNECT;
-			case SETTINGS_ACTION_PAIR:
-				return TABS_PAIR;
-			case SETTINGS_ACTION_BACK:
+				if (ev.id == SETTINGS_ID_PAIR)
+					return TABS_PAIR;
+				if (ev.id == SETTINGS_ID_CLEAR_SEARCHES)
+					recent_clear();
+				break;
+			case SETTINGS_EVENT_BACK:
 				switch_tab(TAB_HOME);
 				break;
 			default:
 				break;
 			}
 			break;
+		}
 		}
 
 		frame();
@@ -3780,6 +4072,9 @@ int main(int argc, char **argv)
 	shuffle_init();
 	autosync_init();
 	sound_init();
+	lid_init();
+	start_tab_init();
+	quality_init();
 	recent_init();
 	volume_init();
 	hidSetRepeatParameters(NAV_REPEAT_DELAY, NAV_REPEAT_INTERVAL);

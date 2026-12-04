@@ -8,6 +8,7 @@
 #include "top_logic.h"
 #include "top_mini.h"
 #include "top_now.h"
+#include "top_settings.h"
 #include "top_strip.h"
 #include "view_downloads.h"
 
@@ -18,7 +19,7 @@ static artwork_state *detail_art;
 /* The account signed in and its picture, for Settings. */
 static const about_account *account;
 static artwork_state *account_art;
-static bool manager;
+static top_settings_level settings_level;
 static results_strip strip;
 static bool strip_on, drawn_strip_on;
 /* The mini player (top_mini.h): whether it was drawn last time. */
@@ -40,7 +41,7 @@ bool top_init(void)
 {
 	drawn_valid = false;
 	if (!top_now_init() || !top_detail_init() || !top_about_init() ||
-	    !top_strip_init() || !top_mini_init()) {
+	    !top_settings_init() || !top_strip_init() || !top_mini_init()) {
 		top_exit();
 		return false;
 	}
@@ -51,6 +52,7 @@ void top_exit(void)
 {
 	top_mini_exit();
 	top_strip_exit();
+	top_settings_exit();
 	top_about_exit();
 	top_detail_exit();
 	top_now_exit();
@@ -82,9 +84,9 @@ void top_set_account(const about_account *acc, artwork_state *art)
 	account_art = art;
 }
 
-void top_set_manager(bool on)
+void top_set_settings(top_settings_level level)
 {
-	manager = on;
+	settings_level = level;
 }
 
 void top_set_results(const results_strip *s)
@@ -102,8 +104,8 @@ static bool shows_mini(top_mode mode)
 
 bool top_dirty(app_tab tab, const artwork_state *art)
 {
-	top_mode mode = top_mode_with_manager(
-		top_mode_for(tab, phase, detail != NULL), manager);
+	top_mode mode = top_mode_in_settings(
+		top_mode_for(tab, phase, detail != NULL), settings_level);
 	bool mini = shows_mini(mode);
 	if (!drawn_valid || mode != drawn_mode || spinning != drawn_spinning ||
 	    (spinning && spinner_step() != drawn_step) ||
@@ -121,6 +123,8 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 		return account && top_about_dirty(account, account_art);
 	case TOP_DOWNLOADS:
 		return view_downloads_top_dirty();
+	case TOP_SETTINGS:
+		return top_settings_dirty();
 	default:
 		/* The logo never changes by itself. */
 		return false;
@@ -128,10 +132,10 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 }
 
 /* Where it goes: its corner on what it sits by -- the card's cover, lower
- * under the strip; the manager's panel. */
+ * under the strip; the manager's panel, or a Settings page's. */
 static ui_rect mini_rect(top_mode mode)
 {
-	if (mode == TOP_DOWNLOADS)
+	if (mode == TOP_DOWNLOADS || mode == TOP_SETTINGS)
 		return now_mini_panel_rect();
 	return now_mini_card_rect(strip_on ? RESULTS_CARD_Y
 	                                   : now_detail_art_rect().y);
@@ -139,8 +143,8 @@ static ui_rect mini_rect(top_mode mode)
 
 void top_draw(app_tab tab, artwork_state *art)
 {
-	top_mode mode = top_mode_with_manager(
-		top_mode_for(tab, phase, detail != NULL), manager);
+	top_mode mode = top_mode_in_settings(
+		top_mode_for(tab, phase, detail != NULL), settings_level);
 	bool mini = shows_mini(mode);
 	switch (mode) {
 	case TOP_NOW_CARD:
@@ -162,6 +166,9 @@ void top_draw(app_tab tab, artwork_state *art)
 		break;
 	case TOP_DOWNLOADS:
 		view_downloads_draw_top(mini);
+		break;
+	case TOP_SETTINGS:
+		top_settings_draw(mini);
 		break;
 	default:
 		logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);

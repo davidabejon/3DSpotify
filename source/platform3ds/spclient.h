@@ -321,6 +321,9 @@ int  sp_storage_resolve(const char *host, const char *token,
 
 /* Picks the best file this client can actually play, or NULL. */
 const sp_file *sp_pick_file(const sp_track *t);
+/* The same with `prefer` (SP_FMT_OGG_*) first, when the track has it: the
+ * quality chosen in Settings. */
+const sp_file *sp_pick_file_pref(const sp_track *t, int prefer);
 const char *sp_format_name(int format);
 
 /* The signed-in account as the Web API's /v1/me describes it (the one

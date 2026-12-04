@@ -21,6 +21,7 @@
 #define VIEW_DOWNLOADS_H
 
 #include "downloads_logic.h"
+#include "lang.h"
 #include "spclient.h"
 
 #include <3ds.h>
@@ -60,6 +61,11 @@ bool view_downloads_target_collection(char *uri, size_t len,
 
 bool view_downloads_dirty(void);
 void view_downloads_draw_bottom(void);
+
+/* How the queue is, in a word, as the card says it: the SD card full,
+ * paused, offline, downloading or nothing waiting. Also Settings'
+ * summary of its Downloads. */
+str_id view_downloads_queue_state(void);
 
 /* The top screen while the manager shows. With `mini` the card ends above
  * the mini player (top_mini.h); top.c asks for the frame when it comes or

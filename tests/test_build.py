@@ -1011,11 +1011,25 @@ class BuildTests(unittest.TestCase):
             text = source[source.index(signature):]
             return text[:text.index("\n}\n")]
 
-        # Settings opens it, and B comes back to the Downloads button.
-        self.assertIn("case SETTINGS_ACTION_DOWNLOADS:", app)
-        self.assertIn("view_settings_focus(SETTINGS_ITEM_DOWNLOADS);", app)
-        self.assertIn("view_settings_set_waiting(downloads_waiting());", app)
-        self.assertIn("top_set_manager(manager_open);", app)
+        # A page of Settings' stack opens it, and B goes back to the
+        # Downloads page, on its row.
+        model = (root / "ui" / "settings_model.h").read_text(encoding="utf-8")
+        self.assertIn("SETTINGS_PAGE_MANAGER, STR_COUNT }", model)
+        self.assertIn("case DLV_ACTION_BACK:\n"
+                      "\t\t\t\t\tview_settings_close_manager();", app)
+        self.assertIn("view_settings_set_summary(SETTINGS_ID_MANAGER, text);",
+                      app)
+        self.assertIn("tr(view_downloads_queue_state())", app)
+        self.assertIn("top_set_settings(view_settings_in_manager() ? "
+                      "TOP_SETTINGS_MANAGER", app)
+        # Settings' qualities: the player streams, and new downloads ask
+        # for, the file chosen there.
+        self.assertIn("prep.format = quality_format(stream_quality);", app)
+        self.assertIn("downloads_set_format(quality_format(download_quality));",
+                      app)
+        dl = (root / "ui" / "downloads.c").read_text(encoding="utf-8")
+        self.assertIn("job.want_format = download_format;", dl)
+        self.assertIn("case TOP_SETTINGS:", top)
         self.assertIn("case TOP_DOWNLOADS:", top)
         # Cancelling and removing take a second press of the same button
         # on the same row.
@@ -1325,10 +1339,13 @@ class BuildTests(unittest.TestCase):
         ui_dir = build.ROOT / "ui"
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")
         for name in ("tabbar.c", "tabbar.h", "tabs_logic.h", "view_settings.c",
-                     "view_settings.h", "settings_logic.h"):
+                     "view_settings.h", "settings_model.h",
+                     "settings_nav_logic.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
+        self.assertFalse((ui_dir / "settings_logic.h").exists())
         # Pure logic stays free of 3DS headers for the host tests.
-        for name in ("tabs_logic.h", "settings_logic.h", "player_logic.h"):
+        for name in ("tabs_logic.h", "settings_model.h",
+                     "settings_nav_logic.h", "player_logic.h"):
             source = (ui_dir / name).read_text(encoding="utf-8")
             self.assertNotIn("#include <3ds", source)
             self.assertNotIn("#include <citro", source)
@@ -1361,12 +1378,22 @@ class BuildTests(unittest.TestCase):
         done = app.index("done:")
         for call in ("view_player_exit();", "view_settings_exit();"):
             self.assertLess(app.index(call, done), app.index("ui_exit();", done))
-        # Settings holds what X, Y and SELECT did on the home view.
+        # Settings holds what X, Y and SELECT did on the home view: rows
+        # of its model, which main.c runs.
         settings = (ui_dir / "view_settings.c").read_text(encoding="utf-8")
-        for action in ("SETTINGS_ACTION_LANGUAGE", "SETTINGS_ACTION_RECONNECT",
-                       "SETTINGS_ACTION_PAIR"):
-            self.assertIn(action, settings)
-            self.assertIn("case " + action, app)
+        model = (ui_dir / "settings_model.h").read_text(encoding="utf-8")
+        self.assertIn("SETTINGS_EVENT_LANGUAGE", settings)
+        self.assertIn("case SETTINGS_EVENT_LANGUAGE:", app)
+        for row in ("SETTINGS_ID_LANGUAGE", "SETTINGS_ID_RECONNECT",
+                    "SETTINGS_ID_PAIR"):
+            self.assertIn("{ " + row + ",", model)
+            self.assertIn(row, app)
+        # The view draws by kind: no row is named in it but the language,
+        # which SELECT presses (6.5).
+        for row in ("SETTINGS_ID_SOUND", "SETTINGS_ID_AUTOSYNC",
+                    "SETTINGS_ID_RECONNECT", "SETTINGS_ID_PAIR",
+                    "SETTINGS_ID_MANAGER"):
+            self.assertNotIn(row, settings)
         style = (build.ROOT.parent / "docs" / "STYLES.md").read_text(
             encoding="utf-8")
         self.assertIn("### 5.12 Barra de pesta", style)
@@ -1847,10 +1874,13 @@ class BuildTests(unittest.TestCase):
         wait_fn = thumbs[thumbs.index("void thumbs_wait(void)"):
                          thumbs.index("void thumbs_exit(void)")]
         self.assertIn("threadJoin(worker, U64_MAX);", wait_fn)
-        # Two threads may write the config file: it is locked.
+        # Two threads may write the config file: it is locked, reading,
+        # setting a key, taking one out, and clearing it.
         cfg = (build.ROOT / "platform3ds" / "cfg3ds.c").read_text(
             encoding="utf-8")
-        self.assertEqual(cfg.count("LightLock_Lock(&file_lock);"), 3)
+        self.assertEqual(cfg.count("LightLock_Lock(&file_lock);"), 4)
+        self.assertEqual(cfg.count("LightLock_Unlock(&file_lock);"),
+                         cfg.count("LightLock_Lock(&file_lock);"))
 
     def test_gitignore_keeps_romfs(self):
         ignore = (build.ROOT.parent / ".gitignore").read_text(encoding="utf-8")

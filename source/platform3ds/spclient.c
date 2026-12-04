@@ -43,6 +43,14 @@ const sp_file *sp_pick_file(const sp_track *t)
 	return NULL;
 }
 
+const sp_file *sp_pick_file_pref(const sp_track *t, int prefer)
+{
+	for (int i = 0; i < t->file_count; i++)
+		if (t->files[i].format == prefer)
+			return &t->files[i];
+	return sp_pick_file(t);
+}
+
 int sp_resolve(char *host, size_t hostlen, char *err, size_t errlen)
 {
 	http_reply r;

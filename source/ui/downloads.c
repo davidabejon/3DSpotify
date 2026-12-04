@@ -99,6 +99,7 @@ typedef struct {
 	volatile uint32_t done_bytes, total_bytes;
 	volatile bool stop;
 	volatile bool done;
+	int want_format;        /* the file it asks for (SP_FMT_OGG_*) */
 } dl_job;
 
 typedef struct {
@@ -123,6 +124,8 @@ static char username[128];
 static downloads_ap_fn open_ap;
 
 static dl_job job;
+/* What Settings asks new downloads to be, taken by each job as it starts. */
+static int download_format = SP_FMT_OGG_160;
 static Thread job_thread;
 static track_stream job_stream;
 static sp_track job_batch[SP_PLAYLIST_PAGE];
@@ -321,7 +324,8 @@ static void track_worker(dl_job *j)
 			j->result = R_NET;
 			goto out;
 		}
-		int rc = track_stream_begin(j->host, j->token, ap, j->uri, NULL, ts,
+		int rc = track_stream_begin(j->host, j->token, ap, j->uri,
+		                            j->want_format, NULL, ts,
 		                            j->error, sizeof(j->error));
 		ap_close(ap);
 		j->key_asked = rc == 0 || rc == AP_KEY_REFUSED;
@@ -863,6 +867,7 @@ static void start_next(uint64_t now)
 	job.kind = JOB_TRACK;
 	snprintf(job.uri, sizeof(job.uri), "%s", d->uri);
 	job.has_key = d->has_key;
+	job.want_format = download_format;
 	memcpy(job.wrapped, d->wrapped_key, sizeof(job.wrapped));
 	memcpy(job.file_id, d->file_id, sizeof(job.file_id));
 	memcpy(job.salt, idx->salt, sizeof(job.salt));
@@ -1318,6 +1323,11 @@ void downloads_retry(const char *uri)
 	retry_at = 0;
 	sd_full = false;
 	changed();
+}
+
+void downloads_set_format(int format)
+{
+	download_format = format;
 }
 
 void downloads_set_paused(bool p)

@@ -388,7 +388,7 @@ static bool same_look(const dlv_look *a, const dlv_look *b)
 	return true;
 }
 
-static str_id queue_state(void)
+str_id view_downloads_queue_state(void)
 {
 	if (downloads_sd_full())
 		return STR_DLV_STATE_SD_FULL;
@@ -424,7 +424,7 @@ static void tick(void)
 	}
 	card.free_known = downloads_free_bytes(&free_bytes);
 	card.free_bytes = free_bytes;
-	card.state = queue_state();
+	card.state = view_downloads_queue_state();
 }
 
 void view_downloads_enter(void)

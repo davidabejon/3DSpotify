@@ -2,8 +2,8 @@
  * Pure C with no 3DS headers, tested in
  * tests/native_logic_test.c.
  *
- * The same geometry as the Settings tab (STYLES.md 7.8), so the two screens
- * of buttons line up:
+ * A column of full-width buttons of TOUCH_MIN, SP_3 apart and from the tab
+ * bar: room for each one's focus border and shadow (4.4):
  *   tabs        0..32    the tab bar (tabs_logic.h)
  *   play       44..76    primary button
  *   download   88..120   secondary button: the track's download, as it is
@@ -16,8 +16,9 @@
 #ifndef DETAIL_LOGIC_H
 #define DETAIL_LOGIC_H
 
+#include "layout.h"
 #include "list_logic.h"
-#include "settings_logic.h"
+#include "theme.h"
 
 #include <stdbool.h>
 
@@ -44,12 +45,15 @@ static inline bool detail_wants_more(int first, int selected, int visible,
 
 static inline ui_rect detail_button_rect(int button)
 {
-	return settings_item_rect(button);
+	ui_rect r = { SP_2, TAB_H + SP_3 + button * (TOUCH_MIN + SP_3),
+	              SCREEN_BOTTOM_W - 2 * SP_2, TOUCH_MIN };
+	return r;
 }
 
 static inline ui_rect detail_hints_rect(void)
 {
-	return settings_hints_rect();
+	ui_rect r = { 0, SCREEN_H - BAR_H, SCREEN_BOTTOM_W, BAR_H };
+	return r;
 }
 
 /* The enabled button under (x, y), or DETAIL_BUTTON_NONE. */
