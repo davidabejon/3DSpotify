@@ -34,7 +34,7 @@
 #include "sync_logic.h"
 #include "autosync_logic.h"
 #include "spotify_id.h"
-#include "settings_logic.h"
+#include "settings_nav_logic.h"
 #include "tabs_logic.h"
 #include "text_compose.h"
 #include "text_fit.h"
@@ -1442,13 +1442,13 @@ static void test_detail_stack(void)
 
 static void test_detail_buttons(void)
 {
-	/* The Settings geometry: four full-width buttons of TOUCH_MIN under
-	 * the tab bar, SP_3 apart, clear of the button bar. */
+	/* Four full-width buttons of TOUCH_MIN under the tab bar, SP_3
+	 * apart, clear of the button bar. */
 	assert(DETAIL_BUTTON_COUNT == 4);
 	for (int i = 0; i < DETAIL_BUTTON_COUNT; i++) {
 		ui_rect r = detail_button_rect(i);
-		ui_rect s = settings_item_rect(i);
-		assert(r.x == s.x && r.y == s.y && r.w == s.w && r.h == s.h);
+		assert(r.x == SP_2 && r.w == SCREEN_BOTTOM_W - 2 * SP_2);
+		assert(r.y == TAB_H + SP_3 + i * (TOUCH_MIN + SP_3));
 		assert(r.h >= TOUCH_MIN);
 		/* Its shadow, or its pressed shift, clear of the button bar. */
 		assert(r.y + r.h + SHADOW_OFF + PRESS_SHIFT <= detail_hints_rect().y);
@@ -2284,6 +2284,8 @@ static void test_language_tables(void)
 			       strcmp(text, "Album: %s") == 0 ||
 			       strcmp(text, "EP") == 0 ||
 			       strcmp(text, "Premium") == 0 ||
+			       strcmp(text, "General") == 0 ||
+			       strcmp(text, "Mono") == 0 ||
 			       strcmp(text, "3DSpotify") == 0);
 			/* Valid UTF-8 with no control characters (lang.h). */
 			uint32_t cp;
@@ -3235,95 +3237,340 @@ static void test_tabs(void)
 	assert(tabs_key_delta(false, false, false, false) == 0);
 }
 
+/* A page described by its kinds, for layouts the tables do not have. */
+static settings_layout settings_test_layout(bool header, int count,
+                                            const settings_kind *kinds)
+{
+	settings_layout l = { header, count, { 0 } };
+	for (int i = 0; i < count; i++)
+		l.kind[i] = kinds ? kinds[i] : SETTINGS_KIND_ACTION;
+	return l;
+}
+
+static void test_settings_model(void)
+{
+	/* Every page with a table: rows that say something, ids used once,
+	 * targets that exist, choices with options, something to focus. */
+	bool seen[SETTINGS_ID_COUNT] = { false };
+	bool reached[SETTINGS_PAGE_COUNT] = { false };
+	int level[SETTINGS_PAGE_COUNT];
+	for (int p = 0; p < SETTINGS_PAGE_COUNT; p++)
+		level[p] = -1;
+	level[SETTINGS_PAGE_ROOT] = 0;
+	reached[SETTINGS_PAGE_ROOT] = true;
+	/* Breadth first from the root, through categories, navigation rows
+	 * and the pickers the choices open. */
+	for (int depth = 0; depth < SETTINGS_DEPTH; depth++)
+		for (int p = 0; p < SETTINGS_PAGE_COUNT; p++) {
+			if (level[p] != depth)
+				continue;
+			int n;
+			const settings_entry *e =
+				settings_page_entries((settings_page)p, &n);
+			for (int i = 0; i < n; i++) {
+				settings_page to = SETTINGS_PAGE_COUNT;
+				if (e[i].kind == SETTINGS_KIND_CATEGORY ||
+				    e[i].kind == SETTINGS_KIND_NAV)
+					to = e[i].target;
+				else if (e[i].kind == SETTINGS_KIND_CHOICE)
+					to = SETTINGS_PAGE_PICKER;
+				if (to < SETTINGS_PAGE_COUNT && level[to] < 0) {
+					level[to] = depth + 1;
+					reached[to] = true;
+				}
+			}
+		}
+	for (int p = 0; p < SETTINGS_PAGE_COUNT; p++) {
+		/* Every page is reachable, within the stack's depth. */
+		assert(reached[p]);
+		assert(level[p] >= 0 && level[p] < SETTINGS_DEPTH);
+		int n;
+		const settings_entry *e = settings_page_entries((settings_page)p, &n);
+		if (p == SETTINGS_PAGE_PICKER || p == SETTINGS_PAGE_MANAGER) {
+			assert(e == NULL && n == 0);
+			continue;
+		}
+		assert(e != NULL && n > 0 && n <= SETTINGS_PAGE_MAX);
+		settings_layout l = settings_layout_of((settings_page)p,
+		                                       SETTINGS_ID_NONE);
+		assert(l.count == n);
+		assert(settings_first_focus(&l, 0) >= 0);
+		for (int i = 0; i < n; i++) {
+			assert(e[i].id > SETTINGS_ID_NONE &&
+			       e[i].id < SETTINGS_ID_COUNT);
+			assert(!seen[e[i].id]);
+			seen[e[i].id] = true;
+			assert(e[i].label > 0 && e[i].label < STR_COUNT);
+			assert(e[i].desc > 0 && e[i].desc <= STR_COUNT);
+			assert(l.kind[i] == e[i].kind);
+			/* The root holds categories only, and they only live
+			 * there. */
+			assert((p == SETTINGS_PAGE_ROOT) ==
+			       (e[i].kind == SETTINGS_KIND_CATEGORY));
+			if (e[i].kind == SETTINGS_KIND_CATEGORY ||
+			    e[i].kind == SETTINGS_KIND_NAV) {
+				assert(e[i].target > SETTINGS_PAGE_ROOT &&
+				       e[i].target < SETTINGS_PAGE_COUNT &&
+				       e[i].target != SETTINGS_PAGE_PICKER);
+			}
+			if (e[i].kind == SETTINGS_KIND_CATEGORY) {
+				assert(e[i].icon >= 0 && e[i].icon < ICON_COUNT);
+				assert(settings_page_title(e[i].target) == e[i].label);
+			}
+			if (e[i].kind == SETTINGS_KIND_CHOICE) {
+				assert(settings_choice_count(e[i].id) >= 2);
+				for (int o = 0; o < settings_choice_count(e[i].id); o++)
+					assert(settings_choice_label(e[i].id, o)[0]);
+				/* Its options fit on one picker. */
+				settings_layout picker = settings_layout_of(
+					SETTINGS_PAGE_PICKER, e[i].id);
+				assert(picker.count == settings_choice_count(e[i].id) &&
+				       picker.count <= SETTINGS_PAGE_MAX);
+			} else {
+				assert(settings_choice_count(e[i].id) == 0);
+			}
+			/* Only an action can stop the music. */
+			assert(!e[i].stops_music ||
+			       e[i].kind == SETTINGS_KIND_ACTION);
+			settings_page where = SETTINGS_PAGE_COUNT;
+			assert(settings_find(e[i].id, &where) == &e[i] && where == p);
+			assert(settings_index_of((settings_page)p, e[i].id) == i);
+		}
+	}
+	for (int id = SETTINGS_ID_NONE + 1; id < SETTINGS_ID_COUNT; id++)
+		assert(seen[id]);
+	assert(settings_find(SETTINGS_ID_NONE, NULL) == NULL);
+
+	/* Four categories, and the rows where the plan puts them. */
+	assert(level[SETTINGS_PAGE_MANAGER] == 2 &&
+	       level[SETTINGS_PAGE_PICKER] == 2);
+	int n;
+	settings_page_entries(SETTINGS_PAGE_ROOT, &n);
+	assert(n == 4);
+	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
+	                         SETTINGS_ID_MANAGER) == 0);
+	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
+	                         SETTINGS_ID_AUTOSYNC) == 1);
+	assert(settings_find(SETTINGS_ID_RECONNECT, NULL)->stops_music);
+	assert(settings_find(SETTINGS_ID_PAIR, NULL)->stops_music);
+	assert(settings_index_of(SETTINGS_PAGE_ACCOUNT, SETTINGS_ID_SOUND) == -1);
+
+	/* The options: languages named in their own, sound by its mode. */
+	assert(settings_choice_count(SETTINGS_ID_LANGUAGE) == LANG_COUNT);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_LANGUAGE, LANG_ES),
+	              lang_text(LANG_ES, STR_LANG_NAME)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_LANGUAGE, LANG_EN),
+	              lang_text(LANG_EN, STR_LANG_NAME)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_SOUND,
+	                                    SETTINGS_SOUND_MONO),
+	              tr(STR_SETTINGS_MONO)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_SOUND, 5), "") == 0);
+	assert(settings_choice_desc(SETTINGS_ID_SOUND, SETTINGS_SOUND_STEREO) ==
+	       STR_SETTINGS_DESC_STEREO);
+	assert(settings_choice_desc(SETTINGS_ID_SOUND, SETTINGS_SOUND_MONO) ==
+	       STR_SETTINGS_DESC_MONO);
+	assert(settings_choice_desc(SETTINGS_ID_LANGUAGE, 0) == STR_COUNT);
+}
+
 static void test_settings_layout(void)
 {
 	ui_rect hints = settings_hints_rect();
 	assert(hints.y + hints.h == SCREEN_H && hints.h == BAR_H);
-	int ring = FOCUS_GAP + FOCUS_W;
-	int below = ring > SHADOW_OFF ? ring : SHADOW_OFF;
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++) {
-		ui_rect r = settings_item_rect(i);
-		/* Full content width, 32 px high (4.4, 5.2), clear of the
-		 * scroll indicator. */
+	assert(settings_view_top() == TAB_H &&
+	       settings_view_bottom() == hints.y);
+
+	/* The root: its categories are a list's rows, four of them fit. */
+	settings_layout root = settings_layout_of(SETTINGS_PAGE_ROOT,
+	                                          SETTINGS_ID_NONE);
+	assert(!root.header && root.count == 4);
+	for (int i = 0; i < root.count; i++) {
+		ui_rect r = settings_row_rect(&root, i), l = list_row_rect(i);
+		assert(r.x == l.x && r.y == l.y && r.w == l.w && r.h == l.h);
+		assert(settings_hit_test(&root, r.x, r.y, 0) == i);
+		assert(settings_hit_test(&root, r.x + r.w - 1, r.y + r.h - 1, 0) ==
+		       i);
+	}
+	assert(settings_max_scroll(&root) == 0);
+	/* No header to tap on the root. */
+	assert(settings_hit_test(&root, 10, TAB_H + SP_1 + 1, 0) == 0);
+
+	/* A page: its header, then four rows of TOUCH_MIN that end SP_1 over
+	 * the button bar. */
+	settings_layout four = settings_test_layout(true, 4, NULL);
+	ui_rect header = settings_header_rect_at(0);
+	assert(header.x == SP_2 && header.y == TAB_H + SP_1 &&
+	       header.w == SCREEN_BOTTOM_W - 2 * SP_2 && header.h == TOUCH_MIN);
+	for (int i = 0; i < 4; i++) {
+		ui_rect r = settings_row_rect(&four, i);
 		assert(r.x == SP_2 && r.w == SCREEN_BOTTOM_W - 2 * SP_2);
 		assert(r.h == TOUCH_MIN);
+		assert(r.y == header.y + header.h + SP_1 + i * (TOUCH_MIN + SP_1));
+		/* Clear of the scroll indicator, pressed too. */
 		assert(r.x + r.w + PRESS_SHIFT <= settings_scroll_track().x);
-		if (i == 0)
-			assert(r.y == TAB_H + SP_3);
-		else {
-			ui_rect prev = settings_item_rect(i - 1);
-			/* Focus borders and shadows stay SP_1 apart at least. */
-			assert((r.y - ring) - (prev.y + prev.h + below) >= SP_1);
+	}
+	ui_rect last = settings_row_rect(&four, 3);
+	assert(last.y + last.h == 212 && last.y + last.h + SP_1 == hints.y);
+	assert(settings_max_scroll(&four) == 0);
+
+	/* The real pages fit: none scrolls yet. */
+	for (int p = SETTINGS_PAGE_GENERAL; p <= SETTINGS_PAGE_ACCOUNT; p++) {
+		settings_layout l = settings_layout_of((settings_page)p,
+		                                       SETTINGS_ID_NONE);
+		assert(l.header && settings_max_scroll(&l) == 0);
+		assert(settings_row_rect(&l, 0).y == 72);
+		assert(settings_hit_test(&l, 10, 40, 0) == SETTINGS_HIT_BACK);
+		assert(settings_hit_test(&l, 10, 72, 0) == 0);
+	}
+	settings_layout picker = settings_layout_of(SETTINGS_PAGE_PICKER,
+	                                            SETTINGS_ID_SOUND);
+	assert(picker.header && picker.count == 2 &&
+	       picker.kind[0] == SETTINGS_KIND_RADIO &&
+	       picker.kind[1] == SETTINGS_KIND_RADIO);
+
+	/* Six rows scroll by as much as the last one needs, and the focus
+	 * comes whole into view, SP_1 clear of the bars. */
+	settings_layout six = settings_test_layout(true, 6, NULL);
+	assert(settings_row_rect(&six, 5).y == 252);
+	assert(settings_max_scroll(&six) == 72);
+	assert(settings_clamp_scroll(&six, -5) == 0);
+	assert(settings_clamp_scroll(&six, 500) == 72);
+	assert(settings_scroll_to(&six, 5, 0) == 72);
+	assert(settings_scroll_to(&six, 4, 0) == 36);
+	assert(settings_scroll_to(&six, 1, 72) == 72);
+	assert(settings_scroll_to(&six, 2, 72) == 72);
+	/* The first row brings the header back. */
+	assert(settings_scroll_to(&six, 0, 72) == 0);
+	assert(settings_scroll_to(&six, -1, 30) == 30);
+	for (int i = 0; i < six.count; i++) {
+		for (int from = 0; from <= 72; from += 36) {
+			int scroll = settings_scroll_to(&six, i, from);
+			ui_rect r = settings_row_rect_at(&six, i, scroll);
+			assert(r.y - SP_1 >= settings_view_top());
+			assert(r.y + r.h + SP_1 <= hints.y);
+			assert(settings_hit_test(&six, r.x, r.y, scroll) == i);
+			assert(settings_hit_test(&six, r.x + r.w - 1, r.y + r.h - 1,
+			                         scroll) == i);
 		}
-		assert(settings_hit_test(r.x, r.y, 0) == (settings_item)i ||
-		       r.y >= settings_view_bottom());
 	}
+	assert(settings_row_rect_at(&six, 5, 72).y == 180);
 
-	/* Six buttons, the switch under the downloads and the sound last: they
-	 * do not fit over the button bar, and scroll by as much as the last one
-	 * needs. */
-	assert(SETTINGS_ITEM_COUNT == 6 && SETTINGS_ITEM_DOWNLOADS == 1 &&
-	       SETTINGS_ITEM_AUTOSYNC == 2 &&
-	       SETTINGS_ITEM_SOUND == SETTINGS_ITEM_COUNT - 1);
-	assert(settings_item_rect(SETTINGS_ITEM_DOWNLOADS).y == 88);
-	assert(settings_item_rect(SETTINGS_ITEM_AUTOSYNC).y == 132);
-	assert(settings_item_rect(SETTINGS_ITEM_PAIR).y == 220);
-	assert(settings_item_rect(SETTINGS_ITEM_SOUND).y == 264);
-	assert(settings_max_scroll() == 92);
-	assert(settings_clamp_scroll(-5) == 0);
-	assert(settings_clamp_scroll(500) == 92);
-
-	/* The focus scrolls just enough to show whole, SP_3 from the bars. */
-	assert(settings_scroll_to(SETTINGS_ITEM_LANGUAGE, 0) == 0);
-	assert(settings_scroll_to(SETTINGS_ITEM_RECONNECT, 0) == 4);
-	assert(settings_scroll_to(SETTINGS_ITEM_PAIR, 0) == 48);
-	assert(settings_scroll_to(SETTINGS_ITEM_SOUND, 0) == 92);
-	assert(settings_scroll_to(SETTINGS_ITEM_AUTOSYNC, 92) == 88);
-	assert(settings_scroll_to(SETTINGS_ITEM_AUTOSYNC, 48) == 48);
-	assert(settings_scroll_to(SETTINGS_ITEM_DOWNLOADS, 48) == 44);
-	assert(settings_scroll_to(SETTINGS_ITEM_LANGUAGE, 48) == 0);
-	assert(settings_scroll_to(SETTINGS_ITEM_NONE, 30) == 30);
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++) {
-		int scroll = settings_scroll_to(i, i < 2 ? 48 : 0);
-		ui_rect r = settings_item_rect_at(i, scroll);
-		assert(r.y - ring >= settings_view_top());
-		assert(r.y + r.h + below + PRESS_SHIFT <= hints.y);
-		assert(settings_hit_test(r.x, r.y, scroll) == (settings_item)i);
-		assert(settings_hit_test(r.x + r.w - 1, r.y + r.h - 1, scroll) ==
-		       (settings_item)i);
-	}
-
-	/* The tab bar, the gaps and the bars are not buttons, not even with a
-	 * button scrolled under them. */
-	assert(settings_hit_test(10, 10, 0) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, TAB_H + SP_3 - 1, 0) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, 230, 0) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, 230, 48) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, 30, 20) == SETTINGS_ITEM_NONE);
-	assert(settings_item_rect_at(SETTINGS_ITEM_PAIR, 48).y == 172);
-	assert(settings_item_rect_at(SETTINGS_ITEM_SOUND, 92).y == 172);
+	/* Not targets: the tab bar, the button bar, the gaps, the margins,
+	 * and a row or the header scrolled under a bar. */
+	assert(settings_hit_test(&six, 10, 10, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 230, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 105, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 4, 80, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 20, 72) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 40, 72) == 1);
+	assert(settings_hit_test(&six, 10, 40, 0) == SETTINGS_HIT_BACK);
+	assert(settings_hit_test(&six, 10, 215, 0) == SETTINGS_HIT_NONE);
 
 	/* The indicator: between the bars, the thumb from top to bottom. */
 	ui_rect track = settings_scroll_track();
 	assert(track.y == TAB_H && track.y + track.h == hints.y &&
 	       track.x + track.w == SCREEN_BOTTOM_W && track.w == SCROLL_W);
-	ui_rect top = settings_scroll_thumb(0), end = settings_scroll_thumb(92);
-	assert(top.y == track.y && top.h >= SCROLL_MIN_H && top.h < track.h);
+	ui_rect top = settings_scroll_thumb(&six, 0);
+	ui_rect end = settings_scroll_thumb(&six, 72);
+	assert(top.y == track.y && top.h == 132);
 	assert(end.y + end.h == track.y + track.h && end.h == top.h);
 
-	/* Focus stops at the ends; anything else falls back to the first. */
-	assert(settings_focus_move(SETTINGS_ITEM_LANGUAGE, 1) ==
-	       SETTINGS_ITEM_DOWNLOADS);
-	assert(settings_focus_move(SETTINGS_ITEM_DOWNLOADS, 1) ==
-	       SETTINGS_ITEM_AUTOSYNC);
-	assert(settings_focus_move(SETTINGS_ITEM_AUTOSYNC, 1) ==
-	       SETTINGS_ITEM_RECONNECT);
-	assert(settings_focus_move(SETTINGS_ITEM_PAIR, 1) == SETTINGS_ITEM_SOUND);
-	assert(settings_focus_move(SETTINGS_ITEM_SOUND, 1) == SETTINGS_ITEM_SOUND);
-	assert(settings_focus_move(SETTINGS_ITEM_LANGUAGE, -1) ==
-	       SETTINGS_ITEM_LANGUAGE);
-	assert(settings_focus_move(SETTINGS_ITEM_NONE, 1) ==
-	       SETTINGS_ITEM_DOWNLOADS);
+	/* A section's title: SP_6 high, never a target, and it comes along
+	 * with the row under it. */
+	static const settings_kind sectioned[] = {
+		SETTINGS_KIND_HEADER, SETTINGS_KIND_TOGGLE, SETTINGS_KIND_HEADER,
+		SETTINGS_KIND_TOGGLE, SETTINGS_KIND_TOGGLE, SETTINGS_KIND_TOGGLE,
+		SETTINGS_KIND_TOGGLE
+	};
+	settings_layout sec = settings_test_layout(true, 7, sectioned);
+	assert(settings_row_rect(&sec, 0).h == SP_6);
+	assert(settings_row_rect(&sec, 1).y == 72 + SP_6 + SP_1);
+	assert(settings_hit_test(&sec, 10, 80, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&sec, 10, 100, 0) == 1);
+	int max = settings_max_scroll(&sec);
+	assert(max > 0);
+	assert(max == 92);
+	assert(settings_scroll_to(&sec, 1, max) == 0);
+	for (int from = 0; from <= max; from += 46)
+		for (int i = 1; i < sec.count; i++) {
+			if (sec.kind[i] == SETTINGS_KIND_HEADER)
+				continue;
+			int scroll = settings_scroll_to(&sec, i, from);
+			if (sec.kind[i - 1] == SETTINGS_KIND_HEADER)
+				assert(settings_row_rect_at(&sec, i - 1, scroll).y -
+				       SP_1 >= settings_view_top());
+		}
+}
+
+static void test_settings_focus_and_stack(void)
+{
+	/* Up and down skip titles and disabled rows, and stop at the ends. */
+	static const settings_kind kinds[] = {
+		SETTINGS_KIND_HEADER, SETTINGS_KIND_ACTION, SETTINGS_KIND_ACTION,
+		SETTINGS_KIND_ACTION
+	};
+	settings_layout l = settings_test_layout(true, 4, kinds);
+	bool bumped;
+	assert(settings_first_focus(&l, 0) == 1);
+	assert(settings_first_focus(&l, 1u << 1) == 2);
+	assert(settings_focus_move(&l, 1, 1, 0, &bumped) == 2 && !bumped);
+	assert(settings_focus_move(&l, 1, -1, 0, &bumped) == 1 && bumped);
+	assert(settings_focus_move(&l, 1, 1, 1u << 2, &bumped) == 3 && !bumped);
+	assert(settings_focus_move(&l, 3, 1, 0, &bumped) == 3 && bumped);
+	assert(settings_focus_move(&l, 3, -1, 1u << 2, &bumped) == 1 &&
+	       !bumped);
+	assert(settings_focus_move(&l, 3, -1, (1u << 1) | (1u << 2), &bumped) ==
+	       3 && bumped);
+	/* Off a row that takes it: the first one. */
+	assert(settings_focus_move(&l, 0, 1, 0, &bumped) == 1 && !bumped);
+	assert(settings_focus_move(&l, -1, 1, 0, &bumped) == 1 && !bumped);
+	assert(settings_focus_move(&l, 9, -1, 0, &bumped) == 1 && !bumped);
+	assert(settings_focus_move(&l, 2, 1, 1u << 2, &bumped) == 1);
+	settings_layout none = settings_test_layout(true, 1, kinds);
+	assert(settings_first_focus(&none, 0) == -1);
+
+	/* Left and right on a choice: no wrapping, a bump at the ends. */
+	assert(settings_choice_step(0, -1, 2, &bumped) == 0 && bumped);
+	assert(settings_choice_step(0, 1, 2, &bumped) == 1 && !bumped);
+	assert(settings_choice_step(1, 1, 2, &bumped) == 1 && bumped);
+	assert(settings_choice_step(1, -1, 2, &bumped) == 0 && !bumped);
+	assert(settings_choice_step(3, 0, 0, &bumped) == 0 && !bumped);
+
+	/* The stack: each level keeps its focus and scroll. */
+	settings_nav n;
+	settings_nav_reset(&n);
+	assert(n.depth == 0 && settings_nav_page(&n) == SETTINGS_PAGE_ROOT);
+	assert(!settings_nav_pop(&n));
+	n.focus[0] = 1;
+	assert(settings_nav_push(&n, SETTINGS_PAGE_PLAYBACK, 0));
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PLAYBACK &&
+	       n.focus[1] == 0 && n.scroll[1] == 0);
+	assert(settings_nav_open_picker(&n, SETTINGS_ID_SOUND, 1));
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PICKER &&
+	       n.choice == SETTINGS_ID_SOUND && n.focus[2] == 1);
+	settings_layout open = settings_nav_layout(&n);
+	assert(open.count == SETTINGS_SOUND_COUNT);
+	/* Three levels at most. */
+	assert(!settings_nav_push(&n, SETTINGS_PAGE_MANAGER, 0));
+	assert(!settings_nav_open_picker(&n, SETTINGS_ID_LANGUAGE, 0));
+	assert(n.choice == SETTINGS_ID_SOUND);
+	/* Leaving the tab closes the picker, and only that. */
+	settings_nav_leave_tab(&n);
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PLAYBACK &&
+	       n.choice == SETTINGS_ID_NONE && n.focus[1] == 0);
+	settings_nav_leave_tab(&n);
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PLAYBACK);
+	assert(settings_nav_pop(&n));
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_ROOT && n.focus[0] == 1);
+	/* The manager is a level like any page, and stays when leaving. */
+	n.focus[0] = 2;
+	assert(settings_nav_push(&n, SETTINGS_PAGE_DOWNLOADS, 0));
+	assert(settings_nav_push(&n, SETTINGS_PAGE_MANAGER, 0));
+	settings_nav_leave_tab(&n);
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_MANAGER);
+	assert(settings_nav_pop(&n) &&
+	       settings_nav_page(&n) == SETTINGS_PAGE_DOWNLOADS &&
+	       n.focus[1] == 0);
+	assert(settings_nav_pop(&n) && n.focus[0] == 2);
 }
 
 static void test_player_layout(void)
@@ -5776,7 +6023,9 @@ int main(void)
 	test_login_steps();
 	test_login_notice_and_hints();
 	test_tabs();
+	test_settings_model();
 	test_settings_layout();
+	test_settings_focus_and_stack();
 	test_player_layout();
 	test_stream_chunks();
 	test_player_shared_helpers();
