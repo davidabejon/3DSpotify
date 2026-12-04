@@ -181,4 +181,47 @@ void ui_text_marquee(const C2D_Text *text, int x, int cy, float scale,
 /* A mask icon in `color`, top-left at (x, y), at its own size. */
 void ui_icon(const C2D_Image *icon, int x, int y, u32 color);
 
+/* A page's header in Settings (5.19), a link back up: `text` ("< Name")
+ * in `t_cabeza` over a 2 px `clorofila` band as wide as it, no surface;
+ * pressed, both `lima` (5.14). */
+void ui_page_header(ui_rect r, bool pressed, const C2D_Text *text);
+
+/* What a settings row (5.20) shows on its right, which says what it is. */
+typedef enum {
+	UI_TRAIL_NONE,      /* an action */
+	UI_TRAIL_CHEVRON,   /* opens something: ">" after its value */
+	UI_TRAIL_SWITCH,    /* on or off (5.21) */
+	UI_TRAIL_CHECK      /* an option of a picker: a check if chosen */
+} ui_trailing;
+
+typedef struct {
+	const C2D_Text *label;
+	const C2D_Text *value;    /* NULL: none */
+	const C2D_Text *chevron;  /* ">", for UI_TRAIL_CHEVRON */
+	ui_trailing trailing;
+	bool on;                  /* the switch's state, or the check shown */
+} ui_setting;
+
+/* A settings row (5.20) in `r`: a list row's frame (5.3, 6.3) with the
+ * label on the left and, on the right, the value and what `trailing`
+ * says. Disabled (6.1), its text is `texto_off`. */
+void ui_setting_row(ui_rect r, ui_control_look look, const ui_setting *s);
+/* How wide the value may be in a row `w` px wide: what the label and the
+ * right side leave, for fitting it with "..." (3.3). */
+int ui_setting_value_room(int w, const ui_setting *s);
+
+/* A switch (5.21) in `r` (28 x 16): a 1 px `tinta` track, `sombra` with
+ * a `texto_2` knob on the left when off, `clorofila` with a `tinta` knob
+ * on the right when on. The knob's place says it without the colour. */
+void ui_switch(ui_rect r, bool on);
+#define UI_SWITCH_W 28
+#define UI_SWITCH_H 16
+
+/* A category of Settings (7.8) as a list row (5.3): its icon in a
+ * `capa_alta` square where the thumbnail goes, the name, its summary
+ * under it and a chevron. Either text may be NULL. */
+void ui_category_row(ui_rect r, bool focused, bool pressed, int icon,
+                     const C2D_Text *name, const C2D_Text *summary,
+                     const C2D_Text *chevron);
+
 #endif

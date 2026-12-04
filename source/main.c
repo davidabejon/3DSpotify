@@ -44,7 +44,6 @@
 #include "view_results.h"
 #include "view_downloads.h"
 #include "view_settings.h"
-#include "settings_logic.h"
 #include "worker_priority.h"
 #include "stb_vorbis.h"
 
@@ -179,8 +178,6 @@ static app_tab active_tab = TAB_HOME;
 static bool net_online = true;
 /* Sockets and TLS came up: without them no connection can be tried. */
 static bool net_ready = true;
-/* Settings shows the downloads manager instead of its buttons. */
-static bool manager_open;
 /* Syncing the downloaded playlists on start (Settings, off by default),
  * and whether this run has already swept them all. */
 static bool autosync_on;
@@ -265,7 +262,8 @@ static void sound_init(void)
 	char value[8];
 	sound_mono = cfg_get("sound", value, sizeof(value)) &&
 	             strcmp(value, "mono") == 0;
-	view_settings_set_mono(sound_mono);
+	view_settings_set_value(SETTINGS_ID_SOUND, sound_mono
+	                        ? SETTINGS_SOUND_MONO : SETTINGS_SOUND_STEREO);
 }
 
 /* Shuffle, as it was left. */
@@ -284,7 +282,7 @@ static void autosync_init(void)
 	char value[4];
 	autosync_on = cfg_get("autosync", value, sizeof(value)) &&
 	              strcmp(value, "1") == 0;
-	view_settings_set_autosync(autosync_on);
+	view_settings_set_value(SETTINGS_ID_AUTOSYNC, autosync_on);
 }
 
 /* The volume, as it was left; the default with none kept or a bad one. */
@@ -337,21 +335,28 @@ static void recent_remember(const char *query)
 	view_results_set_recent(&recent_searches);
 }
 
-/* SELECT, or the language button in Settings, switches the language from
- * any screen and remembers the choice. */
-static void switch_language(void)
+/* The language chosen in Settings, at once on every screen, and
+ * remembered. */
+static void set_language(lang_id lang)
 {
-	lang_set(lang_next(lang_get()));
+	lang_set(lang);
 	cfg_set_async("language", lang_code(lang_get()));
 }
 
-/* The sound button in Settings: stereo or mono, at once if the DSP is up
- * (else when the next track starts), and remembered. */
-static void apply_sound_mode(void);
-static void switch_sound(void)
+/* SELECT switches the language from any screen. */
+static void switch_language(void)
 {
-	sound_mono = !sound_mono;
-	view_settings_set_mono(sound_mono);
+	set_language(lang_next(lang_get()));
+}
+
+/* Settings' sound output: stereo or mono, at once if the DSP is up (else
+ * when the next track starts), and remembered. */
+static void apply_sound_mode(void);
+static void set_sound(bool mono)
+{
+	sound_mono = mono;
+	view_settings_set_value(SETTINGS_ID_SOUND, mono ? SETTINGS_SOUND_MONO
+	                                                : SETTINGS_SOUND_STEREO);
 	apply_sound_mode();
 	cfg_set_async("sound", sound_mono ? "mono" : "stereo");
 }
@@ -1475,6 +1480,17 @@ static const detail_doc *top_detail_sync(void)
 	return doc;
 }
 
+/* What Settings' rows summarise, once per frame: compared, so only a
+ * change reaches the screen. */
+static void settings_refresh(void)
+{
+	char text[64] = "";
+	int waiting = downloads_waiting();
+	if (waiting > 0)
+		snprintf(text, sizeof(text), tr(STR_SETTINGS_QUEUED_FMT), waiting);
+	view_settings_set_summary(SETTINGS_ID_MANAGER, text);
+}
+
 static void frame(void)
 {
 	/* 0: the login view; 1 + tab: that tab. */
@@ -1506,8 +1522,8 @@ static void frame(void)
 		top_set_results(top_shows_strip(active_tab,
 		                                details_active(active_tab), listed)
 		                ? &strip : NULL);
-		top_set_manager(manager_open);
-		view_settings_set_waiting(downloads_waiting());
+		top_set_manager(view_settings_in_manager());
+		settings_refresh();
 		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art);
 		if (details_active(active_tab))
 			changed |= view_detail_dirty(details_top(active_tab));
@@ -1522,8 +1538,8 @@ static void frame(void)
 			changed |= view_player_dirty();
 			break;
 		default:
-			changed |= manager_open ? view_downloads_dirty()
-			                        : view_settings_dirty();
+			changed |= view_settings_in_manager() ? view_downloads_dirty()
+			                                      : view_settings_dirty();
 			break;
 		}
 	}
@@ -1555,7 +1571,7 @@ static void frame(void)
 			view_player_draw_bottom();
 			break;
 		default:
-			if (manager_open)
+			if (view_settings_in_manager())
 				view_downloads_draw_bottom();
 			else
 				view_settings_draw_bottom();
@@ -2494,7 +2510,7 @@ static void switch_tab(app_tab tab)
 		view_player_enter();
 		break;
 	default:
-		if (manager_open)
+		if (view_settings_in_manager())
 			view_downloads_enter();
 		else
 			view_settings_enter();
@@ -2630,15 +2646,33 @@ static void autosync_poll(void)
 
 /* The switch in Settings: kept at once; switched on with a connection, the
  * sweep starts if this run has not had it, and off, it stops. */
-static void autosync_toggle(void)
+static void autosync_set(bool on)
 {
-	autosync_on = !autosync_on;
+	autosync_on = on;
 	cfg_set_async("autosync", autosync_on ? "1" : "0");
-	view_settings_set_autosync(autosync_on);
+	view_settings_set_value(SETTINGS_ID_AUTOSYNC, autosync_on);
 	if (autosync_on)
 		autosync_start();
 	else
 		details_autosync_cancel();
+}
+
+/* What a switch or a choice in Settings asks for (settings_model.h). */
+static void apply_setting(settings_id id, int value)
+{
+	switch (id) {
+	case SETTINGS_ID_LANGUAGE:
+		set_language((lang_id)value);
+		break;
+	case SETTINGS_ID_SOUND:
+		set_sound(value == SETTINGS_SOUND_MONO);
+		break;
+	case SETTINGS_ID_AUTOSYNC:
+		autosync_set(value != 0);
+		break;
+	default:
+		break;
+	}
 }
 
 /* Connected from the tabs: what an online start does, without stopping
@@ -2711,7 +2745,7 @@ static bool connection_lost(void)
 static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 {
 	active_view = VIEW_TABS;
-	manager_open = false;
+	view_settings_reset();
 	net_online = session->online;
 	tabbar_set_offline(!net_online);
 	view_home_set_offline(!net_online);
@@ -2923,14 +2957,12 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				break;
 			}
 			break;
-		default:
-			if (manager_open) {
+		default: {
+			if (view_settings_in_manager()) {
 				dlv_action action = view_downloads_update(down);
 				switch (action) {
 				case DLV_ACTION_BACK:
-					manager_open = false;
-					view_settings_enter();
-					view_settings_focus(SETTINGS_ITEM_DOWNLOADS);
+					view_settings_close_manager();
 					break;
 				case DLV_ACTION_LANGUAGE:
 					switch_language();
@@ -2944,38 +2976,38 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				}
 				break;
 			}
-			switch (view_settings_update(down)) {
-			case SETTINGS_ACTION_LANGUAGE:
-				/* The language button shows the new one by itself. */
+			settings_event ev = view_settings_update(down);
+			/* The manager's row opened it: it starts afresh. */
+			if (view_settings_in_manager())
+				view_downloads_enter();
+			switch (ev.kind) {
+			case SETTINGS_EVENT_LANGUAGE:
+				/* The language row shows the new one by itself. */
 				switch_language();
 				break;
-			case SETTINGS_ACTION_SOUND:
-				/* The sound button shows the new mode by itself. */
-				switch_sound();
+			case SETTINGS_EVENT_SET:
+				apply_setting(ev.id, ev.value);
 				break;
-			case SETTINGS_ACTION_DOWNLOADS:
-				manager_open = true;
-				view_downloads_enter();
-				break;
-			case SETTINGS_ACTION_AUTOSYNC:
-				autosync_toggle();
-				break;
-			case SETTINGS_ACTION_RECONNECT:
-				/* Offline it connects without leaving the tabs. */
-				if (!net_online) {
-					try_reconnect();
-					break;
+			case SETTINGS_EVENT_RUN:
+				if (ev.id == SETTINGS_ID_RECONNECT) {
+					/* Offline it connects without leaving the tabs. */
+					if (!net_online) {
+						try_reconnect();
+						break;
+					}
+					return TABS_RECONNECT;
 				}
-				return TABS_RECONNECT;
-			case SETTINGS_ACTION_PAIR:
-				return TABS_PAIR;
-			case SETTINGS_ACTION_BACK:
+				if (ev.id == SETTINGS_ID_PAIR)
+					return TABS_PAIR;
+				break;
+			case SETTINGS_EVENT_BACK:
 				switch_tab(TAB_HOME);
 				break;
 			default:
 				break;
 			}
 			break;
+		}
 		}
 
 		frame();

@@ -5,7 +5,7 @@
 #include "lang.h"
 #include "list_logic.h"
 #include "press_logic.h"
-#include "settings_logic.h"
+#include "settings_nav_logic.h"
 #include "tabbar.h"
 #include "theme.h"
 #include "ui_font.h"
@@ -13,44 +13,70 @@
 #include <citro2d.h>
 
 #include <stdio.h>
+#include <string.h>
 
-#define TEXT_GLYPHS 256
+/* The page on screen's text: its header, a label and a value per row, and
+ * the button bar. Only the visible page is parsed, so it does not grow
+ * with the number of options. */
+#define TEXT_GLYPHS 1024
+#define SUMMARY_SIZE 64
 
 /* The button bar (STYLES.md 5.6). */
 enum { GLYPH_A, GLYPH_B, GLYPH_COUNT };
 static const char *const glyph_letters[GLYPH_COUNT] = { "A", "B" };
 static const u32 glyph_colors[GLYPH_COUNT] = { COL_BTN_A, COL_BTN_B };
-static const str_id glyph_labels[GLYPH_COUNT] = {
-	STR_HINT_CHOOSE, STR_HINT_BACK
+/* What A says, by the focused row's kind; B always goes back. */
+enum { HINT_OPEN, HINT_CHOOSE, HINT_TURN_ON, HINT_TURN_OFF, HINT_BACK,
+       HINT_COUNT };
+static const str_id hint_ids[HINT_COUNT] = {
+	STR_HINT_OPEN, STR_HINT_CHOOSE, STR_HINT_TURN_ON, STR_HINT_TURN_OFF,
+	STR_HINT_BACK
 };
 
-static C2D_TextBuf text_buf;
-static C2D_Text item_text[SETTINGS_ITEM_COUNT];
-static C2D_Text letter_text[GLYPH_COUNT];
-static C2D_Text hint_text[GLYPH_COUNT];
-static lang_id parsed_lang = LANG_COUNT;
-static int waiting, parsed_waiting = -1;
-static bool autosync;
-static int parsed_autosync = -1;
-static int mono, parsed_mono = -1;
+/* The page's header as a touch target, beside the rows' indices. */
+#define TARGET_HEADER SETTINGS_PAGE_MAX
 
-static settings_item focus = SETTINGS_ITEM_LANGUAGE;
-/* The buttons scroll between the bars (settings_logic.h). */
-static int scroll;
+static C2D_TextBuf text_buf, scratch_buf;
+static C2D_Text header_text, chevron_text;
+static C2D_Text label_text[SETTINGS_PAGE_MAX], value_text[SETTINGS_PAGE_MAX];
+static bool has_value[SETTINGS_PAGE_MAX];
+static C2D_Text letter_text[GLYPH_COUNT], hint_text[HINT_COUNT];
+
+/* What main.c says; `values_gen` moves whenever any of it changes. */
+static int values[SETTINGS_ID_COUNT];
+static char summaries[SETTINGS_ID_COUNT][SUMMARY_SIZE];
+static unsigned values_gen;
+
+/* What the text was parsed for. */
+static bool parsed;
+static lang_id parsed_lang;
+static settings_page parsed_page;
+static settings_id parsed_choice;
+static unsigned parsed_gen;
+
+static settings_nav nav;
 static list_drag drag;
-/* The focus as the stylus came down: a press focuses its button, but a
- * drag is no choice and leaves it where it was. */
-static settings_item drag_focus;
-static press_state press_item[SETTINGS_ITEM_COUNT];
+/* The focus as the stylus came down: a press focuses its row, but a drag
+ * is no choice and leaves it where it was. */
+static int drag_focus;
+static press_state press_row[SETTINGS_PAGE_MAX];
+static press_state press_header;
 static press_state press_glyph[GLYPH_COUNT];
 static touch_track touch = { -1 };
-static settings_action pending = SETTINGS_ACTION_NONE;
+static int edge_frames, edge_dir;
+
+/* What waits for its press to be seen: opening a row, or going back. */
+typedef enum { STEP_NONE, STEP_OPEN, STEP_BACK } settings_step;
+static settings_step pending;
+static int pending_row;
 static const press_state *pending_press;
 
 typedef struct {
-	settings_item focus;
-	int scroll;
-	bool item[SETTINGS_ITEM_COUNT];
+	settings_page page;
+	settings_id choice;
+	int focus, scroll, edge;
+	unsigned rows;          /* pressed rows, a bit each */
+	bool header;
 	bool glyph[GLYPH_COUNT];
 } settings_look;
 static settings_look drawn;
@@ -59,31 +85,172 @@ static bool drawn_valid;
 bool view_settings_init(void)
 {
 	text_buf = C2D_TextBufNew(TEXT_GLYPHS);
-	return text_buf != NULL;
+	scratch_buf = C2D_TextBufNew(UI_FIELD_SIZE);
+	settings_nav_reset(&nav);
+	return text_buf != NULL && scratch_buf != NULL;
 }
 
 void view_settings_exit(void)
 {
 	if (text_buf)
 		C2D_TextBufDelete(text_buf);
-	text_buf = NULL;
+	if (scratch_buf)
+		C2D_TextBufDelete(scratch_buf);
+	text_buf = scratch_buf = NULL;
 }
 
-void view_settings_enter(void)
+/* Nothing pressed, dragged or waiting: a page shows, or shows again. */
+static void reset_input(void)
 {
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++)
-		press_reset(&press_item[i]);
+	for (int i = 0; i < SETTINGS_PAGE_MAX; i++)
+		press_reset(&press_row[i]);
+	press_reset(&press_header);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_reset(&press_glyph[i]);
 	touch.target = -1;
 	drag.down = drag.dragging = false;
-	scroll = settings_scroll_to(focus, scroll);
-	pending = SETTINGS_ACTION_NONE;
+	edge_frames = 0;
+	pending = STEP_NONE;
 	pending_press = NULL;
 	drawn_valid = false;
 }
 
-/* --- Text ------------------------------------------------------------- */
+void view_settings_reset(void)
+{
+	settings_nav_reset(&nav);
+	reset_input();
+}
+
+void view_settings_enter(void)
+{
+	reset_input();
+	settings_layout l = settings_nav_layout(&nav);
+	nav.scroll[nav.depth] = settings_scroll_to(&l, nav.focus[nav.depth],
+	                                           nav.scroll[nav.depth]);
+}
+
+/* --- Values ------------------------------------------------------------ */
+
+static bool valid_id(settings_id id)
+{
+	return (unsigned)id < SETTINGS_ID_COUNT;
+}
+
+void view_settings_set_value(settings_id id, int value)
+{
+	if (valid_id(id) && values[id] != value) {
+		values[id] = value;
+		values_gen++;
+	}
+}
+
+void view_settings_set_summary(settings_id id, const char *text)
+{
+	if (!valid_id(id))
+		return;
+	if (!text)
+		text = "";
+	if (strncmp(summaries[id], text, SUMMARY_SIZE - 1) == 0)
+		return;
+	snprintf(summaries[id], SUMMARY_SIZE, "%s", text);
+	values_gen++;
+}
+
+static int value_of(settings_id id)
+{
+	if (id == SETTINGS_ID_LANGUAGE)
+		return (int)lang_get();
+	return valid_id(id) ? values[id] : 0;
+}
+
+/* What a row shows on its right, NULL for nothing: a choice's option, a
+ * navigation row's summary; a category's own summary, or its first
+ * row's. */
+static const char *row_value(const settings_entry *e)
+{
+	switch (e->kind) {
+	case SETTINGS_KIND_CATEGORY: {
+		if (summaries[e->id][0])
+			return summaries[e->id];
+		int n;
+		const settings_entry *first = settings_page_entries(e->target, &n);
+		return n > 0 && first[0].kind != SETTINGS_KIND_CATEGORY
+		       ? row_value(&first[0]) : NULL;
+	}
+	case SETTINGS_KIND_CHOICE:
+		return settings_choice_label(e->id, value_of(e->id));
+	case SETTINGS_KIND_NAV:
+		return summaries[e->id][0] ? summaries[e->id] : NULL;
+	default:
+		return NULL;
+	}
+}
+
+/* --- The page on screen ------------------------------------------------ */
+
+static settings_page page(void)
+{
+	return settings_nav_page(&nav);
+}
+
+static int *focus_ref(void)
+{
+	return &nav.focus[nav.depth];
+}
+
+static int *scroll_ref(void)
+{
+	return &nav.scroll[nav.depth];
+}
+
+/* Row `i` of the page on screen; NULL for a picker's options. */
+static const settings_entry *entry(int i)
+{
+	int n;
+	const settings_entry *e = settings_page_entries(page(), &n);
+	return e && i >= 0 && i < n ? &e[i] : NULL;
+}
+
+/* No row is disabled yet; one that needs a connection would be. */
+static unsigned disabled_rows(void)
+{
+	return 0;
+}
+
+/* A new page on screen: its own focus and scroll, nothing pressed. */
+static void page_changed(void)
+{
+	reset_input();
+	settings_layout l = settings_nav_layout(&nav);
+	*focus_ref() = settings_focusable(&l, *focus_ref(), disabled_rows())
+	               ? *focus_ref() : settings_first_focus(&l, disabled_rows());
+	*scroll_ref() = settings_scroll_to(&l, *focus_ref(), *scroll_ref());
+}
+
+static void open_page(settings_page target, int focus)
+{
+	if (settings_nav_push(&nav, target, focus))
+		page_changed();
+}
+
+static void go_up(void)
+{
+	if (settings_nav_pop(&nav))
+		page_changed();
+}
+
+bool view_settings_in_manager(void)
+{
+	return page() == SETTINGS_PAGE_MANAGER;
+}
+
+void view_settings_close_manager(void)
+{
+	if (view_settings_in_manager())
+		go_up();
+}
+
+/* --- Text -------------------------------------------------------------- */
 
 static void parse(C2D_Text *text, const char *string)
 {
@@ -91,100 +258,193 @@ static void parse(C2D_Text *text, const char *string)
 	C2D_TextOptimize(text);
 }
 
-static void ensure_parsed(void)
+static void parse_fitted(C2D_Text *text, const char *string, float scale,
+                         int width)
 {
-	if (parsed_lang == lang_get() && parsed_waiting == waiting &&
-	    parsed_autosync == (int)autosync &&
-	    parsed_mono == mono)
-		return;
-	C2D_TextBufClear(text_buf);
-	char language[64];
-	snprintf(language, sizeof(language), tr(STR_SETTINGS_LANGUAGE_FMT),
-	         tr(STR_LANG_NAME));
-	parse(&item_text[SETTINGS_ITEM_LANGUAGE], language);
-	parse(&item_text[SETTINGS_ITEM_SOUND],
-	      tr(mono ? STR_SETTINGS_SOUND_MONO : STR_SETTINGS_SOUND_STEREO));
-	parsed_mono = mono;
-	char downloads[64];
-	if (waiting > 0)
-		snprintf(downloads, sizeof(downloads),
-		         tr(STR_SETTINGS_DOWNLOADS_FMT), waiting);
-	else
-		snprintf(downloads, sizeof(downloads), "%s",
-		         tr(STR_SETTINGS_DOWNLOADS));
-	parse(&item_text[SETTINGS_ITEM_DOWNLOADS], downloads);
-	parsed_waiting = waiting;
-	char sync[64];
-	snprintf(sync, sizeof(sync), tr(STR_SETTINGS_AUTOSYNC_FMT),
-	         tr(autosync ? STR_SETTINGS_ON : STR_SETTINGS_OFF));
-	parse(&item_text[SETTINGS_ITEM_AUTOSYNC], sync);
-	parsed_autosync = (int)autosync;
-	parse(&item_text[SETTINGS_ITEM_RECONNECT], tr(STR_SETTINGS_RECONNECT));
-	parse(&item_text[SETTINGS_ITEM_PAIR], tr(STR_SETTINGS_PAIR));
-	for (int i = 0; i < GLYPH_COUNT; i++) {
-		parse(&letter_text[i], glyph_letters[i]);
-		parse(&hint_text[i], tr(glyph_labels[i]));
-	}
-	parsed_lang = lang_get();
+	ui_parse_fitted(text, text_buf, scratch_buf, string, scale, width);
 }
 
-/* --- State ------------------------------------------------------------ */
+static str_id page_title(void)
+{
+	if (page() == SETTINGS_PAGE_PICKER) {
+		const settings_entry *e = settings_find(nav.choice, NULL);
+		return e ? e->label : STR_COUNT;
+	}
+	return settings_page_title(page());
+}
+
+/* What a row's right side is, which says what kind of row it is. */
+static ui_trailing trailing_of(settings_kind kind)
+{
+	switch (kind) {
+	case SETTINGS_KIND_NAV:
+	case SETTINGS_KIND_CHOICE:
+		return UI_TRAIL_CHEVRON;
+	case SETTINGS_KIND_TOGGLE:
+		return UI_TRAIL_SWITCH;
+	case SETTINGS_KIND_RADIO:
+		return UI_TRAIL_CHECK;
+	default:
+		return UI_TRAIL_NONE;
+	}
+}
+
+static void parse_category(int i, const settings_entry *e, ui_rect row)
+{
+	/* The name leaves room for the chevron on its line; the summary has
+	 * the whole line under it. */
+	int x = list_text_x(row);
+	int chevron = ui_px_ceil(ui_text_width(&chevron_text, TXT_META));
+	parse_fitted(&label_text[i], tr(e->label), TXT_CABEZA,
+	             row.x + row.w - SP_2 - chevron - SP_2 - x);
+	const char *summary = row_value(e);
+	has_value[i] = summary && summary[0];
+	if (has_value[i])
+		parse_fitted(&value_text[i], summary, TXT_CUERPO,
+		             row.x + row.w - SP_2 - x);
+}
+
+static void parse_row(int i, settings_kind kind, ui_rect row)
+{
+	const settings_entry *e = entry(i);
+	const char *label = e ? tr(e->label)
+	                      : settings_choice_label(nav.choice, i);
+	parse(&label_text[i], label);
+	const char *value = e ? row_value(e) : NULL;
+	has_value[i] = value && value[0];
+	if (!has_value[i])
+		return;
+	ui_setting s = { &label_text[i], NULL, &chevron_text, trailing_of(kind),
+	                 false };
+	parse_fitted(&value_text[i], value, TXT_CUERPO,
+	             ui_setting_value_room(row.w, &s));
+}
+
+static void ensure_parsed(void)
+{
+	if (parsed && parsed_lang == lang_get() && parsed_page == page() &&
+	    parsed_choice == nav.choice && parsed_gen == values_gen)
+		return;
+	C2D_TextBufClear(text_buf);
+	parse(&chevron_text, ">");
+	char title[96];
+	snprintf(title, sizeof(title), "< %s", tr(page_title()));
+	parse(&header_text, title);
+	settings_layout l = settings_nav_layout(&nav);
+	for (int i = 0; i < l.count; i++) {
+		ui_rect row = settings_row_rect(&l, i);
+		if (l.kind[i] == SETTINGS_KIND_CATEGORY)
+			parse_category(i, entry(i), row);
+		else
+			parse_row(i, l.kind[i], row);
+	}
+	for (int i = 0; i < GLYPH_COUNT; i++)
+		parse(&letter_text[i], glyph_letters[i]);
+	for (int i = 0; i < HINT_COUNT; i++)
+		parse(&hint_text[i], tr(hint_ids[i]));
+	parsed = true;
+	parsed_lang = lang_get();
+	parsed_page = page();
+	parsed_choice = nav.choice;
+	parsed_gen = values_gen;
+}
+
+/* --- State ------------------------------------------------------------- */
 
 static settings_look current_look(void)
 {
-	settings_look look = { .focus = focus, .scroll = scroll };
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++)
-		look.item[i] = press_down(&press_item[i]);
+	settings_look look;
+	memset(&look, 0, sizeof(look));
+	look.page = page();
+	look.choice = nav.choice;
+	look.focus = *focus_ref();
+	look.scroll = *scroll_ref();
+	look.edge = edge_frames > 0 ? edge_dir * EDGE_SHIFT : 0;
+	for (int i = 0; i < SETTINGS_PAGE_MAX; i++)
+		if (press_down(&press_row[i]))
+			look.rows |= 1u << i;
+	look.header = press_down(&press_header);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		look.glyph[i] = press_down(&press_glyph[i]);
 	return look;
 }
 
-static bool same_look(const settings_look *a, const settings_look *b)
-{
-	if (a->focus != b->focus || a->scroll != b->scroll)
-		return false;
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++)
-		if (a->item[i] != b->item[i])
-			return false;
-	for (int i = 0; i < GLYPH_COUNT; i++)
-		if (a->glyph[i] != b->glyph[i])
-			return false;
-	return true;
-}
-
 static void tick(void)
 {
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++)
-		press_tick(&press_item[i]);
+	for (int i = 0; i < SETTINGS_PAGE_MAX; i++)
+		press_tick(&press_row[i]);
+	press_tick(&press_header);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_tick(&press_glyph[i]);
+	if (edge_frames > 0)
+		edge_frames--;
 }
 
-/* --- Input ------------------------------------------------------------ */
+/* --- Input ------------------------------------------------------------- */
 
-static settings_action item_action(settings_item item)
+static settings_event no_event(void)
 {
-	switch (item) {
-	case SETTINGS_ITEM_SOUND:
-		return SETTINGS_ACTION_SOUND;
-	case SETTINGS_ITEM_DOWNLOADS:
-		return SETTINGS_ACTION_DOWNLOADS;
-	case SETTINGS_ITEM_AUTOSYNC:
-		return SETTINGS_ACTION_AUTOSYNC;
-	case SETTINGS_ITEM_RECONNECT:
-		return SETTINGS_ACTION_RECONNECT;
-	case SETTINGS_ITEM_PAIR:
-		return SETTINGS_ACTION_PAIR;
+	settings_event ev = { SETTINGS_EVENT_NONE, SETTINGS_ID_NONE, 0 };
+	return ev;
+}
+
+static settings_event event(settings_event_kind kind, settings_id id,
+                            int value)
+{
+	settings_event ev = { kind, id, value };
+	return ev;
+}
+
+static void queue(settings_step step, int row, const press_state *press)
+{
+	pending = step;
+	pending_row = row;
+	pending_press = press;
+}
+
+/* A or a tap on row `i`, its press already begun. A switch or a choice
+ * changes at once; what opens waits for the press to show. */
+static settings_event activate(int i)
+{
+	const settings_entry *e = entry(i);
+	if (!e)
+		return no_event();
+	switch (e->kind) {
+	case SETTINGS_KIND_TOGGLE:
+		return event(SETTINGS_EVENT_SET, e->id, !value_of(e->id));
+	case SETTINGS_KIND_CHOICE: {
+		int count = settings_choice_count(e->id);
+		int next = count > 0 ? (value_of(e->id) + 1) % count : 0;
+		return event(SETTINGS_EVENT_SET, e->id, next);
+	}
 	default:
-		return SETTINGS_ACTION_LANGUAGE;
+		queue(STEP_OPEN, i, &press_row[i]);
+		return no_event();
 	}
 }
 
-static void queue(settings_action action, const press_state *press)
+/* The step that waited for its press. */
+static settings_event run_step(settings_step step, int i)
 {
-	pending = action;
-	pending_press = press;
+	if (step == STEP_BACK) {
+		if (nav.depth == 0)
+			return event(SETTINGS_EVENT_BACK, SETTINGS_ID_NONE, 0);
+		go_up();
+		return no_event();
+	}
+	const settings_entry *e = entry(i);
+	if (!e)
+		return no_event();
+	switch (e->kind) {
+	case SETTINGS_KIND_CATEGORY:
+	case SETTINGS_KIND_NAV:
+		open_page(e->target, 0);
+		return no_event();
+	case SETTINGS_KIND_ACTION:
+		return event(SETTINGS_EVENT_RUN, e->id, 0);
+	default:
+		return no_event();
+	}
 }
 
 static void release_keys(u32 up)
@@ -192,19 +452,32 @@ static void release_keys(u32 up)
 	if (up & KEY_A) {
 		press_end(&press_glyph[GLYPH_A]);
 		if (touch.target < 0)
-			for (int i = 0; i < SETTINGS_ITEM_COUNT; i++)
-				press_end(&press_item[i]);
+			for (int i = 0; i < SETTINGS_PAGE_MAX; i++)
+				press_end(&press_row[i]);
 	}
-	if (up & KEY_B)
+	if (up & KEY_B) {
 		press_end(&press_glyph[GLYPH_B]);
-	if (up & KEY_SELECT)
-		press_end(&press_item[SETTINGS_ITEM_LANGUAGE]);
+		if (touch.target < 0)
+			press_end(&press_header);
+	}
+	if (up & KEY_SELECT) {
+		int i = settings_index_of(page(), SETTINGS_ID_LANGUAGE);
+		if (i >= 0 && touch.target < 0)
+			press_end(&press_row[i]);
+	}
 }
 
-/* Tapping a button focuses and presses it, lifting acts; dragging
- * scrolls (6.4, 6.9). Returns true while the stylus owns the input. */
-static bool handle_touch(u32 down, u32 held, u32 up)
+static press_state *target_press(int target)
 {
+	return target == TARGET_HEADER ? &press_header : &press_row[target];
+}
+
+/* Tapping a row focuses and presses it, lifting acts; tapping the header
+ * goes back; dragging scrolls (6.4, 6.9). Returns true while the stylus
+ * owns the input; `*ev` is what a tap did. */
+static bool handle_touch(u32 down, u32 held, u32 up, settings_event *ev)
+{
+	settings_layout l = settings_nav_layout(&nav);
 	touchPosition pos;
 	if (up & KEY_TOUCH) {
 		bool was = drag.dragging;
@@ -216,41 +489,48 @@ static bool handle_touch(u32 down, u32 held, u32 up)
 		if (down & KEY_TOUCH) {
 			if (pos.py >= settings_view_top() &&
 			    pos.py < settings_view_bottom() && !tabbar_touching()) {
-				list_drag_begin(&drag, pos.py, scroll);
-				drag_focus = focus;
+				list_drag_begin(&drag, pos.py, *scroll_ref());
+				drag_focus = *focus_ref();
 			}
 		} else if (list_drag_update(&drag, pos.py)) {
 			if (touch.target >= 0) {
-				press_cancel(&press_item[touch.target]);
+				press_cancel(target_press(touch.target));
 				touch.target = -1;
-				focus = drag_focus;
+				*focus_ref() = drag_focus;
 			}
-			scroll = settings_clamp_scroll(drag.start_scroll -
-			                               (pos.py - drag.start_y));
+			*scroll_ref() = settings_clamp_scroll(&l, drag.start_scroll -
+			                                      (pos.py - drag.start_y));
 			return true;
 		}
 	}
 	int hit = -1;
 	if (held & KEY_TOUCH) {
 		hidTouchRead(&pos);
-		hit = settings_hit_test(pos.px, pos.py, scroll);
+		int at = settings_hit_test(&l, pos.px, pos.py, *scroll_ref());
+		if (at == SETTINGS_HIT_BACK)
+			hit = TARGET_HEADER;
+		else if (settings_focusable(&l, at, disabled_rows()))
+			hit = at;
 	}
 	int control;
-	touch_event event = touch_track_update(&touch, (down & KEY_TOUCH) != 0,
-	                                       (held & KEY_TOUCH) != 0,
-	                                       (up & KEY_TOUCH) != 0, hit,
-	                                       &control);
-	switch (event) {
+	touch_event te = touch_track_update(&touch, (down & KEY_TOUCH) != 0,
+	                                    (held & KEY_TOUCH) != 0,
+	                                    (up & KEY_TOUCH) != 0, hit, &control);
+	switch (te) {
 	case TOUCH_PRESS:
-		focus = (settings_item)control;
-		press_begin(&press_item[control]);
+		if (control != TARGET_HEADER)
+			*focus_ref() = control;
+		press_begin(target_press(control));
 		break;
 	case TOUCH_CANCEL:
-		press_cancel(&press_item[control]);
+		press_cancel(target_press(control));
 		break;
 	case TOUCH_ACTIVATE:
-		press_end(&press_item[control]);
-		queue(item_action((settings_item)control), &press_item[control]);
+		press_end(target_press(control));
+		if (control == TARGET_HEADER)
+			queue(STEP_BACK, -1, &press_header);
+		else
+			*ev = activate(control);
 		break;
 	case TOUCH_NONE:
 		break;
@@ -258,7 +538,7 @@ static bool handle_touch(u32 down, u32 held, u32 up)
 	return touch.target >= 0;
 }
 
-settings_action view_settings_update(u32 down)
+settings_event view_settings_update(u32 down)
 {
 	u32 held = hidKeysHeld();
 	u32 up = hidKeysUp();
@@ -266,111 +546,160 @@ settings_action view_settings_update(u32 down)
 	tick();
 	release_keys(up);
 
-	if (pending != SETTINGS_ACTION_NONE) {
-		/* The language and the switches change at once; leaving waits
-		 * for the press. */
-		if (pending != SETTINGS_ACTION_LANGUAGE &&
-		    pending != SETTINGS_ACTION_AUTOSYNC &&
-		    pending != SETTINGS_ACTION_SOUND &&
-		    !press_shown(pending_press))
-			return SETTINGS_ACTION_NONE;
-		settings_action action = pending;
-		pending = SETTINGS_ACTION_NONE;
+	if (pending != STEP_NONE) {
+		if (!press_shown(pending_press))
+			return no_event();
+		settings_step step = pending;
+		pending = STEP_NONE;
 		pending_press = NULL;
-		return action;
+		return run_step(step, pending_row);
 	}
 
-	if (handle_touch(down, held, up) || pending != SETTINGS_ACTION_NONE)
-		return SETTINGS_ACTION_NONE;
+	settings_event ev = no_event();
+	if (handle_touch(down, held, up, &ev) || ev.kind != SETTINGS_EVENT_NONE ||
+	    pending != STEP_NONE)
+		return ev;
 
+	settings_layout l = settings_nav_layout(&nav);
+	int *focus = focus_ref();
 	/* 6.2: the focus moves, and shows, in the same frame. */
-	if (down & (KEY_UP | KEY_DOWN))
-		focus = settings_focus_move(focus, (down & KEY_UP) ? -1 : 1);
+	if (down & (KEY_UP | KEY_DOWN)) {
+		int delta = (down & KEY_UP) ? -1 : 1;
+		bool bumped;
+		*focus = settings_focus_move(&l, *focus, delta, disabled_rows(),
+		                             &bumped);
+		if (bumped) {
+			edge_frames = ANIM_EDGE;
+			edge_dir = delta;
+		}
+	}
 	/* The focus shows whole, also after a drag left it out of view. */
 	if (down & (KEY_UP | KEY_DOWN | KEY_A))
-		scroll = settings_scroll_to(focus, scroll);
-	if (down & KEY_A) {
-		press_begin(&press_item[focus]);
+		*scroll_ref() = settings_scroll_to(&l, *focus, *scroll_ref());
+	if ((down & KEY_A) && settings_focusable(&l, *focus, disabled_rows())) {
+		press_begin(&press_row[*focus]);
 		press_begin(&press_glyph[GLYPH_A]);
-		queue(item_action(focus), &press_item[focus]);
-	} else if (down & KEY_B) {
-		press_begin(&press_glyph[GLYPH_B]);
-		queue(SETTINGS_ACTION_BACK, &press_glyph[GLYPH_B]);
-	} else if (down & KEY_SELECT) {
-		/* 6.5: the control on screen shows the press. */
-		press_begin(&press_item[SETTINGS_ITEM_LANGUAGE]);
-		return SETTINGS_ACTION_LANGUAGE;
+		return activate(*focus);
 	}
-	return SETTINGS_ACTION_NONE;
-}
-
-void view_settings_focus(int item)
-{
-	if (item >= 0 && item < SETTINGS_ITEM_COUNT)
-		focus = (settings_item)item;
-	scroll = settings_scroll_to(focus, scroll);
-}
-
-void view_settings_set_waiting(int n)
-{
-	waiting = n < 0 ? 0 : n;
-}
-
-void view_settings_set_autosync(bool on)
-{
-	autosync = on;
-}
-
-void view_settings_set_mono(bool on)
-{
-	mono = on ? 1 : 0;
+	if (down & KEY_B) {
+		press_begin(&press_glyph[GLYPH_B]);
+		if (l.header)
+			press_begin(&press_header);
+		queue(STEP_BACK, -1, &press_glyph[GLYPH_B]);
+	} else if (down & KEY_SELECT) {
+		/* 6.5: the language row, when it is on screen, shows the press
+		 * and the new language. */
+		int i = settings_index_of(page(), SETTINGS_ID_LANGUAGE);
+		if (i >= 0)
+			press_begin(&press_row[i]);
+		return event(SETTINGS_EVENT_LANGUAGE, SETTINGS_ID_LANGUAGE, 0);
+	}
+	return no_event();
 }
 
 bool view_settings_dirty(void)
 {
-	if (parsed_lang != lang_get() || parsed_waiting != waiting ||
-	    parsed_autosync != (int)autosync ||
-	    parsed_mono != mono || !drawn_valid)
+	if (!parsed || parsed_lang != lang_get() || parsed_page != page() ||
+	    parsed_choice != nav.choice || parsed_gen != values_gen ||
+	    !drawn_valid)
 		return true;
 	settings_look look = current_look();
-	return !same_look(&look, &drawn);
+	return memcmp(&look, &drawn, sizeof(look)) != 0;
 }
 
-/* --- Drawing ---------------------------------------------------------- */
+/* --- Drawing ----------------------------------------------------------- */
+
+static void draw_row(const settings_layout *l, int i,
+                     const settings_look *look)
+{
+	ui_rect r = settings_row_rect_at(l, i, look->scroll);
+	bool focused = i == look->focus;
+	if (focused)
+		r = ui_rect_offset(r, 0, look->edge);
+	/* Scrolled rows slide under the bars, drawn after them (the tab bar
+	 * by the caller). */
+	if (r.y + r.h + PRESS_SHIFT <= settings_view_top() ||
+	    r.y >= settings_view_bottom())
+		return;
+	bool pressed = (look->rows >> i) & 1u;
+	const C2D_Text *value = has_value[i] ? &value_text[i] : NULL;
+	switch (l->kind[i]) {
+	case SETTINGS_KIND_CATEGORY: {
+		const settings_entry *e = entry(i);
+		ui_category_row(r, focused, pressed, e ? e->icon : 0, &label_text[i],
+		                value, &chevron_text);
+		break;
+	}
+	case SETTINGS_KIND_HEADER: {
+		/* A section's title (5.3): no surface, resting on the bottom. */
+		int cy = r.y + r.h - SP_1 - ui_line_height(TXT_META) / 2;
+		ui_text(&label_text[i], r.x + SP_1, cy, TXT_META, COL_TEXTO_2);
+		break;
+	}
+	default: {
+		const settings_entry *e = entry(i);
+		bool on = l->kind[i] == SETTINGS_KIND_RADIO
+		          ? i == value_of(nav.choice)
+		          : e && value_of(e->id) != 0;
+		ui_setting s = { &label_text[i], value, &chevron_text,
+		                 trailing_of(l->kind[i]), on };
+		ui_control_look button = {
+			.pressed = pressed,
+			.focused = focused,
+			.disabled = (disabled_rows() >> i) & 1u,
+		};
+		ui_setting_row(r, button, &s);
+		break;
+	}
+	}
+}
+
+/* What A does on the focused row, as the bar says it (5.6). */
+static int a_hint(const settings_layout *l, int focus)
+{
+	if (focus < 0 || focus >= l->count)
+		return HINT_CHOOSE;
+	switch (l->kind[focus]) {
+	case SETTINGS_KIND_CATEGORY:
+	case SETTINGS_KIND_NAV:
+		return HINT_OPEN;
+	case SETTINGS_KIND_TOGGLE: {
+		const settings_entry *e = entry(focus);
+		return e && value_of(e->id) ? HINT_TURN_OFF : HINT_TURN_ON;
+	}
+	default:
+		return HINT_CHOOSE;
+	}
+}
 
 void view_settings_draw_bottom(void)
 {
 	ensure_parsed();
 	settings_look look = current_look();
+	settings_layout l = settings_nav_layout(&nav);
 
-	C2D_Image globe = icon_image(ICON_LANGUAGE);
-	C2D_Image download = icon_image(ICON_DOWNLOAD);
-	C2D_Image sync = icon_image(ICON_SYNC);
-	/* Scrolled buttons slide under the bars, drawn after them (the tab
-	 * bar by the caller). */
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++) {
-		ui_rect r = settings_item_rect_at(i, look.scroll);
-		if (r.y + r.h + SHADOW_OFF + PRESS_SHIFT <= settings_view_top() ||
-		    r.y - FOCUS_GAP - FOCUS_W >= settings_view_bottom())
-			continue;
-		ui_control_look button = {
-			.pressed = look.item[i],
-			.focused = focus == (settings_item)i,
-		};
-		ui_button(r, UI_BUTTON_SECONDARY, button, &item_text[i],
-		          i == SETTINGS_ITEM_LANGUAGE ? &globe
-		          : i == SETTINGS_ITEM_DOWNLOADS ? &download
-		          : i == SETTINGS_ITEM_AUTOSYNC ? &sync : NULL);
+	if (l.header) {
+		ui_rect h = settings_header_rect_at(look.scroll);
+		if (h.y + h.h > settings_view_top())
+			ui_page_header(h, look.header, &header_text);
 	}
-	if (settings_max_scroll() > 0) {
+	/* The focused row last: its nudge goes over its neighbours. */
+	for (int i = 0; i < l.count; i++)
+		if (i != look.focus)
+			draw_row(&l, i, &look);
+	if (look.focus >= 0 && look.focus < l.count)
+		draw_row(&l, look.focus, &look);
+	if (settings_max_scroll(&l) > 0) {
 		ui_fill(settings_scroll_track(), COL_CAPA);
-		ui_fill(settings_scroll_thumb(look.scroll), COL_CLOROFILA);
+		ui_fill(settings_scroll_thumb(&l, look.scroll), COL_CLOROFILA);
 	}
 
-	ui_hint hints[GLYPH_COUNT];
-	for (int i = 0; i < GLYPH_COUNT; i++)
-		hints[i] = (ui_hint){ &letter_text[i], &hint_text[i],
-		                      glyph_colors[i], look.glyph[i], NULL };
+	ui_hint hints[GLYPH_COUNT] = {
+		{ &letter_text[GLYPH_A], &hint_text[a_hint(&l, look.focus)],
+		  glyph_colors[GLYPH_A], look.glyph[GLYPH_A], NULL },
+		{ &letter_text[GLYPH_B], &hint_text[HINT_BACK],
+		  glyph_colors[GLYPH_B], look.glyph[GLYPH_B], NULL },
+	};
 	ui_button_bar(settings_hints_rect(), hints, GLYPH_COUNT);
 
 	drawn = look;
