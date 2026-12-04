@@ -3397,10 +3397,14 @@ static void test_settings_model(void)
 	assert(settings_choice_desc(SETTINGS_ID_START_TAB, 0) == STR_COUNT);
 	assert(settings_find(SETTINGS_ID_CLEAR_SEARCHES, NULL)->confirm ==
 	       STR_SETTINGS_CONFIRM_CLEAR_SEARCHES);
-	/* Playback: the sound, the two qualities and the sleep timer, which
-	 * fit the page whole. */
+	/* Playback: the sound, the streaming's quality and the sleep timer;
+	 * the downloads' quality is with the downloads. */
 	settings_page_entries(SETTINGS_PAGE_PLAYBACK, &n);
-	assert(n == 4);
+	assert(n == 3);
+	assert(settings_index_of(SETTINGS_PAGE_PLAYBACK,
+	                         SETTINGS_ID_DOWNLOAD_QUALITY) == -1);
+	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
+	                         SETTINGS_ID_DOWNLOAD_QUALITY) == 2);
 	assert(settings_index_of(SETTINGS_PAGE_PLAYBACK, SETTINGS_ID_SOUND) == 0);
 	assert(settings_choice_count(SETTINGS_ID_STREAM_QUALITY) ==
 	       SETTINGS_QUALITY_COUNT);

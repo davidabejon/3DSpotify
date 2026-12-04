@@ -1125,8 +1125,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 ```
  Raíz (categorías)
  ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Al cerrar la tapa ▸ · Borrar búsquedas
- ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Calidad de las descargas ▸ · Temporizador ▸
- ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐
+ ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Temporizador ▸
+ ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐ · Calidad ▸
  └── Cuenta ............. Volver a conectar · Emparejar otra cuenta
 ```
 
@@ -1180,22 +1180,23 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       Si hay alguna, pide una segunda A («Pulsa A otra vez para borrarlas»); al acabar, la
       burbuja «Búsquedas recientes borradas». Sin ninguna, la burbuja lo dice y no pide
       nada.
-  - Reproducción: Salida de sonido, Calidad del streaming, Calidad de las descargas y
-    Temporizador de apagado (elecciones). Las cuatro llenan la página justa.
+  - Reproducción: Salida de sonido, Calidad del streaming y Temporizador de apagado
+    (elecciones).
     - Salida de sonido: estéreo o mono. En mono el DSP mezcla los dos canales en cada
       altavoz; si no suena nada, se aplica al empezar la siguiente canción.
-    - Calidad del streaming y de las descargas: Baja (96 kbps), Normal (160, por
-      defecto) o Alta (320). Se pide ese archivo si la canción lo tiene; si no, el orden de
-      siempre (160, 96, 320). La del streaming cuenta desde la siguiente canción; la de las
-      descargas, desde la siguiente descarga, y lo que ya está en la SD no cambia.
+    - Calidad del streaming: Baja (96 kbps), Normal (160, por defecto) o Alta (320). Se
+      pide ese archivo si la canción lo tiene; si no, el orden de siempre (160, 96, 320).
+      Cuenta desde la siguiente canción.
     - Temporizador de apagado: No (al abrir la app, siempre), 15 minutos, 30 minutos,
       1 hora o Al acabar la canción. No se guarda. Mientras corre, la fila dice «Quedan
       12 min» en lugar de la opción. Al cumplirse pausa lo que suena (si aún carga, en
       cuanto empiece) o, al acabar la canción, deja la cola parada ahí; vuelve a No y sale
       la burbuja «Temporizador: música en pausa». Con la tapa cerrada, la consola entra
       entonces en reposo.
-  - Descargas: Gestor de descargas (navegación, con lo que hay en cola) y Sincronizar al
-    iniciar (interruptor).
+  - Descargas: Gestor de descargas (navegación, con lo que hay en cola), Sincronizar al
+    iniciar (interruptor) y Calidad de las descargas (elección).
+    - Calidad de las descargas: las mismas opciones que la del streaming, para las
+      descargas que empiecen desde entonces; lo que ya está en la SD no cambia.
   - Cuenta: Volver a conectar y Emparejar otra cuenta (acciones). Detienen la reproducción
     y vuelven a la pantalla de sesión; sin conexión, volver a conectar lo intenta sin salir
     de las pestañas ni parar lo que suena (§7.15).
