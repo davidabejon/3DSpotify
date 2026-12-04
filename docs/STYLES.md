@@ -342,7 +342,7 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   idioma, nota musical, corazón, inicio (casa), reproducción (ecualizador), ajustes
   (engranaje), aleatorio (dos flechas cruzadas), altavoz (caja, cono y dos ondas: la
   categoría «Reproducción» de Ajustes), deslizadores (tres líneas con su mando: la categoría
-  «General») y, para las descargas, descargar (flecha a una bandeja), descargada (check),
+  «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
   en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
   sincronizar (dos medios aros con punta de flecha), borrar (aspa) y cruceta
   izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
@@ -624,20 +624,34 @@ línea (15 y 14 px con la fuente del sistema: cy 12 y 27).
 
 ### 5.19 Cabecera de página
 
-La primera línea de una página de Ajustes (§7.8): dice dónde se está y vuelve un nivel.
+La primera línea de una página de Ajustes (§7.8): dice dónde se está, con un tamaño que la
+pone por encima de las opciones, y vuelve un nivel.
 
 ```
- │ < Descargas              │ 36..68, a lo ancho del contenido
- │ ▔▔▔▔▔▔▔▔▔▔▔              │ banda 2 px del ancho del texto
+ │ ┌─┐                      │
+ │ │<│ Descargas            │ 36..68: botón 24×24 (40..64) y el nombre en t_titulo
+ │ └─┘                      │
+ │──────────────────────────│ 70: regla 1 px `capa_luz` a lo ancho del contenido
+ │[Gestor de descargas    >]│ 72..: las filas, en t_cuerpo
 ```
 
-- `{e2, 36, 304, 32}`, sin superficie. «<» y el nombre de la página en `t_cabeza` · `texto`,
-  a `e2` del borde, apoyados abajo (a `e2` del borde inferior), sobre una banda de 2 px
-  `clorofila` del ancho del texto, como la cabecera de sección (§5.3).
-- Es un enlace (§5.14): tocarla sube un nivel, la única vuelta atrás táctil. Pulsada, texto
-  y banda en `lima`. La cruceta no le da foco (B hace lo mismo); al pulsar B se ve pulsada
-  (§6.5).
-- Se desplaza con la página: es su primer elemento.
+- `{e2, 36, 304, 32}`. A la izquierda, un botón secundario cuadrado de 24×24 (`e6`, §5.2)
+  con el icono de atrás (chevron a la izquierda, `texto`), centrado en el alto: más pequeño
+  que una fila, para que mande el nombre. A `e3` de él, el nombre de la página en
+  `t_titulo` · `texto`, centrado en el alto y recortado con «...» si no cabe (los selectores
+  llevan el nombre de su elección, que puede ser largo).
+- Debajo, a 2 px de la cabecera (bajo la sombra y el borde de foco del botón), una regla de
+  1 px `capa_luz` a lo ancho del contenido: separa la cabecera de las filas.
+- Jerarquía: el título va en `t_titulo`; las etiquetas de las filas, en `t_cuerpo` (§5.20),
+  y los valores, en `t_cuerpo` · `texto_2`. Nada en la página es tan grande como su nombre.
+- Solo el botón vuelve atrás: su zona táctil es un cuadrado de 32×32 (§4.4) desde el borde
+  izquierdo de la cabecera, que acaba antes del nombre. Tocar el nombre no hace nada.
+- Toma el foco como cualquier botón (§6.2): ▲ desde la primera fila llega a él, y es el
+  extremo de arriba (▲ otra vez da el empujón de §6.6); ▼ vuelve a la primera fila. Con
+  el foco en él, A sube un nivel y la barra dice `[A] Volver`; la pantalla superior muestra
+  «Volver» como fila en foco. Al entrar en una página el foco va a su primera fila, no al
+  botón. B sube desde cualquier fila y muestra el botón pulsado (§6.5).
+- Se desplaza con la página, regla incluida: es su primer elemento.
 
 ### 5.20 Fila de ajuste
 
@@ -1134,8 +1148,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
  INFERIOR (raíz)                      INFERIOR (Descargas)
  ┌──────────────────────────┐         ┌──────────────────────────┐
  │ [⌂] [⌕] [▮▮▮] [▓⚙▓]      │ 0..32   │ [⌂] [⌕] [▮▮▮] [▓⚙▓]      │
- │┌──┐ General           >  │ 36..77  │ < Descargas              │ 36..68
- ││≡ │ Español              │         │ ▔▔▔▔▔▔▔▔▔▔▔              │
+ │┌──┐ General           >  │ 36..77  │[<]  Descargas            │ 36..68
+ ││≡ │ Español              │         │──────────────────────────│ 70
  │┌──┐ Reproducción      >  │ 81..122 │[Gestor de descargas  3 >]│ 72..104
  ││◖)│ Estéreo              │         │[Sincronizar al iniciar ▢▪]│ 108..140
  │┌──┐ Descargas         >  │ 126..167│                          │
@@ -1208,7 +1222,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   modales: sería un segundo patrón de confirmación.
 - Un interruptor cambia con A (o un toque) al momento.
 - Una elección abre con A (o un toque) su selector: una página más de la pila, no un panel
-  encima (§2.7), con la cabecera «< Nombre de la elección» y una fila por opción (§5.20,
+  encima (§2.7), con la cabecera con el nombre de la elección y una fila por opción (§5.20,
   con el check en la elegida). El foco entra en la opción actual. A (o tocarla) la aplica
   al momento y sube a la página de la elección, con el foco en ella y el valor nuevo; B sube
   sin cambiar nada. Los idiomas salen de la tabla de idiomas, cada uno con su propio nombre

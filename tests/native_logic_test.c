@@ -3469,6 +3469,28 @@ static void test_settings_layout(void)
 		/* Clear of the scroll indicator, pressed too. */
 		assert(r.x + r.w + PRESS_SHIFT <= settings_scroll_track().x);
 	}
+	/* Inside it: the back button, a smaller square centred on its
+	 * height, its tap a TOUCH_MIN square that stops short of the name;
+	 * the name SP_3 after it to the content's right edge; the rule
+	 * between the header and the first row, clear of the button's shadow
+	 * and of its focus border. */
+	ui_rect back = settings_header_back_rect(header);
+	assert(back.x == header.x && back.w == back.h &&
+	       back.w == SETTINGS_BACK_SIZE && back.w < TOUCH_MIN);
+	assert(back.y - header.y == header.y + header.h - (back.y + back.h));
+	ui_rect back_hit = settings_header_back_hit_rect(header);
+	assert(back_hit.w >= TOUCH_MIN && back_hit.h >= TOUCH_MIN);
+	assert(back_hit.x + back_hit.w < settings_header_title_x(header));
+	assert(back.y - FOCUS_GAP - FOCUS_W >= TAB_H);
+	assert(settings_header_title_x(header) == back.x + back.w + SP_3);
+	assert(settings_header_title_x(header) +
+	       settings_header_title_w(header) == header.x + header.w);
+	ui_rect rule = settings_header_rule_rect(header);
+	assert(rule.y == 70 && rule.h == 1 && rule.x == header.x &&
+	       rule.w == header.w);
+	assert(rule.y >= back.y + back.h + SHADOW_OFF);
+	assert(rule.y >= back.y + back.h + FOCUS_GAP + FOCUS_W);
+	assert(rule.y + rule.h <= settings_row_rect(&four, 0).y);
 	ui_rect last = settings_row_rect(&four, 3);
 	assert(last.y + last.h == 212 && last.y + last.h + SP_1 == hints.y);
 	assert(settings_max_scroll(&four) == 0);
@@ -3480,7 +3502,13 @@ static void test_settings_layout(void)
 		assert(l.header && settings_max_scroll(&l) == 0);
 		assert(settings_row_rect(&l, 0).y == 72);
 		assert(settings_hit_test(&l, 10, 40, 0) == SETTINGS_HIT_BACK);
+		/* The name is no target: only the button goes back. */
+		assert(settings_hit_test(&l, settings_header_title_x(
+		                             settings_header_rect_at(0)) + 4,
+		                         50, 0) == SETTINGS_HIT_NONE);
 		assert(settings_hit_test(&l, 10, 72, 0) == 0);
+		/* The back button is at the top: the page scrolls to it. */
+		assert(settings_scroll_to(&l, SETTINGS_FOCUS_BACK, 0) == 0);
 	}
 	settings_layout picker = settings_layout_of(SETTINGS_PAGE_PICKER,
 	                                            SETTINGS_ID_SOUND);
@@ -3574,13 +3602,26 @@ static void test_settings_focus_and_stack(void)
 	assert(settings_first_focus(&l, 0) == 1);
 	assert(settings_first_focus(&l, 1u << 1) == 2);
 	assert(settings_focus_move(&l, 1, 1, 0, &bumped) == 2 && !bumped);
-	assert(settings_focus_move(&l, 1, -1, 0, &bumped) == 1 && bumped);
 	assert(settings_focus_move(&l, 1, 1, 1u << 2, &bumped) == 3 && !bumped);
 	assert(settings_focus_move(&l, 3, 1, 0, &bumped) == 3 && bumped);
 	assert(settings_focus_move(&l, 3, -1, 1u << 2, &bumped) == 1 &&
 	       !bumped);
+	/* Up from the first row: the header's back button, the top end. */
+	assert(settings_focus_move(&l, 1, -1, 0, &bumped) ==
+	       SETTINGS_FOCUS_BACK && !bumped);
 	assert(settings_focus_move(&l, 3, -1, (1u << 1) | (1u << 2), &bumped) ==
-	       3 && bumped);
+	       SETTINGS_FOCUS_BACK && !bumped);
+	assert(settings_focus_move(&l, SETTINGS_FOCUS_BACK, -1, 0, &bumped) ==
+	       SETTINGS_FOCUS_BACK && bumped);
+	assert(settings_focus_move(&l, SETTINGS_FOCUS_BACK, 1, 0, &bumped) ==
+	       1 && !bumped);
+	assert(settings_focus_move(&l, SETTINGS_FOCUS_BACK, 1, 1u << 1,
+	                           &bumped) == 2 && !bumped);
+	/* No header, no button: the first row is the top end. */
+	settings_layout bare = settings_test_layout(false, 4, kinds);
+	assert(settings_focus_move(&bare, 1, -1, 0, &bumped) == 1 && bumped);
+	assert(settings_focus_move(&bare, SETTINGS_FOCUS_BACK, 1, 0, &bumped) ==
+	       1 && !bumped);
 	/* Off a row that takes it: the first one. */
 	assert(settings_focus_move(&l, 0, 1, 0, &bumped) == 1 && !bumped);
 	assert(settings_focus_move(&l, -1, 1, 0, &bumped) == 1 && !bumped);

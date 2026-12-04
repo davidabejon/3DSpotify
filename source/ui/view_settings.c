@@ -37,7 +37,7 @@ static const str_id hint_ids[HINT_COUNT] = {
 	STR_HINT_BACK, STR_HINT_CHANGE
 };
 
-/* The page's header as a touch target, beside the rows' indices. */
+/* The back button as a touch target, beside the rows' indices. */
 #define TARGET_HEADER SETTINGS_PAGE_MAX
 
 static C2D_TextBuf text_buf, scratch_buf, bubble_buf;
@@ -244,13 +244,20 @@ static unsigned disabled_rows(void)
 	return 0;
 }
 
+/* The focus is on the page's back button. */
+static bool focus_on_back(const settings_layout *l, int focus)
+{
+	return l->header && focus == SETTINGS_FOCUS_BACK;
+}
+
 /* A new page on screen: its own focus and scroll, nothing pressed. */
 static void page_changed(void)
 {
 	reset_input();
 	settings_layout l = settings_nav_layout(&nav);
-	*focus_ref() = settings_focusable(&l, *focus_ref(), disabled_rows())
-	               ? *focus_ref() : settings_first_focus(&l, disabled_rows());
+	if (!settings_focusable(&l, *focus_ref(), disabled_rows()) &&
+	    !focus_on_back(&l, *focus_ref()))
+		*focus_ref() = settings_first_focus(&l, disabled_rows());
 	*scroll_ref() = settings_scroll_to(&l, *focus_ref(), *scroll_ref());
 }
 
@@ -376,9 +383,9 @@ static void ensure_parsed(void)
 		return;
 	C2D_TextBufClear(text_buf);
 	parse(&chevron_text, ">");
-	char title[96];
-	snprintf(title, sizeof(title), "< %s", tr(page_title()));
-	parse(&header_text, title);
+	ui_rect header = settings_header_rect_at(0);
+	parse_fitted(&header_text, tr(page_title()), TXT_TITULO,
+	             settings_header_title_w(header));
 	settings_layout l = settings_nav_layout(&nav);
 	for (int i = 0; i < l.count; i++) {
 		ui_rect row = settings_row_rect(&l, i);
@@ -547,9 +554,11 @@ static void release_keys(u32 up)
 {
 	if (up & KEY_A) {
 		press_end(&press_glyph[GLYPH_A]);
-		if (touch.target < 0)
+		if (touch.target < 0) {
 			for (int i = 0; i < SETTINGS_PAGE_MAX; i++)
 				press_end(&press_row[i]);
+			press_end(&press_header);
+		}
 	}
 	if (up & KEY_B) {
 		press_end(&press_glyph[GLYPH_B]);
@@ -614,8 +623,8 @@ static bool handle_touch(u32 down, u32 held, u32 up, settings_event *ev)
 	                                    (up & KEY_TOUCH) != 0, hit, &control);
 	switch (te) {
 	case TOUCH_PRESS:
-		if (control != TARGET_HEADER)
-			*focus_ref() = control;
+		*focus_ref() = control == TARGET_HEADER ? SETTINGS_FOCUS_BACK
+		                                        : control;
 		press_begin(target_press(control));
 		break;
 	case TOUCH_CANCEL:
@@ -692,6 +701,12 @@ settings_event view_settings_update(u32 down)
 		edge_across = true;
 		return no_event();
 	}
+	if ((down & KEY_A) && focus_on_back(&l, *focus)) {
+		press_begin(&press_header);
+		press_begin(&press_glyph[GLYPH_A]);
+		queue(STEP_BACK, -1, &press_header);
+		return no_event();
+	}
 	if ((down & KEY_A) && settings_focusable(&l, *focus, disabled_rows())) {
 		press_begin(&press_row[*focus]);
 		press_begin(&press_glyph[GLYPH_A]);
@@ -735,6 +750,11 @@ void view_settings_top_info(settings_top_info *out)
 	out->desc = STR_COUNT;
 	settings_layout l = settings_nav_layout(&nav);
 	int focus = *focus_ref();
+	/* On the back button: where it leads. */
+	if (focus_on_back(&l, focus)) {
+		snprintf(out->label, sizeof(out->label), "%s", tr(STR_HINT_BACK));
+		return;
+	}
 	if (!settings_focusable(&l, focus, disabled_rows()))
 		return;
 	if (page() == SETTINGS_PAGE_PICKER) {
@@ -811,6 +831,8 @@ static void draw_row(const settings_layout *l, int i,
 /* What A does on the focused row, as the bar says it (5.6). */
 static int a_hint(const settings_layout *l, int focus)
 {
+	if (focus_on_back(l, focus))
+		return HINT_BACK;
 	if (focus < 0 || focus >= l->count)
 		return HINT_CHOOSE;
 	switch (l->kind[focus]) {
@@ -835,7 +857,8 @@ void view_settings_draw_bottom(void)
 	if (l.header) {
 		ui_rect h = settings_header_rect_at(look.scroll);
 		if (h.y + h.h > settings_view_top())
-			ui_page_header(h, look.header, &header_text);
+			ui_page_header(h, look.header,
+			               focus_on_back(&l, look.focus), &header_text);
 	}
 	/* The focused row last: its nudge goes over its neighbours. */
 	for (int i = 0; i < l.count; i++)

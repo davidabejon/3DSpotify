@@ -398,7 +398,7 @@ tap; each page says on the top screen what the highlighted option does.
 - **Account → Reconnect** — opens the session again with the saved credential.
 - **Account → Pair another account** — starts pairing with a new code.
 
-Move with up/down and press **A**, or tap an option; **B**, or tapping the page's title,
+Move with up/down and press **A**, or tap an option; **B**, or the **<** button by the page's name,
 goes back a level (from the first page, to Home). A choice (language, sound) opens its
 options; left/right on it switch to the previous or next one without opening them.
 Reconnecting while online and pairing stop playback: while music is on, they ask for a

@@ -181,10 +181,13 @@ void ui_text_marquee(const C2D_Text *text, int x, int cy, float scale,
 /* A mask icon in `color`, top-left at (x, y), at its own size. */
 void ui_icon(const C2D_Image *icon, int x, int y, u32 color);
 
-/* A page's header in Settings (5.19), a link back up: `text` ("< Name")
- * in `t_cabeza` over a 2 px `clorofila` band as wide as it, no surface;
- * pressed, both `lima` (5.14). */
-void ui_page_header(ui_rect r, bool pressed, const C2D_Text *text);
+/* A page's header in Settings (5.19): a small square secondary button with
+ * the back chevron, focusable and pressed like any button (B presses it
+ * too); the page's name (`title`, fitted to settings_header_title_w) in
+ * `t_titulo` beside it; and a 1 px `capa_luz` rule across, under it. Laid
+ * out by settings_nav_logic.h. */
+void ui_page_header(ui_rect r, bool pressed, bool focused,
+                    const C2D_Text *title);
 
 /* What a settings row (5.20) shows on its right, which says what it is. */
 typedef enum {

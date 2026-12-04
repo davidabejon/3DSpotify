@@ -413,7 +413,7 @@ tocándolas; en cada página, la pantalla superior explica qué hace la opción 
 - **Cuenta → Volver a conectar** — vuelve a abrir la sesión con la credencial guardada.
 - **Cuenta → Emparejar otra cuenta** — empieza el emparejamiento con un código nuevo.
 
-Muévete con arriba/abajo y pulsa **A**, o toca una opción; **B**, o tocar el título de la
+Muévete con arriba/abajo y pulsa **A**, o toca una opción; **B**, o el botón **<** junto al nombre de la
 página, sube un nivel (desde la primera página, a Inicio). Una elección (idioma, sonido)
 abre sus opciones; izquierda/derecha sobre ella pasan a la anterior o la siguiente sin
 abrirlas. Volver a conectar con conexión y emparejar detienen la reproducción: si suena

@@ -2,6 +2,7 @@
 
 #include "icons.h"
 #include "list_logic.h"
+#include "settings_nav_logic.h"
 #include "marquee_logic.h"
 #include "player_logic.h"
 #include "spinner_logic.h"
@@ -472,17 +473,18 @@ void ui_parse_fitted(C2D_Text *text, C2D_TextBuf buf, C2D_TextBuf scratch,
 
 /* --- Settings (5.19, 5.20, 5.21) --------------------------------------- */
 
-void ui_page_header(ui_rect r, bool pressed, const C2D_Text *text)
+void ui_page_header(ui_rect r, bool pressed, bool focused,
+                    const C2D_Text *title)
 {
-	if (!text)
-		return;
-	/* Like a section's header (5.3): the text resting on its band. */
-	int x = r.x + SP_2;
-	int cy = r.y + r.h - SP_2 - ui_line_height(TXT_CABEZA) / 2;
-	ui_text(text, x, cy, TXT_CABEZA, pressed ? COL_LIMA : COL_TEXTO);
-	int w = ui_px_ceil(ui_text_width(text, TXT_CABEZA));
-	ui_fill((ui_rect){ x, r.y + r.h - BEVEL_W, w, BEVEL_W },
-	        pressed ? COL_LIMA : COL_CLOROFILA);
+	/* The rule first: the button's shadow and focus border end above it. */
+	ui_fill(settings_header_rule_rect(r), COL_CAPA_LUZ);
+	ui_control_look look = { .pressed = pressed, .focused = focused };
+	C2D_Image back = icon_image(ICON_BACK);
+	ui_icon_button(settings_header_back_rect(r), UI_BUTTON_SECONDARY, look,
+	               &back);
+	if (title)
+		ui_text(title, settings_header_title_x(r), r.y + r.h / 2, TXT_TITULO,
+		        COL_TEXTO);
 }
 
 void ui_switch(ui_rect r, bool on)

@@ -7,10 +7,13 @@
  * bar (216..240):
  *   root       the categories as list rows (ROW_H, list_logic.h): four
  *              fit, from y 36, exactly like any list
- *   a page     its header (TOUCH_MIN) from y 36, then its rows: settings
- *              rows of TOUCH_MIN, section titles of SP_6; SP_1 between
- *              any two and over the button bar, so four rows fit whole
- *              under the header (36 + 32 + 4 + 4 * 36 = 216)
+ *   a page     its header (TOUCH_MIN) from y 36: a square back button of
+ *              SP_6, which takes the focus above the first row, and the
+ *              page's name in t_titulo, over a 1 px rule across at y 70;
+ *              then its rows: settings rows of TOUCH_MIN, section
+ *              titles of SP_6; SP_1 between any two and over the button
+ *              bar, so four rows fit whole under the header
+ *              (36 + 32 + 4 + 4 * 36 = 216)
  * Longer pages scroll by pixels between the bars, the header with them
  * (it is their first element), following the focus, with a drag (6.9) and
  * an indicator (5.11). The rects below are on screen at `scroll`.
@@ -27,8 +30,13 @@
 
 #include <stdbool.h>
 
-/* What a tap hit, other than a row. */
+/* What a tap hit, other than a row. The back button is also where the
+ * focus may be, above the first row. */
 enum { SETTINGS_HIT_NONE = -1, SETTINGS_HIT_BACK = -2 };
+#define SETTINGS_FOCUS_BACK SETTINGS_HIT_BACK
+
+/* The back button's side: smaller than a row, so the name leads. */
+#define SETTINGS_BACK_SIZE SP_6
 
 /* Root, category, and a picker or the manager. */
 #define SETTINGS_DEPTH 3
@@ -110,6 +118,42 @@ static inline ui_rect settings_header_rect_at(int scroll)
 	return r;
 }
 
+/* Inside the header (5.19): the back button, a square of
+ * SETTINGS_BACK_SIZE centred on the header's height; where a tap on it
+ * counts, a TOUCH_MIN square (4.4) that stops short of the name; the name
+ * SP_3 after the button, as wide as what is left; and the rule, SP_1 / 2
+ * under the header, between it and the first row. */
+static inline ui_rect settings_header_back_rect(ui_rect header)
+{
+	ui_rect r = { header.x, header.y + (header.h - SETTINGS_BACK_SIZE) / 2,
+	              SETTINGS_BACK_SIZE, SETTINGS_BACK_SIZE };
+	return r;
+}
+
+static inline ui_rect settings_header_back_hit_rect(ui_rect header)
+{
+	ui_rect r = { header.x, header.y, TOUCH_MIN, header.h };
+	return r;
+}
+
+static inline int settings_header_title_x(ui_rect header)
+{
+	ui_rect back = settings_header_back_rect(header);
+	return back.x + back.w + SP_3;
+}
+
+static inline int settings_header_title_w(ui_rect header)
+{
+	return header.x + header.w - settings_header_title_x(header);
+}
+
+static inline ui_rect settings_header_rule_rect(ui_rect header)
+{
+	ui_rect r = { header.x, header.y + header.h + SP_1 / 2, header.w,
+	              OUTLINE_W };
+	return r;
+}
+
 /* Where the first row starts at scroll 0. */
 static inline int settings_first_y(const settings_layout *l)
 {
@@ -165,6 +209,9 @@ static inline int settings_scroll_to(const settings_layout *l, int focus,
                                      int scroll)
 {
 	scroll = settings_clamp_scroll(l, scroll);
+	/* The back button is at the very top. */
+	if (focus == SETTINGS_FOCUS_BACK && l->header)
+		return 0;
 	if (focus < 0 || focus >= l->count)
 		return scroll;
 	int from = focus;
@@ -182,15 +229,18 @@ static inline int settings_scroll_to(const settings_layout *l, int focus,
 }
 
 /* What is under (x, y) with the page at `scroll`: a row's index, the
- * header (SETTINGS_HIT_BACK) or SETTINGS_HIT_NONE. Only between the bars,
- * where the page shows; a section's title is no target. */
+ * back button (SETTINGS_HIT_BACK) or SETTINGS_HIT_NONE. Only between the
+ * bars, where the page shows; the page's name and a section's title are no
+ * target. */
 static inline int settings_hit_test(const settings_layout *l, int x, int y,
                                     int scroll)
 {
 	if (y < settings_view_top() || y >= settings_view_bottom())
 		return SETTINGS_HIT_NONE;
 	scroll = settings_clamp_scroll(l, scroll);
-	if (l->header && ui_rect_contains(settings_header_rect_at(scroll), x, y))
+	if (l->header &&
+	    ui_rect_contains(settings_header_back_hit_rect(
+	                         settings_header_rect_at(scroll)), x, y))
 		return SETTINGS_HIT_BACK;
 	for (int i = 0; i < l->count; i++)
 		if (l->kind[i] != SETTINGS_KIND_HEADER &&
@@ -245,13 +295,23 @@ static inline int settings_first_focus(const settings_layout *l,
 
 /* D-pad focus: `delta` -1 is up, +1 down, to the next row that takes the
  * focus, stopping at the ends (6.6, no wrapping); `*bumped` when there was
- * none further, for the edge nudge. A focus that is not on such a row
- * goes to the first one. */
+ * none further, for the edge nudge. On a page with a header, up from the
+ * first row reaches the back button (SETTINGS_FOCUS_BACK), the top end. A
+ * focus that is neither goes to the first row. */
 static inline int settings_focus_move(const settings_layout *l, int focus,
                                       int delta, unsigned disabled,
                                       bool *bumped)
 {
 	*bumped = false;
+	if (focus == SETTINGS_FOCUS_BACK && l->header) {
+		if (delta <= 0) {
+			*bumped = delta < 0;
+			return focus;
+		}
+		int first = settings_first_focus(l, disabled);
+		*bumped = first < 0;
+		return first < 0 ? focus : first;
+	}
 	if (!settings_focusable(l, focus, disabled))
 		return settings_first_focus(l, disabled);
 	if (delta == 0)
@@ -260,6 +320,8 @@ static inline int settings_focus_move(const settings_layout *l, int focus,
 	for (int i = focus + step; i >= 0 && i < l->count; i += step)
 		if (settings_focusable(l, i, disabled))
 			return i;
+	if (step < 0 && l->header)
+		return SETTINGS_FOCUS_BACK;
 	*bumped = true;
 	return focus;
 }
