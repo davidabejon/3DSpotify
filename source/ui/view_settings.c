@@ -32,6 +32,7 @@ static lang_id parsed_lang = LANG_COUNT;
 static int waiting, parsed_waiting = -1;
 static bool autosync;
 static int parsed_autosync = -1;
+static int mono, parsed_mono = -1;
 
 static settings_item focus = SETTINGS_ITEM_LANGUAGE;
 /* The buttons scroll between the bars (settings_logic.h). */
@@ -93,13 +94,17 @@ static void parse(C2D_Text *text, const char *string)
 static void ensure_parsed(void)
 {
 	if (parsed_lang == lang_get() && parsed_waiting == waiting &&
-	    parsed_autosync == (int)autosync)
+	    parsed_autosync == (int)autosync &&
+	    parsed_mono == mono)
 		return;
 	C2D_TextBufClear(text_buf);
 	char language[64];
 	snprintf(language, sizeof(language), tr(STR_SETTINGS_LANGUAGE_FMT),
 	         tr(STR_LANG_NAME));
 	parse(&item_text[SETTINGS_ITEM_LANGUAGE], language);
+	parse(&item_text[SETTINGS_ITEM_SOUND],
+	      tr(mono ? STR_SETTINGS_SOUND_MONO : STR_SETTINGS_SOUND_STEREO));
+	parsed_mono = mono;
 	char downloads[64];
 	if (waiting > 0)
 		snprintf(downloads, sizeof(downloads),
@@ -161,6 +166,8 @@ static void tick(void)
 static settings_action item_action(settings_item item)
 {
 	switch (item) {
+	case SETTINGS_ITEM_SOUND:
+		return SETTINGS_ACTION_SOUND;
 	case SETTINGS_ITEM_DOWNLOADS:
 		return SETTINGS_ACTION_DOWNLOADS;
 	case SETTINGS_ITEM_AUTOSYNC:
@@ -260,10 +267,11 @@ settings_action view_settings_update(u32 down)
 	release_keys(up);
 
 	if (pending != SETTINGS_ACTION_NONE) {
-		/* The language and the switch change at once; leaving waits for
-		 * the press. */
+		/* The language and the switches change at once; leaving waits
+		 * for the press. */
 		if (pending != SETTINGS_ACTION_LANGUAGE &&
 		    pending != SETTINGS_ACTION_AUTOSYNC &&
+		    pending != SETTINGS_ACTION_SOUND &&
 		    !press_shown(pending_press))
 			return SETTINGS_ACTION_NONE;
 		settings_action action = pending;
@@ -313,10 +321,16 @@ void view_settings_set_autosync(bool on)
 	autosync = on;
 }
 
+void view_settings_set_mono(bool on)
+{
+	mono = on ? 1 : 0;
+}
+
 bool view_settings_dirty(void)
 {
 	if (parsed_lang != lang_get() || parsed_waiting != waiting ||
-	    parsed_autosync != (int)autosync || !drawn_valid)
+	    parsed_autosync != (int)autosync ||
+	    parsed_mono != mono || !drawn_valid)
 		return true;
 	settings_look look = current_look();
 	return !same_look(&look, &drawn);

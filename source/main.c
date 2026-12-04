@@ -133,6 +133,8 @@ static uint32_t queue_rng;
 /* Lists play shuffled: the setting, kept in the config. It applies to a
  * queue that came from a list (an album, an artist, a playlist). */
 static bool shuffle_on;
+/* Mono sound: both speakers play the same mix (Settings). */
+static bool sound_mono;
 /* Where the queue came from, which says what it grows with (queue_feed.h):
  * a list is all there is; a playlist still has pages its detail had not
  * loaded; a radio, started from a single track, asks for more as it runs
@@ -257,6 +259,15 @@ static void language_init(void)
 	lang_set(system == CFG_LANGUAGE_ES ? LANG_ES : LANG_EN);
 }
 
+/* Stereo or mono, as it was left. */
+static void sound_init(void)
+{
+	char value[8];
+	sound_mono = cfg_get("sound", value, sizeof(value)) &&
+	             strcmp(value, "mono") == 0;
+	view_settings_set_mono(sound_mono);
+}
+
 /* Shuffle, as it was left. */
 static void shuffle_init(void)
 {
@@ -332,6 +343,17 @@ static void switch_language(void)
 {
 	lang_set(lang_next(lang_get()));
 	cfg_set_async("language", lang_code(lang_get()));
+}
+
+/* The sound button in Settings: stereo or mono, at once if the DSP is up
+ * (else when the next track starts), and remembered. */
+static void apply_sound_mode(void);
+static void switch_sound(void)
+{
+	sound_mono = !sound_mono;
+	view_settings_set_mono(sound_mono);
+	apply_sound_mode();
+	cfg_set_async("sound", sound_mono ? "mono" : "stereo");
 }
 
 /* Holding up or down, on the D-pad or the Circle Pad, keeps moving through
@@ -542,6 +564,14 @@ static player_engine player;
  * every track meant starting it with the lid already shut whenever the
  * user closed it during loading, and then the track never sounded. */
 static bool ndsp_up;
+
+/* The DSP mixes both channels into each speaker when mono. */
+static void apply_sound_mode(void)
+{
+	if (ndsp_up)
+		ndspSetOutputMode(sound_mono ? NDSP_OUTPUT_MONO
+		                             : NDSP_OUTPUT_STEREO);
+}
 
 static bool audio_open(void)
 {
@@ -890,7 +920,7 @@ static void player_begin_audio(void)
 		return;
 	}
 
-	ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+	apply_sound_mode();
 	ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
 	ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
 	set_playback_volume(playback_volume);
@@ -2919,6 +2949,10 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				/* The language button shows the new one by itself. */
 				switch_language();
 				break;
+			case SETTINGS_ACTION_SOUND:
+				/* The sound button shows the new mode by itself. */
+				switch_sound();
+				break;
 			case SETTINGS_ACTION_DOWNLOADS:
 				manager_open = true;
 				view_downloads_enter();
@@ -3745,6 +3779,7 @@ int main(int argc, char **argv)
 	language_init();
 	shuffle_init();
 	autosync_init();
+	sound_init();
 	recent_init();
 	volume_init();
 	hidSetRepeatParameters(NAV_REPEAT_DELAY, NAV_REPEAT_INTERVAL);

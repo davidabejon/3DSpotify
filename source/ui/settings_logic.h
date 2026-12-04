@@ -9,9 +9,10 @@
  *   autosync  132..164  secondary button: sync the playlists on start
  *   reconnect 176..208  secondary button
  *   pair      220..252  secondary button: pair another account
+ *   sound     264..296  secondary button: stereo or mono
  *   hints     216..240  button bar
  * One button per row, the content width each, SP_3 apart: room for the
- * focus border and the hard shadow between them (4.4). Five do not fit
+ * focus border and the hard shadow between them (4.4). Six do not fit
  * over the button bar: the buttons scroll by pixels between the bars
  * (32..216), following the focus, with a drag (6.9) and an indicator
  * (5.11). The rects below are at scroll 0; settings_item_rect_at moves
@@ -30,6 +31,7 @@ typedef enum {
 	SETTINGS_ITEM_AUTOSYNC,
 	SETTINGS_ITEM_RECONNECT,
 	SETTINGS_ITEM_PAIR,
+	SETTINGS_ITEM_SOUND,
 	SETTINGS_ITEM_COUNT
 } settings_item;
 

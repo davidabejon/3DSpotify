@@ -3259,21 +3259,26 @@ static void test_settings_layout(void)
 		       r.y >= settings_view_bottom());
 	}
 
-	/* Five buttons, the switch under the downloads: they do not fit over
-	 * the button bar, and scroll by as much as the last one needs. */
-	assert(SETTINGS_ITEM_COUNT == 5 && SETTINGS_ITEM_DOWNLOADS == 1 &&
-	       SETTINGS_ITEM_AUTOSYNC == 2);
+	/* Six buttons, the switch under the downloads and the sound last: they
+	 * do not fit over the button bar, and scroll by as much as the last one
+	 * needs. */
+	assert(SETTINGS_ITEM_COUNT == 6 && SETTINGS_ITEM_DOWNLOADS == 1 &&
+	       SETTINGS_ITEM_AUTOSYNC == 2 &&
+	       SETTINGS_ITEM_SOUND == SETTINGS_ITEM_COUNT - 1);
 	assert(settings_item_rect(SETTINGS_ITEM_DOWNLOADS).y == 88);
 	assert(settings_item_rect(SETTINGS_ITEM_AUTOSYNC).y == 132);
 	assert(settings_item_rect(SETTINGS_ITEM_PAIR).y == 220);
-	assert(settings_max_scroll() == 48);
+	assert(settings_item_rect(SETTINGS_ITEM_SOUND).y == 264);
+	assert(settings_max_scroll() == 92);
 	assert(settings_clamp_scroll(-5) == 0);
-	assert(settings_clamp_scroll(500) == 48);
+	assert(settings_clamp_scroll(500) == 92);
 
 	/* The focus scrolls just enough to show whole, SP_3 from the bars. */
 	assert(settings_scroll_to(SETTINGS_ITEM_LANGUAGE, 0) == 0);
 	assert(settings_scroll_to(SETTINGS_ITEM_RECONNECT, 0) == 4);
 	assert(settings_scroll_to(SETTINGS_ITEM_PAIR, 0) == 48);
+	assert(settings_scroll_to(SETTINGS_ITEM_SOUND, 0) == 92);
+	assert(settings_scroll_to(SETTINGS_ITEM_AUTOSYNC, 92) == 88);
 	assert(settings_scroll_to(SETTINGS_ITEM_AUTOSYNC, 48) == 48);
 	assert(settings_scroll_to(SETTINGS_ITEM_DOWNLOADS, 48) == 44);
 	assert(settings_scroll_to(SETTINGS_ITEM_LANGUAGE, 48) == 0);
@@ -3296,12 +3301,13 @@ static void test_settings_layout(void)
 	assert(settings_hit_test(10, 230, 48) == SETTINGS_ITEM_NONE);
 	assert(settings_hit_test(10, 30, 20) == SETTINGS_ITEM_NONE);
 	assert(settings_item_rect_at(SETTINGS_ITEM_PAIR, 48).y == 172);
+	assert(settings_item_rect_at(SETTINGS_ITEM_SOUND, 92).y == 172);
 
 	/* The indicator: between the bars, the thumb from top to bottom. */
 	ui_rect track = settings_scroll_track();
 	assert(track.y == TAB_H && track.y + track.h == hints.y &&
 	       track.x + track.w == SCREEN_BOTTOM_W && track.w == SCROLL_W);
-	ui_rect top = settings_scroll_thumb(0), end = settings_scroll_thumb(48);
+	ui_rect top = settings_scroll_thumb(0), end = settings_scroll_thumb(92);
 	assert(top.y == track.y && top.h >= SCROLL_MIN_H && top.h < track.h);
 	assert(end.y + end.h == track.y + track.h && end.h == top.h);
 
@@ -3312,7 +3318,8 @@ static void test_settings_layout(void)
 	       SETTINGS_ITEM_AUTOSYNC);
 	assert(settings_focus_move(SETTINGS_ITEM_AUTOSYNC, 1) ==
 	       SETTINGS_ITEM_RECONNECT);
-	assert(settings_focus_move(SETTINGS_ITEM_PAIR, 1) == SETTINGS_ITEM_PAIR);
+	assert(settings_focus_move(SETTINGS_ITEM_PAIR, 1) == SETTINGS_ITEM_SOUND);
+	assert(settings_focus_move(SETTINGS_ITEM_SOUND, 1) == SETTINGS_ITEM_SOUND);
 	assert(settings_focus_move(SETTINGS_ITEM_LANGUAGE, -1) ==
 	       SETTINGS_ITEM_LANGUAGE);
 	assert(settings_focus_move(SETTINGS_ITEM_NONE, 1) ==
