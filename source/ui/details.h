@@ -207,4 +207,27 @@ int details_sync_gids(const char *uri, const uint8_t (**gids)[16]);
  * download changed it). */
 void details_sync_retry(const char *uri);
 
+/* The sweep on start (Settings, autosync_logic.h): every downloaded
+ * playlist, Liked Songs included, checked against the service in turn by
+ * details_poll, after any load or check of a level on screen, with a
+ * connection and once the index has loaded. A playlist being resolved or
+ * with tracks queued is passed over. One that wants a sync waits for the
+ * caller, and the sweep with it.
+ *
+ * Starts it again from the first playlist. */
+void details_autosync_start(void);
+/* Forgets it: a check on its way is dropped when it returns. */
+void details_autosync_cancel(void);
+/* A playlist the sweep found wanting a sync: its URI and the list as read
+ * (`n` gids, in its order), valid until details_autosync_taken or the next
+ * details_poll. False when none waits. */
+bool details_autosync_peek(const char **uri, const uint8_t (**gids)[16],
+                           int *n);
+/* The caller is done with what details_autosync_peek gave: the sweep goes
+ * on. */
+void details_autosync_taken(void);
+/* True once, when the sweep has checked every playlist: `synced` (may be
+ * NULL) gets how many wanted a sync. */
+bool details_autosync_finished(int *synced);
+
 #endif

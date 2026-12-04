@@ -140,7 +140,7 @@ pestañas, cada una con su icono:
 | Casa | **Inicio** | Tus playlists recientes, tus descargas y un atajo a la búsqueda. |
 | Lupa | **Búsqueda** | Los últimos resultados, la búsqueda en curso o su error. |
 | Ecualizador | **Reproducción** | La canción que suena, con sus controles. |
-| Engranaje | **Ajustes** | Idioma, descargas, volver a conectar y emparejar otra cuenta. |
+| Engranaje | **Ajustes** | Idioma, descargas, sincronizar al iniciar, volver a conectar y emparejar otra cuenta. |
 
 - Toca una pestaña para abrirla (se activa al levantar el lápiz dentro de ella).
 - **L/R** pasan a la pestaña anterior o siguiente desde cualquier pantalla; **ZL/ZR** (solo
@@ -383,10 +383,16 @@ Wi-Fi se va mientras la usas, sin cortar lo que suena desde la SD.
 - **Idioma** — muestra el idioma actual y lo cambia (también con **SELECT** desde cualquier pestaña).
 - **Descargas** — abre el gestor de descargas ([Descargas](#descargas)); dice cuántas
   esperan.
+- **Sincronizar al iniciar** — desactivado por defecto. Activado, la primera vez que la app
+  tiene conexión revisa contra Spotify todas las playlists descargadas (también «Canciones
+  que te gustan») en segundo plano, una a una, y sincroniza las que cambiaron como haría
+  **Sincronizar**: descarga las nuevas, borra las que ya no están (sin preguntar) y
+  reintenta las que fallaron. Una burbuja lo dice si sincronizó alguna.
 - **Volver a conectar** — vuelve a abrir la sesión con la credencial guardada.
 - **Emparejar otra cuenta** — empieza el emparejamiento con un código nuevo.
 
-Elige con arriba/abajo y **A**, o tocando el botón. Volver a conectar con conexión y emparejar detienen la reproducción. **B** vuelve a la pestaña Inicio.
+Elige con arriba/abajo y **A**, o tocando el botón; los botones se desplazan con el foco
+o arrastrándolos. Volver a conectar con conexión y emparejar detienen la reproducción. **B** vuelve a la pestaña Inicio.
 
 ## Probes
 

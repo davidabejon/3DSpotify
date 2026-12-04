@@ -3,8 +3,10 @@
 #include "draw.h"
 #include "icons.h"
 #include "lang.h"
+#include "list_logic.h"
 #include "press_logic.h"
 #include "settings_logic.h"
+#include "tabbar.h"
 #include "theme.h"
 #include "ui_font.h"
 
@@ -28,8 +30,16 @@ static C2D_Text letter_text[GLYPH_COUNT];
 static C2D_Text hint_text[GLYPH_COUNT];
 static lang_id parsed_lang = LANG_COUNT;
 static int waiting, parsed_waiting = -1;
+static bool autosync;
+static int parsed_autosync = -1;
 
 static settings_item focus = SETTINGS_ITEM_LANGUAGE;
+/* The buttons scroll between the bars (settings_logic.h). */
+static int scroll;
+static list_drag drag;
+/* The focus as the stylus came down: a press focuses its button, but a
+ * drag is no choice and leaves it where it was. */
+static settings_item drag_focus;
 static press_state press_item[SETTINGS_ITEM_COUNT];
 static press_state press_glyph[GLYPH_COUNT];
 static touch_track touch = { -1 };
@@ -38,6 +48,7 @@ static const press_state *pending_press;
 
 typedef struct {
 	settings_item focus;
+	int scroll;
 	bool item[SETTINGS_ITEM_COUNT];
 	bool glyph[GLYPH_COUNT];
 } settings_look;
@@ -64,6 +75,8 @@ void view_settings_enter(void)
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_reset(&press_glyph[i]);
 	touch.target = -1;
+	drag.down = drag.dragging = false;
+	scroll = settings_scroll_to(focus, scroll);
 	pending = SETTINGS_ACTION_NONE;
 	pending_press = NULL;
 	drawn_valid = false;
@@ -79,7 +92,8 @@ static void parse(C2D_Text *text, const char *string)
 
 static void ensure_parsed(void)
 {
-	if (parsed_lang == lang_get() && parsed_waiting == waiting)
+	if (parsed_lang == lang_get() && parsed_waiting == waiting &&
+	    parsed_autosync == (int)autosync)
 		return;
 	C2D_TextBufClear(text_buf);
 	char language[64];
@@ -95,6 +109,11 @@ static void ensure_parsed(void)
 		         tr(STR_SETTINGS_DOWNLOADS));
 	parse(&item_text[SETTINGS_ITEM_DOWNLOADS], downloads);
 	parsed_waiting = waiting;
+	char sync[64];
+	snprintf(sync, sizeof(sync), tr(STR_SETTINGS_AUTOSYNC_FMT),
+	         tr(autosync ? STR_SETTINGS_ON : STR_SETTINGS_OFF));
+	parse(&item_text[SETTINGS_ITEM_AUTOSYNC], sync);
+	parsed_autosync = (int)autosync;
 	parse(&item_text[SETTINGS_ITEM_RECONNECT], tr(STR_SETTINGS_RECONNECT));
 	parse(&item_text[SETTINGS_ITEM_PAIR], tr(STR_SETTINGS_PAIR));
 	for (int i = 0; i < GLYPH_COUNT; i++) {
@@ -108,7 +127,7 @@ static void ensure_parsed(void)
 
 static settings_look current_look(void)
 {
-	settings_look look = { .focus = focus };
+	settings_look look = { .focus = focus, .scroll = scroll };
 	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++)
 		look.item[i] = press_down(&press_item[i]);
 	for (int i = 0; i < GLYPH_COUNT; i++)
@@ -118,7 +137,7 @@ static settings_look current_look(void)
 
 static bool same_look(const settings_look *a, const settings_look *b)
 {
-	if (a->focus != b->focus)
+	if (a->focus != b->focus || a->scroll != b->scroll)
 		return false;
 	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++)
 		if (a->item[i] != b->item[i])
@@ -144,6 +163,8 @@ static settings_action item_action(settings_item item)
 	switch (item) {
 	case SETTINGS_ITEM_DOWNLOADS:
 		return SETTINGS_ACTION_DOWNLOADS;
+	case SETTINGS_ITEM_AUTOSYNC:
+		return SETTINGS_ACTION_AUTOSYNC;
 	case SETTINGS_ITEM_RECONNECT:
 		return SETTINGS_ACTION_RECONNECT;
 	case SETTINGS_ITEM_PAIR:
@@ -173,14 +194,39 @@ static void release_keys(u32 up)
 		press_end(&press_item[SETTINGS_ITEM_LANGUAGE]);
 }
 
-/* Returns true while the stylus owns the input. */
+/* Tapping a button focuses and presses it, lifting acts; dragging
+ * scrolls (6.4, 6.9). Returns true while the stylus owns the input. */
 static bool handle_touch(u32 down, u32 held, u32 up)
 {
+	touchPosition pos;
+	if (up & KEY_TOUCH) {
+		bool was = drag.dragging;
+		drag.down = drag.dragging = false;
+		if (was)
+			return true;
+	} else if (held & KEY_TOUCH) {
+		hidTouchRead(&pos);
+		if (down & KEY_TOUCH) {
+			if (pos.py >= settings_view_top() &&
+			    pos.py < settings_view_bottom() && !tabbar_touching()) {
+				list_drag_begin(&drag, pos.py, scroll);
+				drag_focus = focus;
+			}
+		} else if (list_drag_update(&drag, pos.py)) {
+			if (touch.target >= 0) {
+				press_cancel(&press_item[touch.target]);
+				touch.target = -1;
+				focus = drag_focus;
+			}
+			scroll = settings_clamp_scroll(drag.start_scroll -
+			                               (pos.py - drag.start_y));
+			return true;
+		}
+	}
 	int hit = -1;
 	if (held & KEY_TOUCH) {
-		touchPosition pos;
 		hidTouchRead(&pos);
-		hit = settings_hit_test(pos.px, pos.py);
+		hit = settings_hit_test(pos.px, pos.py, scroll);
 	}
 	int control;
 	touch_event event = touch_track_update(&touch, (down & KEY_TOUCH) != 0,
@@ -214,8 +260,10 @@ settings_action view_settings_update(u32 down)
 	release_keys(up);
 
 	if (pending != SETTINGS_ACTION_NONE) {
-		/* The language switches at once; leaving waits for the press. */
+		/* The language and the switch change at once; leaving waits for
+		 * the press. */
 		if (pending != SETTINGS_ACTION_LANGUAGE &&
+		    pending != SETTINGS_ACTION_AUTOSYNC &&
 		    !press_shown(pending_press))
 			return SETTINGS_ACTION_NONE;
 		settings_action action = pending;
@@ -230,6 +278,9 @@ settings_action view_settings_update(u32 down)
 	/* 6.2: the focus moves, and shows, in the same frame. */
 	if (down & (KEY_UP | KEY_DOWN))
 		focus = settings_focus_move(focus, (down & KEY_UP) ? -1 : 1);
+	/* The focus shows whole, also after a drag left it out of view. */
+	if (down & (KEY_UP | KEY_DOWN | KEY_A))
+		scroll = settings_scroll_to(focus, scroll);
 	if (down & KEY_A) {
 		press_begin(&press_item[focus]);
 		press_begin(&press_glyph[GLYPH_A]);
@@ -249,6 +300,7 @@ void view_settings_focus(int item)
 {
 	if (item >= 0 && item < SETTINGS_ITEM_COUNT)
 		focus = (settings_item)item;
+	scroll = settings_scroll_to(focus, scroll);
 }
 
 void view_settings_set_waiting(int n)
@@ -256,10 +308,15 @@ void view_settings_set_waiting(int n)
 	waiting = n < 0 ? 0 : n;
 }
 
+void view_settings_set_autosync(bool on)
+{
+	autosync = on;
+}
+
 bool view_settings_dirty(void)
 {
 	if (parsed_lang != lang_get() || parsed_waiting != waiting ||
-	    !drawn_valid)
+	    parsed_autosync != (int)autosync || !drawn_valid)
 		return true;
 	settings_look look = current_look();
 	return !same_look(&look, &drawn);
@@ -274,15 +331,26 @@ void view_settings_draw_bottom(void)
 
 	C2D_Image globe = icon_image(ICON_LANGUAGE);
 	C2D_Image download = icon_image(ICON_DOWNLOAD);
+	C2D_Image sync = icon_image(ICON_SYNC);
+	/* Scrolled buttons slide under the bars, drawn after them (the tab
+	 * bar by the caller). */
 	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++) {
+		ui_rect r = settings_item_rect_at(i, look.scroll);
+		if (r.y + r.h + SHADOW_OFF + PRESS_SHIFT <= settings_view_top() ||
+		    r.y - FOCUS_GAP - FOCUS_W >= settings_view_bottom())
+			continue;
 		ui_control_look button = {
 			.pressed = look.item[i],
 			.focused = focus == (settings_item)i,
 		};
-		ui_button(settings_item_rect(i), UI_BUTTON_SECONDARY, button,
-		          &item_text[i],
+		ui_button(r, UI_BUTTON_SECONDARY, button, &item_text[i],
 		          i == SETTINGS_ITEM_LANGUAGE ? &globe
-		          : i == SETTINGS_ITEM_DOWNLOADS ? &download : NULL);
+		          : i == SETTINGS_ITEM_DOWNLOADS ? &download
+		          : i == SETTINGS_ITEM_AUTOSYNC ? &sync : NULL);
+	}
+	if (settings_max_scroll() > 0) {
+		ui_fill(settings_scroll_track(), COL_CAPA);
+		ui_fill(settings_scroll_thumb(look.scroll), COL_CLOROFILA);
 	}
 
 	ui_hint hints[GLYPH_COUNT];

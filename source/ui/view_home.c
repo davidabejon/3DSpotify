@@ -52,6 +52,7 @@ static sp_playlist_ref shown_items[HOME_MAX_PLAYLISTS];
 static bool offline;
 /* What the bubble says: the language, or a notice. */
 static str_id bubble_id = STR_LANG_NAME;
+static bool bubble_ok;
 static tile_grid six, more;
 static home_focus focus = HOME_FOCUS_TILES;
 
@@ -234,9 +235,10 @@ void view_home_set_offline(bool on)
 /* Shown from the next update on, after any sync that resets the view. */
 static bool notice_pending;
 
-void view_home_notice(str_id text)
+void view_home_notice(str_id text, bool ok)
 {
 	bubble_id = text;
+	bubble_ok = ok;
 	stale = true;
 	notice_pending = true;
 }
@@ -749,8 +751,8 @@ void view_home_draw_bottom(void)
 		slot = 1;
 	}
 	if (look.bubble) {
-		C2D_Image globe = icon_image(bubble_id == STR_LANG_NAME
-		                             ? ICON_LANGUAGE : ICON_OFFLINE);
+		C2D_Image globe = icon_image(bubble_id == STR_LANG_NAME ? ICON_LANGUAGE
+		                             : bubble_ok ? ICON_NOTE : ICON_OFFLINE);
 		ui_bubble(list_bubble_slot_rect(ui_bubble_content_width(&bubble_text),
 		                                slot),
 		          &globe, &bubble_text);
