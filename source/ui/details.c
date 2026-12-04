@@ -1185,8 +1185,11 @@ static bool fill_offline(detail_doc *d)
 		}
 	int on = track_row_first_on(d->rows, n, selected);
 	d->selected = on < 0 ? 0 : on;
-	if (d->first > d->selected)
-		d->first = d->selected;
+	/* `first` counts the slot of the buttons that lead a collection's list
+	 * (list_frame_led): the focus may sit one slot under it. */
+	int lead = d->kind == DETAIL_DOWNLOADS ? 0 : list_frame_led().lead;
+	if (d->first > d->selected + lead)
+		d->first = d->selected + lead;
 	bool same = n == old_count &&
 	            memcmp(before, d->rows, (size_t)n * sizeof(before[0])) == 0;
 	if (!same)

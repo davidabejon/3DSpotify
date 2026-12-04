@@ -1,8 +1,8 @@
 /* A list of tracks on the bottom screen (docs/STYLES.md 5.3, 5.11, 6.6 and
  * 6.9), shared by the results and the album and artist details.
  *
- * Rows of ROW_H below the tab bar (or a button, track_list_set_frame),
- * RESULTS_PER_PAGE at a time (fewer under a button), with the
+ * Rows of ROW_H below the tab bar, RESULTS_PER_PAGE at a time, after a
+ * lead slot when the frame has one (track_list_set_frame), with the
  * focus kept on whole rows by the buttons, the list following the stylus
  * when dragged, and a scroll indicator when the list does not fit. The
  * square at the left of each row is either the cover thumbnail (thumbs.h)
@@ -74,7 +74,7 @@ typedef struct {
 	const sp_track *tracks;   /* the owner's; valid while shown */
 	int count;
 	int selected;
-	int first;             /* first visible row: scroll / LIST_PITCH */
+	int first;             /* first visible slot: scroll / LIST_PITCH */
 	int base;              /* first row of the window kept ready */
 	int scroll;            /* px; whole rows except while dragging */
 	/* The covers, through thumbs.c's pool (TRACK_LIST_THUMBS only). */
@@ -119,8 +119,9 @@ void track_list_set_rows(track_list *l, const track_row *rows);
 /* A header's button (offline_logic.h) as on: what it shows is open (an
  * artist's biography on the top screen). */
 void track_list_set_button_active(track_list *l, bool on);
-/* Back to where a list was left: `first` as the first visible row, on
- * whole rows, with the focus kept in view. */
+/* Back to where a list was left: `first` as the first visible slot (as
+ * `first` was then, lead included), on whole rows, with the focus kept in
+ * view. */
 void track_list_scroll_to(track_list *l, int first);
 /* The same tracks, more of them: a page appended at the end of the array
  * `l` already shows (which must not have moved). Focus, scroll and the
@@ -176,8 +177,8 @@ bool track_list_same_look(const track_list_look *a, const track_list_look *b);
 /* The visible rows, the focused one last so its nudge draws over its
  * neighbours, and the scroll indicator when the list does not fit. */
 void track_list_draw(const track_list *l, const track_list_look *look);
-/* Empty rows filling `frame`: the layout a list about to arrive will
- * fill. */
+/* Empty rows filling `frame` past its lead: the layout a list about to
+ * arrive will fill. */
 void track_list_draw_skeleton(list_frame frame);
 
 #endif

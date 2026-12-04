@@ -1538,70 +1538,106 @@ static void test_detail_buttons(void)
 	       HEADER_NONE);
 
 	/* One button at full width, or two: 8..208 and 216..312, e2 apart. */
-	ui_rect whole = list_header_button_rect();
-	ui_rect one = detail_header_rect(HEADER_LEFT, false);
+	ui_rect whole = list_lead_button_rect(0);
+	ui_rect one = detail_header_rect(HEADER_LEFT, false, 0);
 	assert(one.x == whole.x && one.w == whole.w && one.y == whole.y);
-	ui_rect l = detail_header_rect(HEADER_LEFT, true);
-	ui_rect r = detail_header_rect(HEADER_RIGHT, true);
+	ui_rect l = detail_header_rect(HEADER_LEFT, true, 0);
+	ui_rect r = detail_header_rect(HEADER_RIGHT, true, 0);
 	assert(l.x == 8 && l.x + l.w == 208 && r.x == 216 && r.x + r.w == 312);
 	assert(l.y == whole.y && r.y == whole.y && l.h == TOUCH_MIN &&
 	       r.h == TOUCH_MIN);
-	assert(detail_header_hit(l.x + 1, l.y + 1, true, both) == HEADER_LEFT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, true, both) == HEADER_RIGHT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, true, left) == HEADER_NONE);
-	assert(detail_header_hit(210, l.y + 1, true, both) == HEADER_NONE);
-	assert(detail_header_hit(r.x + 1, r.y + 1, false, left) == HEADER_LEFT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, false, right) == HEADER_NONE);
+	assert(detail_header_hit(l.x + 1, l.y + 1, true, 0, both) == HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, both) ==
+	       HEADER_RIGHT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, left) == HEADER_NONE);
+	assert(detail_header_hit(210, l.y + 1, true, 0, both) == HEADER_NONE);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, left) ==
+	       HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, right) ==
+	       HEADER_NONE);
+	/* They scroll with the rows: 20 px down the list, 20..52, and only
+	 * the part below the tab bar answers; a row further, out of reach. */
+	ui_rect moved = detail_header_rect(HEADER_LEFT, true, 20);
+	assert(moved.y == l.y - 20);
+	assert(detail_header_hit(10, TAB_H + 1, true, 20, both) == HEADER_LEFT);
+	assert(detail_header_hit(10, TAB_H - 1, true, 20, both) == HEADER_NONE);
+	assert(detail_header_hit(10, 10, true, LIST_PITCH, both) == HEADER_NONE);
 }
 
-/* The list under an album's or playlist's download button: three rows
- * where the results have four, the same pitch, the same edges. */
+/* The list led by an album's or playlist's download buttons: they take
+ * the first slot and scroll away with the rows, so the list has three
+ * rows at the top and four once it moves; the same pitch, the same edges. */
 static void test_list_frames(void)
 {
 	list_frame full = list_frame_full();
-	list_frame under = list_frame_under_button();
-	assert(full.top == TAB_H && full.rows == RESULTS_PER_PAGE);
-	ui_rect button = list_header_button_rect();
-	assert(button.y == TAB_H + SP_1 && button.h == TOUCH_MIN);
+	list_frame led = list_frame_led();
+	assert(full.top == TAB_H && full.rows == RESULTS_PER_PAGE &&
+	       full.lead == 0);
+	assert(led.top == TAB_H && led.rows == RESULTS_PER_PAGE &&
+	       led.lead == 1);
+	/* The buttons, 40..72, inside the lead slot (36..77). */
+	ui_rect button = list_lead_button_rect(0);
+	ui_rect slot = list_row_rect_in(led, 0);
+	assert(button.y == 40 && button.h == TOUCH_MIN);
 	assert(button.x == SP_2 && button.w == SCREEN_BOTTOM_W - 2 * SP_2);
-	assert(under.top == button.y + button.h + SP_1);
-	assert(under.rows == 3);
-	/* The rows: 76..117, 121..162, 166..207, clear of the button bar. */
-	assert(list_row_rect_in(under, 0).y == 76);
-	ui_rect last = list_row_rect_in(under, under.rows - 1);
-	assert(last.y == 166 && last.y + last.h <= SCREEN_H - BAR_H - SP_1);
+	assert(button.y >= slot.y && button.y + button.h <= slot.y + slot.h);
+	assert(list_lead_button_rect(LIST_PITCH).y == button.y - LIST_PITCH);
+	/* The rows: 81..122, 126..167, 171..212, clear of the button bar;
+	 * a slot down, row 0 where the results' first row is. */
+	assert(list_row_at_in(led, 0, 0).y == 81);
+	ui_rect last = list_row_at_in(led, 2, 0);
+	assert(last.y == 171 && last.y + last.h <= SCREEN_H - BAR_H - SP_1);
+	assert(list_row_at_in(led, 0, LIST_PITCH).y == list_row_rect(0).y);
 	/* The full frame is the one the functions without a frame use. */
 	for (int i = 0; i < RESULTS_PER_PAGE; i++) {
 		ui_rect a = list_row_rect(i), b = list_row_rect_in(full, i);
 		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+		ui_rect c = list_row_at_in(full, i, 0);
+		assert(a.y == c.y);
 	}
-	/* Ten tracks: seven rows of scroll under the button, six without. */
-	assert(list_max_scroll_in(under, 10) == 7 * LIST_PITCH);
+	/* Ten tracks: seven slots of scroll with the lead, six without. */
+	assert(list_max_scroll_in(led, 10) == 7 * LIST_PITCH);
 	assert(list_max_scroll(10) == 6 * LIST_PITCH);
-	assert(list_max_scroll_in(under, 3) == 0);
-	/* A touch on the button is not a row, nor the start of a drag. */
-	assert(!list_area_contains_in(under, 10, button.y + 1));
-	assert(list_hit_row_in(under, 10, button.y + 1, 0, 10) == -1);
-	assert(list_hit_row_in(under, 10, 80, 0, 10) == 0);
-	assert(list_hit_row_in(under, 10, 170, 0, 10) == 2);
-	assert(list_hit_row_in(under, 10, 170, LIST_PITCH, 10) == 3);
-	/* Whole rows, and the buttons' realignment, in three. */
+	assert(list_max_scroll_in(led, 3) == 0);
+	assert(list_max_scroll_in(led, 4) == LIST_PITCH);
+	/* A touch on the buttons is not a row, but a drag may start there. */
+	assert(list_area_contains_in(led, 10, button.y + 1));
+	assert(list_hit_row_in(led, 10, button.y + 1, 0, 10) == -1);
+	assert(list_hit_row_in(led, 10, 85, 0, 10) == 0);
+	assert(list_hit_row_in(led, 10, 175, 0, 10) == 2);
+	assert(list_hit_row_in(led, 10, 175, LIST_PITCH, 10) == 3);
+	/* Whole rows: three at the top, four a slot down. */
 	int from, to;
-	list_full_rows_in(under, 0, 10, &from, &to);
+	list_full_rows_in(led, 0, 10, &from, &to);
 	assert(from == 0 && to == 2);
-	assert(list_row_whole_in(under, 2, 0, 10));
-	assert(!list_row_whole_in(under, 3, 0, 10));
-	assert(list_align_in(under, 0, 5, 10) == 3);
-	assert(list_align_in(under, 0, 1, 10) == 0);
+	list_full_rows_in(led, LIST_PITCH, 10, &from, &to);
+	assert(from == 0 && to == 3);
+	assert(list_row_whole_in(led, 2, 0, 10));
+	assert(!list_row_whole_in(led, 3, 0, 10));
+	assert(list_row_whole_in(led, 3, LIST_PITCH, 10));
+	/* The buttons' realignment counts the lead; the first row brings it
+	 * into view. */
+	assert(list_align_in(led, 0, 5, 10) == 3);
+	assert(list_align_in(led, 0, 1, 10) == 0);
+	assert(list_align_in(led, 3 * LIST_PITCH, 3, 10) == 3);
+	assert(list_align_in(led, 3 * LIST_PITCH, 0, 10) == 0);
+	assert(list_align_in(full, 3 * LIST_PITCH, 0, 10) == 0);
+	assert(list_align_in(full, 0, 5, 10) == 2);
+	/* The first row on screen, from the first slot. */
+	assert(list_first_row_in(led, 0) == 0);
+	assert(list_first_row_in(led, 1) == 0);
+	assert(list_first_row_in(led, 3) == 2);
+	assert(list_first_row_in(full, 3) == 3);
 	list_drag d;
 	list_drag_begin(&d, 150, 0);
-	assert(list_drag_scroll_in(under, &d, -400, 10) == 7 * LIST_PITCH);
-	/* The scroll indicator runs between the button and the button bar. */
-	ui_rect track = list_scroll_track_in(under);
-	assert(track.y == under.top && track.y + track.h == SCREEN_H - BAR_H);
-	ui_rect thumb = list_scroll_thumb_in(under, 7 * LIST_PITCH, 10);
+	assert(list_drag_scroll_in(led, &d, -400, 10) == 7 * LIST_PITCH);
+	/* The scroll indicator runs between the bars, the lead counted. */
+	ui_rect track = list_scroll_track_in(led);
+	assert(track.y == TAB_H && track.y + track.h == SCREEN_H - BAR_H);
+	ui_rect thumb = list_scroll_thumb_in(led, 7 * LIST_PITCH, 10);
 	assert(thumb.y + thumb.h == track.y + track.h);
-	assert(list_scroll_thumb_in(under, 0, 3).h == track.h);
+	assert(list_scroll_thumb_in(led, 0, 3).h == track.h);
+	assert(list_scroll_thumb_in(led, 0, 4).h < track.h);
 }
 
 /* What the download buttons say and do, from where the download is. */

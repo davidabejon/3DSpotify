@@ -79,10 +79,11 @@ static inline detail_button detail_focus_move(detail_button focus, int delta,
 	return focus;
 }
 
-/* The buttons over an album's or playlist's list (STYLES.md 7.11), in the
- * place of list_header_button_rect: one at its full width (download it),
- * or two side by side once it is on the card -- sync on the left, 200 px,
- * and delete on the right, SP_2 apart:
+/* The buttons leading an album's or playlist's list (STYLES.md 7.11), in
+ * its lead slot (list_lead_button_rect), scrolled with the rows by
+ * `scroll` px: one at its full width (download it), or two side by side
+ * once it is on the card -- sync on the left, 200 px, and delete on the
+ * right, SP_2 apart:
  *   left    8..208
  *   right 216..312 */
 typedef enum {
@@ -94,9 +95,9 @@ typedef enum {
 
 #define DETAIL_HEADER_LEFT_W 200
 
-static inline ui_rect detail_header_rect(int slot, bool two)
+static inline ui_rect detail_header_rect(int slot, bool two, int scroll)
 {
-	ui_rect r = list_header_button_rect();
+	ui_rect r = list_lead_button_rect(scroll);
 	if (!two)
 		return r;
 	if (slot == HEADER_LEFT) {
@@ -109,12 +110,17 @@ static inline ui_rect detail_header_rect(int slot, bool two)
 }
 
 /* The enabled button under (x, y), or HEADER_NONE. With one button only
- * `enabled[HEADER_LEFT]` counts. */
+ * `enabled[HEADER_LEFT]` counts. Scrolled under the tab bar, a button
+ * answers only on the part still between the bars. */
 static inline detail_header_slot detail_header_hit(int x, int y, bool two,
+                                                   int scroll,
                                                    const bool enabled[HEADER_SLOTS])
 {
+	if (y < TAB_H || y >= SCREEN_H - BAR_H)
+		return HEADER_NONE;
 	for (int i = 0; i < (two ? HEADER_SLOTS : 1); i++)
-		if (enabled[i] && ui_rect_contains(detail_header_rect(i, two), x, y))
+		if (enabled[i] &&
+		    ui_rect_contains(detail_header_rect(i, two, scroll), x, y))
 			return (detail_header_slot)i;
 	return HEADER_NONE;
 }
