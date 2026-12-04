@@ -66,9 +66,10 @@ typedef struct {
 	int icon;
 	/* Where a category or a navigation row leads. */
 	settings_page target;
-	/* An action that stops the music asks for a second A while music is
-	 * on (view_settings_set_value says when). */
-	bool stops_music;
+	/* An action that stops the music asks for a second A while it would
+	 * (view_settings_set_value says when), with this bubble; STR_COUNT
+	 * for one that never asks. */
+	str_id confirm;
 } settings_entry;
 
 /* The most rows a page has, the pickers' included: the view keeps a text
@@ -78,40 +79,42 @@ typedef struct {
 static const settings_entry settings_root_entries[] = {
 	{ SETTINGS_ID_CAT_GENERAL, SETTINGS_KIND_CATEGORY,
 	  STR_SETTINGS_CAT_GENERAL, STR_COUNT, ICON_SLIDERS,
-	  SETTINGS_PAGE_GENERAL, false },
+	  SETTINGS_PAGE_GENERAL, STR_COUNT },
 	{ SETTINGS_ID_CAT_PLAYBACK, SETTINGS_KIND_CATEGORY,
 	  STR_SETTINGS_CAT_PLAYBACK, STR_COUNT, ICON_SPEAKER,
-	  SETTINGS_PAGE_PLAYBACK, false },
+	  SETTINGS_PAGE_PLAYBACK, STR_COUNT },
 	{ SETTINGS_ID_CAT_DOWNLOADS, SETTINGS_KIND_CATEGORY,
 	  STR_SETTINGS_DOWNLOADS, STR_COUNT, ICON_DOWNLOAD,
-	  SETTINGS_PAGE_DOWNLOADS, false },
+	  SETTINGS_PAGE_DOWNLOADS, STR_COUNT },
 	{ SETTINGS_ID_CAT_ACCOUNT, SETTINGS_KIND_CATEGORY,
 	  STR_SETTINGS_CAT_ACCOUNT, STR_COUNT, ICON_USER,
-	  SETTINGS_PAGE_ACCOUNT, false },
+	  SETTINGS_PAGE_ACCOUNT, STR_COUNT },
 };
 
 static const settings_entry settings_general_entries[] = {
 	{ SETTINGS_ID_LANGUAGE, SETTINGS_KIND_CHOICE, STR_SETTINGS_LANGUAGE,
-	  STR_SETTINGS_DESC_LANGUAGE, 0, SETTINGS_PAGE_ROOT, false },
+	  STR_SETTINGS_DESC_LANGUAGE, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
 };
 
 static const settings_entry settings_playback_entries[] = {
 	{ SETTINGS_ID_SOUND, SETTINGS_KIND_CHOICE, STR_SETTINGS_SOUND,
-	  STR_SETTINGS_DESC_SOUND, 0, SETTINGS_PAGE_ROOT, false },
+	  STR_SETTINGS_DESC_SOUND, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
 };
 
 static const settings_entry settings_downloads_entries[] = {
 	{ SETTINGS_ID_MANAGER, SETTINGS_KIND_NAV, STR_SETTINGS_MANAGER,
-	  STR_SETTINGS_DESC_MANAGER, 0, SETTINGS_PAGE_MANAGER, false },
+	  STR_SETTINGS_DESC_MANAGER, 0, SETTINGS_PAGE_MANAGER, STR_COUNT },
 	{ SETTINGS_ID_AUTOSYNC, SETTINGS_KIND_TOGGLE, STR_SETTINGS_AUTOSYNC,
-	  STR_SETTINGS_DESC_AUTOSYNC, 0, SETTINGS_PAGE_ROOT, false },
+	  STR_SETTINGS_DESC_AUTOSYNC, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
 };
 
 static const settings_entry settings_account_entries[] = {
 	{ SETTINGS_ID_RECONNECT, SETTINGS_KIND_ACTION, STR_SETTINGS_RECONNECT,
-	  STR_SETTINGS_DESC_RECONNECT, 0, SETTINGS_PAGE_ROOT, true },
+	  STR_SETTINGS_DESC_RECONNECT, 0, SETTINGS_PAGE_ROOT,
+	  STR_SETTINGS_CONFIRM_RECONNECT },
 	{ SETTINGS_ID_PAIR, SETTINGS_KIND_ACTION, STR_SETTINGS_PAIR,
-	  STR_SETTINGS_DESC_PAIR, 0, SETTINGS_PAGE_ROOT, true },
+	  STR_SETTINGS_DESC_PAIR, 0, SETTINGS_PAGE_ROOT,
+	  STR_SETTINGS_CONFIRM_PAIR },
 };
 
 #define SETTINGS_COUNT_OF(a) ((int)(sizeof(a) / sizeof((a)[0])))

@@ -1014,11 +1014,12 @@ class BuildTests(unittest.TestCase):
         # A page of Settings' stack opens it, and B goes back to the
         # Downloads page, on its row.
         model = (root / "ui" / "settings_model.h").read_text(encoding="utf-8")
-        self.assertIn("SETTINGS_PAGE_MANAGER, false }", model)
+        self.assertIn("SETTINGS_PAGE_MANAGER, STR_COUNT }", model)
         self.assertIn("case DLV_ACTION_BACK:\n"
                       "\t\t\t\t\tview_settings_close_manager();", app)
         self.assertIn("view_settings_set_summary(SETTINGS_ID_MANAGER, text);",
                       app)
+        self.assertIn("tr(view_downloads_queue_state())", app)
         self.assertIn("top_set_manager(view_settings_in_manager());", app)
         self.assertIn("case TOP_DOWNLOADS:", top)
         # Cancelling and removing take a second press of the same button

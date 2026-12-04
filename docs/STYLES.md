@@ -741,7 +741,9 @@ Duración:
   y §7.11). No tiene control en pantalla: solo se invierte su glifo en la barra de botones.
 - Si la acción no tiene control en pantalla (SELECT idioma, START salir, cambio de volumen
   fuera del reproductor), mostrar una burbuja (§5.9) con el resultado: «English», «Volumen 60 %».
-  En Ajustes, SELECT tiene control en pantalla: el botón de idioma muestra el estado pulsado.
+  En Ajustes, si la fila Idioma o su selector están en pantalla, SELECT los usa como control:
+  la fila (o la opción del idioma nuevo) muestra el estado pulsado y el valor nuevo; en las
+  demás páginas, la burbuja.
 - L/R y ZL/ZR cambian de pestaña: la pestaña nueva se activa y muestra el estado pulsado
   (§5.12) con la misma duración. No tienen glifo en la barra de botones.
 
@@ -1150,9 +1152,18 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   que sigue `capa_alta` en foco; el nombre en `t_cabeza`, debajo un resumen de su estado en
   `t_cuerpo` · `texto_2` recortado con «...», y el chevron `>` a la derecha. Las cuatro
   caben siempre; con más, la lista se desplaza como cualquier otra.
-- Resumen de cada categoría: el valor de su primera fila, salvo que tenga uno propio.
-  General, el idioma; Reproducción, «Estéreo» o «Mono»; Descargas, «3 en cola» mientras
-  algo espera.
+- Resumen de cada categoría: el valor de su primera fila, salvo que tenga uno propio. Lo
+  importante se lee sin entrar:
+
+  | Categoría | Resumen |
+  |-----------|---------|
+  | General | el nombre del idioma |
+  | Reproducción | «Estéreo» o «Mono» |
+  | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
+  | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
+
+  Se actualizan solos: la cola mientras descarga, la cuenta al perder o recuperar la
+  conexión.
 - Página de categoría: su cabecera (§5.19) y sus filas de ajuste (§5.20). Entre las barras
   caben la cabecera y cuatro filas enteras (36 + 32 + 4 + 4 × 36 = 216); con más, la página
   se desplaza por píxeles con la cabecera, sigue al foco y se arrastra (§6.9), con el
@@ -1165,7 +1176,13 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
     iniciar (interruptor).
   - Cuenta: Volver a conectar y Emparejar otra cuenta (acciones). Detienen la reproducción
     y vuelven a la pantalla de sesión; sin conexión, volver a conectar lo intenta sin salir
-    de las pestañas (§7.15).
+    de las pestañas ni parar lo que suena (§7.15).
+- Confirmación: si algo suena (o carga, o está en pausa) una acción que pararía la música
+  pide una segunda A sobre la misma fila mientras se ve la burbuja (2 s), el mismo patrón
+  que borrar una descarga (§7.10, §7.13): «Pulsa A otra vez para volver a conectar», «Pulsa
+  A otra vez para emparejar». Por toque, el segundo toque sobre la misma fila confirma.
+  Con nada sonando, o «Volver a conectar» sin conexión, actúan a la primera. Sin diálogos
+  modales: sería un segundo patrón de confirmación.
 - Un interruptor cambia con A (o un toque) al momento.
 - Una elección abre con A (o un toque) su selector: una página más de la pila, no un panel
   encima (§2.7), con la cabecera «< Nombre de la elección» y una fila por opción (§5.20,
@@ -1194,8 +1211,9 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 - Barra de botones según la fila en foco: `[A] Abrir` en una categoría o una navegación,
   `[A] Activar` o `[A] Desactivar` en un interruptor, `[A] Elegir  [◀▶] Cambiar` en una
   elección, `[A] Elegir` en el resto; siempre `[B] Volver`.
-- SELECT cambia de idioma desde cualquier sitio; con la fila Idioma en pantalla, esta se ve
-  pulsada y con el idioma nuevo.
+- SELECT cambia de idioma desde cualquier sitio; con la fila Idioma en pantalla (o su
+  selector), se ve pulsada con el idioma nuevo; en las demás páginas sale la burbuja con el
+  nombre del idioma (§6.5).
 - Implementación: las páginas y sus filas son tablas en `settings_model.h`; el layout, el
   foco y la pila, `settings_nav_logic.h`; la vista (`view_settings.c`) dibuja por tipo de
   fila y no guarda ningún valor: `main.c` se los pasa y aplica lo que pide.

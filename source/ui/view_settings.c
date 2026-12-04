@@ -19,7 +19,11 @@
  * the button bar. Only the visible page is parsed, so it does not grow
  * with the number of options. */
 #define TEXT_GLYPHS 1024
-#define SUMMARY_SIZE 64
+/* A display name whole (about_account's), cut by the row with "...". */
+#define SUMMARY_SIZE 128
+/* A confirmation waits twice as long as a notice (5.9), as the
+ * manager's. */
+#define CONFIRM_FRAMES (2 * BUBBLE_SHOW)
 
 /* The button bar (STYLES.md 5.6); left and right only on a choice. */
 enum { GLYPH_A, GLYPH_B, GLYPH_DPAD, GLYPH_COUNT };
@@ -36,7 +40,8 @@ static const str_id hint_ids[HINT_COUNT] = {
 /* The page's header as a touch target, beside the rows' indices. */
 #define TARGET_HEADER SETTINGS_PAGE_MAX
 
-static C2D_TextBuf text_buf, scratch_buf;
+static C2D_TextBuf text_buf, scratch_buf, bubble_buf;
+static C2D_Text bubble_text;
 static C2D_Text header_text, chevron_text;
 static C2D_Text label_text[SETTINGS_PAGE_MAX], value_text[SETTINGS_PAGE_MAX];
 static bool has_value[SETTINGS_PAGE_MAX];
@@ -74,9 +79,18 @@ static settings_step pending;
 static int pending_row;
 static const press_state *pending_press;
 
+/* The bubble (5.9): the language SELECT chose, when its row is not on
+ * screen, or the second A an action waits for, on `armed_row`. */
+static int bubble_frames = -1;
+static str_id bubble_id = STR_COUNT;
+static int armed_row = -1;
+static str_id parsed_bubble = STR_COUNT;
+static lang_id bubble_lang = LANG_COUNT;
+
 typedef struct {
 	settings_page page;
 	settings_id choice;
+	str_id bubble;
 	int focus, scroll, edge;
 	bool edge_across;
 	unsigned rows;          /* pressed rows, a bit each */
@@ -90,8 +104,9 @@ bool view_settings_init(void)
 {
 	text_buf = C2D_TextBufNew(TEXT_GLYPHS);
 	scratch_buf = C2D_TextBufNew(UI_FIELD_SIZE);
+	bubble_buf = C2D_TextBufNew(UI_FIELD_SIZE);
 	settings_nav_reset(&nav);
-	return text_buf != NULL && scratch_buf != NULL;
+	return text_buf != NULL && scratch_buf != NULL && bubble_buf != NULL;
 }
 
 void view_settings_exit(void)
@@ -100,7 +115,9 @@ void view_settings_exit(void)
 		C2D_TextBufDelete(text_buf);
 	if (scratch_buf)
 		C2D_TextBufDelete(scratch_buf);
-	text_buf = scratch_buf = NULL;
+	if (bubble_buf)
+		C2D_TextBufDelete(bubble_buf);
+	text_buf = scratch_buf = bubble_buf = NULL;
 }
 
 /* Nothing pressed, dragged or waiting: a page shows, or shows again. */
@@ -116,6 +133,8 @@ static void reset_input(void)
 	edge_frames = 0;
 	pending = STEP_NONE;
 	pending_press = NULL;
+	bubble_frames = -1;
+	armed_row = -1;
 	drawn_valid = false;
 }
 
@@ -329,6 +348,18 @@ static void parse_row(int i, settings_kind kind, ui_rect row)
 	             ui_setting_value_room(row.w, &s));
 }
 
+static void ensure_bubble(void)
+{
+	if (bubble_id == STR_COUNT ||
+	    (parsed_bubble == bubble_id && bubble_lang == lang_get()))
+		return;
+	C2D_TextBufClear(bubble_buf);
+	ui_parse(&bubble_text, bubble_buf, tr(bubble_id));
+	C2D_TextOptimize(&bubble_text);
+	parsed_bubble = bubble_id;
+	bubble_lang = lang_get();
+}
+
 static void ensure_parsed(void)
 {
 	if (parsed && parsed_lang == lang_get() && parsed_page == page() &&
@@ -374,6 +405,7 @@ static settings_look current_look(void)
 		if (press_down(&press_row[i]))
 			look.rows |= 1u << i;
 	look.header = press_down(&press_header);
+	look.bubble = bubble_frames >= 0 ? bubble_id : STR_COUNT;
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		look.glyph[i] = press_down(&press_glyph[i]);
 	return look;
@@ -388,6 +420,18 @@ static void tick(void)
 		press_tick(&press_glyph[i]);
 	if (edge_frames > 0)
 		edge_frames--;
+	int shown = armed_row >= 0 ? CONFIRM_FRAMES : BUBBLE_SHOW;
+	if (bubble_frames >= 0 && ++bubble_frames >= shown) {
+		bubble_frames = -1;
+		armed_row = -1;
+	}
+}
+
+static void show_bubble(str_id text, int armed)
+{
+	bubble_id = text;
+	bubble_frames = 0;
+	armed_row = armed;
 }
 
 /* --- Input ------------------------------------------------------------- */
@@ -428,6 +472,18 @@ static settings_event activate(int i)
 	switch (e->kind) {
 	case SETTINGS_KIND_TOGGLE:
 		return event(SETTINGS_EVENT_SET, e->id, !value_of(e->id));
+	case SETTINGS_KIND_ACTION:
+		/* One that would stop the music asks for a second A on the
+		 * same row while its bubble shows (as removing a download). */
+		if (e->confirm != STR_COUNT && value_of(e->id) &&
+		    !(armed_row == i && bubble_frames >= 0)) {
+			show_bubble(e->confirm, i);
+			return no_event();
+		}
+		armed_row = -1;
+		bubble_frames = -1;
+		queue(STEP_OPEN, i, &press_row[i]);
+		return no_event();
 	default:
 		queue(STEP_OPEN, i, &press_row[i]);
 		return no_event();
@@ -463,6 +519,16 @@ static settings_event run_step(settings_step step, int i)
 	}
 }
 
+/* The row SELECT presses: the language's on its page, or, on its picker,
+ * the option it switches to. -1 when neither shows. */
+static int language_row(void)
+{
+	if (page() == SETTINGS_PAGE_PICKER)
+		return nav.choice == SETTINGS_ID_LANGUAGE
+		       ? (int)lang_next(lang_get()) : -1;
+	return settings_index_of(page(), SETTINGS_ID_LANGUAGE);
+}
+
 static void release_keys(u32 up)
 {
 	if (up & KEY_A) {
@@ -478,11 +544,9 @@ static void release_keys(u32 up)
 	}
 	if (up & (KEY_LEFT | KEY_RIGHT))
 		press_end(&press_glyph[GLYPH_DPAD]);
-	if (up & KEY_SELECT) {
-		int i = settings_index_of(page(), SETTINGS_ID_LANGUAGE);
-		if (i >= 0 && touch.target < 0)
+	if ((up & KEY_SELECT) && touch.target < 0)
+		for (int i = 0; i < SETTINGS_PAGE_MAX; i++)
 			press_end(&press_row[i]);
-	}
 }
 
 static press_state *target_press(int target)
@@ -561,6 +625,7 @@ settings_event view_settings_update(u32 down)
 	u32 held = hidKeysHeld();
 	u32 up = hidKeysUp();
 	ensure_parsed();
+	ensure_bubble();
 	tick();
 	release_keys(up);
 
@@ -624,11 +689,14 @@ settings_event view_settings_update(u32 down)
 			press_begin(&press_header);
 		queue(STEP_BACK, -1, &press_glyph[GLYPH_B]);
 	} else if (down & KEY_SELECT) {
-		/* 6.5: the language row, when it is on screen, shows the press
-		 * and the new language. */
-		int i = settings_index_of(page(), SETTINGS_ID_LANGUAGE);
+		/* 6.5: the language row, or its picker's option, shows the
+		 * press and the new language; anywhere else, a bubble with
+		 * its name. */
+		int i = language_row();
 		if (i >= 0)
 			press_begin(&press_row[i]);
+		else
+			show_bubble(STR_LANG_NAME, -1);
 		return event(SETTINGS_EVENT_LANGUAGE, SETTINGS_ID_LANGUAGE, 0);
 	}
 	return no_event();
@@ -638,7 +706,7 @@ bool view_settings_dirty(void)
 {
 	if (!parsed || parsed_lang != lang_get() || parsed_page != page() ||
 	    parsed_choice != nav.choice || parsed_gen != values_gen ||
-	    !drawn_valid)
+	    (bubble_frames >= 0 && bubble_lang != lang_get()) || !drawn_valid)
 		return true;
 	settings_look look = current_look();
 	return memcmp(&look, &drawn, sizeof(look)) != 0;
@@ -747,6 +815,14 @@ void view_settings_draw_bottom(void)
 	hints[n++] = (ui_hint){ &letter_text[GLYPH_B], &hint_text[HINT_BACK],
 	                        glyph_colors[GLYPH_B], look.glyph[GLYPH_B], NULL };
 	ui_button_bar(settings_hints_rect(), hints, n);
+
+	if (look.bubble != STR_COUNT) {
+		ensure_bubble();
+		C2D_Image icon = icon_image(look.bubble == STR_LANG_NAME
+		                            ? ICON_LANGUAGE : ICON_NOTE);
+		ui_bubble(list_bubble_rect(ui_bubble_content_width(&bubble_text)),
+		          &icon, &bubble_text);
+	}
 
 	drawn = look;
 	drawn_valid = true;

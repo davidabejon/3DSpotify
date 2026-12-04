@@ -3329,9 +3329,10 @@ static void test_settings_model(void)
 			} else {
 				assert(settings_choice_count(e[i].id) == 0);
 			}
-			/* Only an action can stop the music. */
-			assert(!e[i].stops_music ||
-			       e[i].kind == SETTINGS_KIND_ACTION);
+			/* Only an action asks twice, and says so. */
+			assert(e[i].confirm == STR_COUNT ||
+			       (e[i].kind == SETTINGS_KIND_ACTION &&
+			        e[i].confirm > 0 && e[i].confirm < STR_COUNT));
 			settings_page where = SETTINGS_PAGE_COUNT;
 			assert(settings_find(e[i].id, &where) == &e[i] && where == p);
 			assert(settings_index_of((settings_page)p, e[i].id) == i);
@@ -3351,8 +3352,11 @@ static void test_settings_model(void)
 	                         SETTINGS_ID_MANAGER) == 0);
 	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
 	                         SETTINGS_ID_AUTOSYNC) == 1);
-	assert(settings_find(SETTINGS_ID_RECONNECT, NULL)->stops_music);
-	assert(settings_find(SETTINGS_ID_PAIR, NULL)->stops_music);
+	assert(settings_find(SETTINGS_ID_RECONNECT, NULL)->confirm ==
+	       STR_SETTINGS_CONFIRM_RECONNECT);
+	assert(settings_find(SETTINGS_ID_PAIR, NULL)->confirm ==
+	       STR_SETTINGS_CONFIRM_PAIR);
+	assert(settings_find(SETTINGS_ID_AUTOSYNC, NULL)->confirm == STR_COUNT);
 	assert(settings_index_of(SETTINGS_PAGE_ACCOUNT, SETTINGS_ID_SOUND) == -1);
 
 	/* The options: languages named in their own, sound by its mode. */

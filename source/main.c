@@ -1480,15 +1480,26 @@ static const detail_doc *top_detail_sync(void)
 	return doc;
 }
 
-/* What Settings' rows summarise, once per frame: compared, so only a
- * change reaches the screen. */
-static void settings_refresh(void)
+/* What Settings' rows summarise, and which of its actions would stop the
+ * music, once per frame: compared, so only a change reaches the screen. */
+static void settings_refresh(const player_info *info)
 {
-	char text[64] = "";
+	char text[64];
 	int waiting = downloads_waiting();
 	if (waiting > 0)
 		snprintf(text, sizeof(text), tr(STR_SETTINGS_QUEUED_FMT), waiting);
+	else
+		snprintf(text, sizeof(text), "%s", tr(view_downloads_queue_state()));
 	view_settings_set_summary(SETTINGS_ID_MANAGER, text);
+	/* The account's name is personal, but Settings is where it shows. */
+	view_settings_set_summary(SETTINGS_ID_CAT_ACCOUNT,
+	                          !net_online ? tr(STR_DLV_STATE_OFFLINE)
+	                          : account.display_name[0] ? account.display_name
+	                          : account.username);
+	bool music = top_music_on(info->phase);
+	/* Offline, reconnecting stays in the tabs and the music plays on. */
+	view_settings_set_value(SETTINGS_ID_RECONNECT, music && net_online);
+	view_settings_set_value(SETTINGS_ID_PAIR, music);
 }
 
 static void frame(void)
@@ -1523,7 +1534,7 @@ static void frame(void)
 		                                details_active(active_tab), listed)
 		                ? &strip : NULL);
 		top_set_manager(view_settings_in_manager());
-		settings_refresh();
+		settings_refresh(&info);
 		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art);
 		if (details_active(active_tab))
 			changed |= view_detail_dirty(details_top(active_tab));
