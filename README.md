@@ -137,7 +137,7 @@ icon:
 | House | **Home** | Your recent playlists, your downloads, and a shortcut to search. |
 | Magnifying glass | **Search** | The latest results, the search in progress, or its error. |
 | Equalizer | **Playing** | The current track and its controls. |
-| Gear | **Settings** | Language, downloads, reconnect and pair another account. |
+| Gear | **Settings** | Language, downloads, syncing playlists on start, reconnect, pair another account and stereo or mono sound. |
 
 - Tap a tab to open it (it switches when you lift the stylus inside it).
 - **L/R** move to the previous or next tab from any screen; **ZL/ZR** (New 3DS only) do the
@@ -369,10 +369,18 @@ Wi-Fi goes while you use it, without stopping what plays from the SD card.
 - **Language** — shows the current language and switches it (so does **SELECT** from any tab).
 - **Downloads** — opens the downloads manager ([Downloads](#downloads)); it shows how many
   are waiting.
+- **Sync playlists on start** — off by default. When on, the first time the app has a
+  connection it checks every downloaded playlist (Liked Songs too) against Spotify in the
+  background, one at a time, and syncs the ones that changed as **Sync** would: new songs
+  downloaded, removed ones deleted (without asking), failed ones retried. A bubble says so
+  when it synced any.
 - **Reconnect** — opens the session again with the saved credential.
 - **Pair another account** — starts pairing with a new code.
+- **Sound** — stereo (the default) or mono, with both channels mixed into each speaker;
+  it switches at once and is remembered.
 
-Choose with up/down and **A**, or by tapping the button. Reconnecting while online and pairing stop playback. **B** returns to the Home tab.
+Choose with up/down and **A**, or by tapping the button; the buttons scroll with the focus
+or by dragging them. Reconnecting while online and pairing stop playback. **B** returns to the Home tab.
 
 ## Probes
 

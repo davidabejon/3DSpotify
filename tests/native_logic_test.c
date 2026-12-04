@@ -32,6 +32,7 @@
 #include "spinner_logic.h"
 #include "stream_chunks.h"
 #include "sync_logic.h"
+#include "autosync_logic.h"
 #include "spotify_id.h"
 #include "settings_logic.h"
 #include "tabs_logic.h"
@@ -3242,10 +3243,11 @@ static void test_settings_layout(void)
 	int below = ring > SHADOW_OFF ? ring : SHADOW_OFF;
 	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++) {
 		ui_rect r = settings_item_rect(i);
-		/* Full content width, 32 px high (4.4, 5.2). */
+		/* Full content width, 32 px high (4.4, 5.2), clear of the
+		 * scroll indicator. */
 		assert(r.x == SP_2 && r.w == SCREEN_BOTTOM_W - 2 * SP_2);
 		assert(r.h == TOUCH_MIN);
-		assert(r.x + r.w + PRESS_SHIFT <= SCREEN_BOTTOM_W);
+		assert(r.x + r.w + PRESS_SHIFT <= settings_scroll_track().x);
 		if (i == 0)
 			assert(r.y == TAB_H + SP_3);
 		else {
@@ -3253,27 +3255,71 @@ static void test_settings_layout(void)
 			/* Focus borders and shadows stay SP_1 apart at least. */
 			assert((r.y - ring) - (prev.y + prev.h + below) >= SP_1);
 		}
-		assert(settings_hit_test(r.x, r.y) == (settings_item)i);
-		assert(settings_hit_test(r.x + r.w - 1, r.y + r.h - 1) ==
+		assert(settings_hit_test(r.x, r.y, 0) == (settings_item)i ||
+		       r.y >= settings_view_bottom());
+	}
+
+	/* Six buttons, the switch under the downloads and the sound last: they
+	 * do not fit over the button bar, and scroll by as much as the last one
+	 * needs. */
+	assert(SETTINGS_ITEM_COUNT == 6 && SETTINGS_ITEM_DOWNLOADS == 1 &&
+	       SETTINGS_ITEM_AUTOSYNC == 2 &&
+	       SETTINGS_ITEM_SOUND == SETTINGS_ITEM_COUNT - 1);
+	assert(settings_item_rect(SETTINGS_ITEM_DOWNLOADS).y == 88);
+	assert(settings_item_rect(SETTINGS_ITEM_AUTOSYNC).y == 132);
+	assert(settings_item_rect(SETTINGS_ITEM_PAIR).y == 220);
+	assert(settings_item_rect(SETTINGS_ITEM_SOUND).y == 264);
+	assert(settings_max_scroll() == 92);
+	assert(settings_clamp_scroll(-5) == 0);
+	assert(settings_clamp_scroll(500) == 92);
+
+	/* The focus scrolls just enough to show whole, SP_3 from the bars. */
+	assert(settings_scroll_to(SETTINGS_ITEM_LANGUAGE, 0) == 0);
+	assert(settings_scroll_to(SETTINGS_ITEM_RECONNECT, 0) == 4);
+	assert(settings_scroll_to(SETTINGS_ITEM_PAIR, 0) == 48);
+	assert(settings_scroll_to(SETTINGS_ITEM_SOUND, 0) == 92);
+	assert(settings_scroll_to(SETTINGS_ITEM_AUTOSYNC, 92) == 88);
+	assert(settings_scroll_to(SETTINGS_ITEM_AUTOSYNC, 48) == 48);
+	assert(settings_scroll_to(SETTINGS_ITEM_DOWNLOADS, 48) == 44);
+	assert(settings_scroll_to(SETTINGS_ITEM_LANGUAGE, 48) == 0);
+	assert(settings_scroll_to(SETTINGS_ITEM_NONE, 30) == 30);
+	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++) {
+		int scroll = settings_scroll_to(i, i < 2 ? 48 : 0);
+		ui_rect r = settings_item_rect_at(i, scroll);
+		assert(r.y - ring >= settings_view_top());
+		assert(r.y + r.h + below + PRESS_SHIFT <= hints.y);
+		assert(settings_hit_test(r.x, r.y, scroll) == (settings_item)i);
+		assert(settings_hit_test(r.x + r.w - 1, r.y + r.h - 1, scroll) ==
 		       (settings_item)i);
 	}
-	ui_rect last = settings_item_rect(SETTINGS_ITEM_COUNT - 1);
-	assert(last.y + last.h + below + PRESS_SHIFT <= hints.y);
-	/* The tab bar, the gaps and the bars are not buttons. */
-	assert(settings_hit_test(10, 10) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, TAB_H + SP_3 - 1) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, 230) == SETTINGS_ITEM_NONE);
 
-	/* Four buttons, the downloads second; the last clear of the bar. */
-	assert(SETTINGS_ITEM_COUNT == 4 && SETTINGS_ITEM_DOWNLOADS == 1);
-	assert(settings_item_rect(SETTINGS_ITEM_DOWNLOADS).y == 88);
-	assert(settings_item_rect(SETTINGS_ITEM_PAIR).y == 176);
+	/* The tab bar, the gaps and the bars are not buttons, not even with a
+	 * button scrolled under them. */
+	assert(settings_hit_test(10, 10, 0) == SETTINGS_ITEM_NONE);
+	assert(settings_hit_test(10, TAB_H + SP_3 - 1, 0) == SETTINGS_ITEM_NONE);
+	assert(settings_hit_test(10, 230, 0) == SETTINGS_ITEM_NONE);
+	assert(settings_hit_test(10, 230, 48) == SETTINGS_ITEM_NONE);
+	assert(settings_hit_test(10, 30, 20) == SETTINGS_ITEM_NONE);
+	assert(settings_item_rect_at(SETTINGS_ITEM_PAIR, 48).y == 172);
+	assert(settings_item_rect_at(SETTINGS_ITEM_SOUND, 92).y == 172);
+
+	/* The indicator: between the bars, the thumb from top to bottom. */
+	ui_rect track = settings_scroll_track();
+	assert(track.y == TAB_H && track.y + track.h == hints.y &&
+	       track.x + track.w == SCREEN_BOTTOM_W && track.w == SCROLL_W);
+	ui_rect top = settings_scroll_thumb(0), end = settings_scroll_thumb(92);
+	assert(top.y == track.y && top.h >= SCROLL_MIN_H && top.h < track.h);
+	assert(end.y + end.h == track.y + track.h && end.h == top.h);
+
 	/* Focus stops at the ends; anything else falls back to the first. */
 	assert(settings_focus_move(SETTINGS_ITEM_LANGUAGE, 1) ==
 	       SETTINGS_ITEM_DOWNLOADS);
 	assert(settings_focus_move(SETTINGS_ITEM_DOWNLOADS, 1) ==
+	       SETTINGS_ITEM_AUTOSYNC);
+	assert(settings_focus_move(SETTINGS_ITEM_AUTOSYNC, 1) ==
 	       SETTINGS_ITEM_RECONNECT);
-	assert(settings_focus_move(SETTINGS_ITEM_PAIR, 1) == SETTINGS_ITEM_PAIR);
+	assert(settings_focus_move(SETTINGS_ITEM_PAIR, 1) == SETTINGS_ITEM_SOUND);
+	assert(settings_focus_move(SETTINGS_ITEM_SOUND, 1) == SETTINGS_ITEM_SOUND);
 	assert(settings_focus_move(SETTINGS_ITEM_LANGUAGE, -1) ==
 	       SETTINGS_ITEM_LANGUAGE);
 	assert(settings_focus_move(SETTINGS_ITEM_NONE, 1) ==
@@ -4985,6 +5031,43 @@ static void test_sync_compare(void)
 	       memcmp(gids[0], excl[0], 16) == 0);
 }
 
+static void test_autosync(void)
+{
+	/* The sweep takes the playlists, Liked Songs too, never an album, in
+	 * the index's order and up to the room it has. */
+	static dl_index idx;
+	memset(&idx, 0, sizeof(idx));
+	dl_collection c;
+	memset(&c, 0, sizeof(c));
+	snprintf(c.uri, sizeof(c.uri), "spotify:album:a");
+	c.kind = DL_COLL_ALBUM;
+	dl_add_collection(&idx, &c, 1);
+	snprintf(c.uri, sizeof(c.uri), "spotify:playlist:p");
+	c.kind = DL_COLL_PLAYLIST;
+	dl_add_collection(&idx, &c, 2);
+	snprintf(c.uri, sizeof(c.uri), "%s", "spotify:collection:tracks");
+	dl_add_collection(&idx, &c, 3);
+	char uris[4][SP_URI_MAX];
+	assert(autosync_list(&idx, uris, 4) == 2);
+	assert(strcmp(uris[0], "spotify:playlist:p") == 0);
+	assert(strcmp(uris[1], "spotify:collection:tracks") == 0);
+	assert(autosync_list(&idx, uris, 1) == 1);
+	assert(autosync_list(NULL, uris, 4) == 0);
+
+	/* Checked only when on the card with nothing going on. */
+	assert(autosync_checkable(true, false, 0));
+	assert(!autosync_checkable(false, false, 0));
+	assert(!autosync_checkable(true, true, 0));
+	assert(!autosync_checkable(true, false, 3));
+
+	/* Synced when something is new, gone or failed. */
+	assert(!autosync_needed((sync_diff){ 0, 0 }, 10, 10));
+	assert(autosync_needed((sync_diff){ 2, 0 }, 10, 10));
+	assert(autosync_needed((sync_diff){ 0, 1 }, 10, 10));
+	assert(autosync_needed((sync_diff){ 0, 0 }, 9, 10));
+	assert(!autosync_needed((sync_diff){ -1, -1 }, 10, 10));
+}
+
 static void test_downloads_queue_order(void)
 {
 	dl_index *idx = &dl_test_idx;
@@ -5783,6 +5866,7 @@ int main(void)
 	test_downloads_remove_from_collection();
 	test_downloads_apply_resolved();
 	test_sync_compare();
+	test_autosync();
 	test_downloads_queue_order();
 	test_downloads_owner();
 	test_downloads_engine_states();

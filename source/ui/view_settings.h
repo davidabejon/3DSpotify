@@ -1,7 +1,10 @@
 /* The Settings tab: the language, the downloads manager (view_downloads.h),
+ * syncing the downloaded playlists on start, stereo or mono sound,
  * reconnecting and pairing another account.
  *
- * Four secondary buttons, focusable with the D-pad and touchable. Input
+ * Six secondary buttons, focusable with the D-pad and touchable, that
+ * scroll between the bars after the focus or a drag (settings_logic.h).
+ * Input
  * follows STYLES.md 6 like the other views: pressed states for at least
  * ANIM_PRESS_MIN frames, touch acts on lifting the stylus, A inverts its
  * glyph, and the actions that take the screens over (reconnecting,
@@ -20,8 +23,14 @@ typedef enum {
 	/* The language button or SELECT: switch the language. The button
 	 * shows the new one by itself. */
 	SETTINGS_ACTION_LANGUAGE,
+	/* The sound button: switch between stereo and mono. The caller says
+	 * which with view_settings_set_mono. */
+	SETTINGS_ACTION_SOUND,
 	/* Open the downloads manager. */
 	SETTINGS_ACTION_DOWNLOADS,
+	/* Switch syncing the downloaded playlists on start on or off. The
+	 * button shows the new state once view_settings_set_autosync says. */
+	SETTINGS_ACTION_AUTOSYNC,
 	/* Reconnect the session with the saved credential. */
 	SETTINGS_ACTION_RECONNECT,
 	/* Pair another account. */
@@ -40,6 +49,10 @@ void view_settings_enter(void);
 void view_settings_focus(int item);
 /* How many downloads wait, for the Downloads button: once per frame. */
 void view_settings_set_waiting(int waiting);
+/* Whether the playlists sync on start, for its button. */
+void view_settings_set_autosync(bool on);
+/* Whether the sound is mono, for the Sound button. */
+void view_settings_set_mono(bool mono);
 
 /* Once per frame, after hidScanInput. START and the tabs stay with the
  * caller. */

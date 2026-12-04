@@ -133,6 +133,8 @@ static uint32_t queue_rng;
 /* Lists play shuffled: the setting, kept in the config. It applies to a
  * queue that came from a list (an album, an artist, a playlist). */
 static bool shuffle_on;
+/* Mono sound: both speakers play the same mix (Settings). */
+static bool sound_mono;
 /* Where the queue came from, which says what it grows with (queue_feed.h):
  * a list is all there is; a playlist still has pages its detail had not
  * loaded; a radio, started from a single track, asks for more as it runs
@@ -179,6 +181,10 @@ static bool net_online = true;
 static bool net_ready = true;
 /* Settings shows the downloads manager instead of its buttons. */
 static bool manager_open;
+/* Syncing the downloaded playlists on start (Settings, off by default),
+ * and whether this run has already swept them all. */
+static bool autosync_on;
+static bool autosync_done;
 /* An applet (the keyboard) drew over both screens. */
 static bool screens_lost;
 
@@ -253,6 +259,15 @@ static void language_init(void)
 	lang_set(system == CFG_LANGUAGE_ES ? LANG_ES : LANG_EN);
 }
 
+/* Stereo or mono, as it was left. */
+static void sound_init(void)
+{
+	char value[8];
+	sound_mono = cfg_get("sound", value, sizeof(value)) &&
+	             strcmp(value, "mono") == 0;
+	view_settings_set_mono(sound_mono);
+}
+
 /* Shuffle, as it was left. */
 static void shuffle_init(void)
 {
@@ -260,6 +275,16 @@ static void shuffle_init(void)
 	shuffle_on = cfg_get("shuffle", value, sizeof(value)) &&
 	             strcmp(value, "1") == 0;
 	view_detail_set_shuffle(shuffle_on);
+}
+
+/* Syncing the downloaded playlists on start, as it was left: off unless
+ * switched on. */
+static void autosync_init(void)
+{
+	char value[4];
+	autosync_on = cfg_get("autosync", value, sizeof(value)) &&
+	              strcmp(value, "1") == 0;
+	view_settings_set_autosync(autosync_on);
 }
 
 /* The volume, as it was left; the default with none kept or a bad one. */
@@ -318,6 +343,17 @@ static void switch_language(void)
 {
 	lang_set(lang_next(lang_get()));
 	cfg_set_async("language", lang_code(lang_get()));
+}
+
+/* The sound button in Settings: stereo or mono, at once if the DSP is up
+ * (else when the next track starts), and remembered. */
+static void apply_sound_mode(void);
+static void switch_sound(void)
+{
+	sound_mono = !sound_mono;
+	view_settings_set_mono(sound_mono);
+	apply_sound_mode();
+	cfg_set_async("sound", sound_mono ? "mono" : "stereo");
 }
 
 /* Holding up or down, on the D-pad or the Circle Pad, keeps moving through
@@ -528,6 +564,14 @@ static player_engine player;
  * every track meant starting it with the lid already shut whenever the
  * user closed it during loading, and then the track never sounded. */
 static bool ndsp_up;
+
+/* The DSP mixes both channels into each speaker when mono. */
+static void apply_sound_mode(void)
+{
+	if (ndsp_up)
+		ndspSetOutputMode(sound_mono ? NDSP_OUTPUT_MONO
+		                             : NDSP_OUTPUT_STEREO);
+}
 
 static bool audio_open(void)
 {
@@ -876,7 +920,7 @@ static void player_begin_audio(void)
 		return;
 	}
 
-	ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+	apply_sound_mode();
 	ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
 	ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
 	set_playback_volume(playback_volume);
@@ -2279,10 +2323,21 @@ static void download_collection(const detail_doc *doc)
 	view_detail_notice(said, good_news(said));
 }
 
+/* A downloaded album or playlist left as the list `keep` (`n` gids, may be
+ * NULL) its check read: what is gone deleted, what it lacks downloaded,
+ * in its place. The track that plays keeps its file until the next start.
+ * What downloads_sync_collection says. */
+static str_id apply_sync(dl_coll_kind kind, const char *uri,
+                         const char *name, const char *art,
+                         const uint8_t (*keep)[16], int n, int *pruned)
+{
+	const sp_track *playing = player_track();
+	return downloads_sync_collection(kind, uri, name, art, keep, n,
+	                                 playing ? playing->uri : NULL, pruned);
+}
+
 /* "Sync" over a downloaded playlist: after a failed check, the check
- * again; else the copy on the card left as the list its check read: what
- * is gone deleted, what it lacks downloaded, in its place. The track that
- * plays keeps its file until the next start. */
+ * again; else the copy on the card left as the list its check read. */
 static void sync_collection(const detail_doc *doc)
 {
 	sync_state checked = details_sync(doc->uri, NULL, NULL);
@@ -2292,12 +2347,9 @@ static void sync_collection(const detail_doc *doc)
 	}
 	const uint8_t (*keep)[16] = NULL;
 	int n = checked == SYNC_DONE ? details_sync_gids(doc->uri, &keep) : 0;
-	const sp_track *playing = player_track();
 	int pruned = 0;
-	str_id said = downloads_sync_collection(collection_kind(doc), doc->uri,
-	                                        doc->title, doc->art, keep, n,
-	                                        playing ? playing->uri : NULL,
-	                                        &pruned);
+	str_id said = apply_sync(collection_kind(doc), doc->uri, doc->title,
+	                         doc->art, keep, n, &pruned);
 	if (said == STR_DL_SYNC_PRUNED_FMT)
 		view_detail_notice_count(said, pruned, true);
 	else
@@ -2499,7 +2551,7 @@ static void tabs_notice(str_id text, bool ok)
 	}
 	switch (active_tab) {
 	case TAB_HOME:
-		view_home_notice(text);
+		view_home_notice(text, ok);
 		break;
 	case TAB_PLAYER:
 		view_player_notice(text, ok);
@@ -2523,6 +2575,72 @@ static void try_reconnect(void)
 	tabs_notice(STR_OFFLINE_CONNECTING, true);
 }
 
+/* With the setting on, the first time this run has a connection: every
+ * downloaded playlist checked and synced in the background (details.h). */
+static void autosync_start(void)
+{
+	if (!autosync_on || autosync_done || !net_online)
+		return;
+	details_autosync_start();
+	downloads_log("sweep: started");
+}
+
+/* A sync the engine could not take yet (STR_DL_FULL: as many collections
+ * wait to be resolved as it holds) is tried again this often, not every
+ * frame. */
+#define AUTOSYNC_RETRY_MS 3000
+
+/* Once per frame, after details_poll: the playlist the sweep found
+ * changed is synced as its Sync button would, deletions included, with no
+ * confirmation; at the end, a bubble if any was. */
+static void autosync_poll(void)
+{
+	static u64 retry_at;
+	const char *uri;
+	const uint8_t (*keep)[16];
+	int n;
+	if (details_autosync_peek(&uri, &keep, &n)) {
+		if (osGetTime() < retry_at)
+			return;
+		const dl_index *idx = downloads_index();
+		int c = idx ? dl_find_collection(idx, uri) : -1;
+		if (c < 0) {
+			details_autosync_taken();   /* deleted meanwhile */
+			return;
+		}
+		const dl_collection *coll = &idx->colls[c];
+		int pruned = 0;
+		str_id said = apply_sync(coll->kind, uri, coll->name, coll->art, keep,
+		                         n, &pruned);
+		if (said == STR_DL_FULL || said == STR_DL_NOT_READY) {
+			retry_at = osGetTime() + AUTOSYNC_RETRY_MS;
+			return;
+		}
+		retry_at = 0;
+		details_autosync_taken();
+		return;
+	}
+	int synced = 0;
+	if (details_autosync_finished(&synced)) {
+		autosync_done = true;
+		if (synced > 0)
+			tabs_notice(STR_AUTOSYNC_DONE, true);
+	}
+}
+
+/* The switch in Settings: kept at once; switched on with a connection, the
+ * sweep starts if this run has not had it, and off, it stops. */
+static void autosync_toggle(void)
+{
+	autosync_on = !autosync_on;
+	cfg_set_async("autosync", autosync_on ? "1" : "0");
+	view_settings_set_autosync(autosync_on);
+	if (autosync_on)
+		autosync_start();
+	else
+		details_autosync_cancel();
+}
+
 /* Connected from the tabs: what an online start does, without stopping
  * what plays. */
 static void go_online(spotify_session *session)
@@ -2541,6 +2659,7 @@ static void go_online(spotify_session *session)
 	downloads_start(session->host, session->library_token, session->username,
 	                downloads_open_ap);
 	tabs_notice(STR_ONLINE_AGAIN, true);
+	autosync_start();
 }
 
 /* The connection went while the tabs ran online: they look and behave as
@@ -2616,9 +2735,10 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	 * downloads nothing. */
 	downloads_start(session->host, session->library_token, session->username,
 	                net_online ? downloads_open_ap : NULL);
+	autosync_start();
 	switch_tab(TAB_HOME);
 	if (still_offline)
-		view_home_notice(STR_OFFLINE_STILL);
+		view_home_notice(STR_OFFLINE_STILL, false);
 	for (;;) {
 		hidScanInput();
 		u32 down = keys_down();
@@ -2654,6 +2774,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 		search_poll();
 		details_poll(active_tab, session->host, session->library_token,
 		             session->username);
+		autosync_poll();
 #ifdef APP_DEBUG
 		trace_artist(details_top(active_tab));
 #endif
@@ -2828,9 +2949,16 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				/* The language button shows the new one by itself. */
 				switch_language();
 				break;
+			case SETTINGS_ACTION_SOUND:
+				/* The sound button shows the new mode by itself. */
+				switch_sound();
+				break;
 			case SETTINGS_ACTION_DOWNLOADS:
 				manager_open = true;
 				view_downloads_enter();
+				break;
+			case SETTINGS_ACTION_AUTOSYNC:
+				autosync_toggle();
 				break;
 			case SETTINGS_ACTION_RECONNECT:
 				/* Offline it connects without leaving the tabs. */
@@ -3650,6 +3778,8 @@ int main(int argc, char **argv)
 	cfg_set_path(NULL);
 	language_init();
 	shuffle_init();
+	autosync_init();
+	sound_init();
 	recent_init();
 	volume_init();
 	hidSetRepeatParameters(NAV_REPEAT_DELAY, NAV_REPEAT_INTERVAL);

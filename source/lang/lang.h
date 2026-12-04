@@ -261,6 +261,14 @@ typedef enum {
 	/* The downloads manager in Settings, and its top screen. */
 	STR_SETTINGS_DOWNLOADS,
 	STR_SETTINGS_DOWNLOADS_FMT,
+	/* Syncing the downloaded playlists on start, and its switch. */
+	STR_SETTINGS_AUTOSYNC_FMT,
+	STR_SETTINGS_ON,
+	STR_SETTINGS_OFF,
+	STR_AUTOSYNC_DONE,
+	/* The sound button in Settings. */
+	STR_SETTINGS_SOUND_STEREO,
+	STR_SETTINGS_SOUND_MONO,
 	STR_DLV_SECTION_ACTIVE,
 	STR_DLV_SECTION_QUEUED_FMT,
 	STR_DLV_SECTION_FAILED_FMT,

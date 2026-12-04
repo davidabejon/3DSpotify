@@ -1045,23 +1045,43 @@ Error:
  ┌──────────────────────────┐
  │ [⌂] [⌕] [▮▮▮] [▓⚙▓]      │ 32 px
  │                          │
- │ [ (o) Idioma: Español  ] │ 44..76
- │ [ (↓) Descargas (3)    ] │ 88..120
- │ [  Volver a conectar   ] │ 132..164
- │ [Emparejar otra cuenta ] │ 176..208
+ │ [ (o) Idioma: Español  ]▐│ 44..76
+ │ [ (↓) Descargas (3)    ]▐│ 88..120
+ │ [(⟳) Sincronizar al ...]▐│ 132..164
+ │ [  Volver a conectar   ] │ 176..208
+ │ [Emparejar otra cuenta ] │ 220..252, bajo la barra hasta desplazar
+ │ [   Sonido: Estéreo    ] │ 264..296
  │──────────────────────────│
  │ [A] Elegir  [B] Volver   │
  └──────────────────────────┘
 ```
 
 - Botones secundarios a todo el ancho útil, 32 px de alto y `e3` (12 px) de separación, el
-  primero a `e3` de la barra de pestañas: caben cuatro con su anillo de foco y su sombra
-  separados ≥ 4 px (§4.4) y sin tocar la barra de botones. Foco con la cruceta (§6.2) y
-  toque (§6.4).
+  primero a `e3` de la barra de pestañas, con su anillo de foco y su sombra separados
+  ≥ 4 px (§4.4). Seis no caben sobre la barra de botones: se desplazan por píxeles entre
+  las dos barras (y 32..216), hasta 92 px, lo justo para dejar el último a `e3` de la barra
+  de botones (`settings_logic.h`). El foco se trae entero a la vista, a `e3` de las barras,
+  al moverlo con la cruceta (§6.2) o pulsar A; arrastrar desplaza (§6.9) y los botones pasan
+  por debajo de las barras; el indicador de §5.11 va en el borde derecho. Toque (§6.4)
+  solo entre las barras.
 - Idioma: el botón muestra el idioma actual y lo cambia al pulsarlo, sin burbuja.
 - Descargas: abre el gestor (§7.13). Mientras algo espera (canciones en cola o
   descargándose, y álbumes o playlists por preparar) lo cuenta: «Descargas (3 en cola)».
+- Sincronizar al iniciar: «Sincronizar al iniciar: No» (por defecto) o «…: Sí», con el
+  icono de sincronizar; A lo cambia al momento, sin burbuja, y se guarda en la
+  configuración. Activado, la primera vez que la app tiene conexión en cada arranque (al
+  entrar online o al reconectar) recorre en segundo plano las playlists descargadas
+  (también «Canciones que te gustan»; los álbumes no), una a una y por detrás de cualquier
+  carga o comprobación de lo que está en pantalla, con la misma comprobación que al abrir
+  una (§7.11). Se salta las que se están preparando o tienen canciones en cola. Las que
+  cambiaron (o tienen pistas con error) se sincronizan como con «Sincronizar», borrados
+  incluidos y sin segunda pulsación, y salen en el gestor como cualquier sincronización
+  (§7.13). Al acabar, si sincronizó alguna, la burbuja «Playlists descargadas
+  sincronizadas»; si todo estaba al día, nada. Desactivarlo a medias lo detiene.
 - Volver a conectar y emparejar detienen la reproducción y vuelven a la pantalla de sesión.
+- Sonido: el último. «Sonido: Estéreo» (por defecto) o «Sonido: Mono», sin icono; A lo
+  cambia al momento, sin burbuja, y se guarda en la configuración. En mono el DSP mezcla los
+  dos canales en cada altavoz; si no suena nada, se aplica al empezar la siguiente canción.
 - Superior: el logotipo en su sitio, oscurecido junto con el fondo por el velo de §2.7, y
   encima, con márgenes de 16 px (`about_layout.h`):
 
