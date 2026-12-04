@@ -37,6 +37,9 @@ static settings_item focus = SETTINGS_ITEM_LANGUAGE;
 /* The buttons scroll between the bars (settings_logic.h). */
 static int scroll;
 static list_drag drag;
+/* The focus as the stylus came down: a press focuses its button, but a
+ * drag is no choice and leaves it where it was. */
+static settings_item drag_focus;
 static press_state press_item[SETTINGS_ITEM_COUNT];
 static press_state press_glyph[GLYPH_COUNT];
 static touch_track touch = { -1 };
@@ -205,12 +208,15 @@ static bool handle_touch(u32 down, u32 held, u32 up)
 		hidTouchRead(&pos);
 		if (down & KEY_TOUCH) {
 			if (pos.py >= settings_view_top() &&
-			    pos.py < settings_view_bottom() && !tabbar_touching())
+			    pos.py < settings_view_bottom() && !tabbar_touching()) {
 				list_drag_begin(&drag, pos.py, scroll);
+				drag_focus = focus;
+			}
 		} else if (list_drag_update(&drag, pos.py)) {
 			if (touch.target >= 0) {
 				press_cancel(&press_item[touch.target]);
 				touch.target = -1;
+				focus = drag_focus;
 			}
 			scroll = settings_clamp_scroll(drag.start_scroll -
 			                               (pos.py - drag.start_y));
