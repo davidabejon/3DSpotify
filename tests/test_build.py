@@ -575,7 +575,7 @@ class BuildTests(unittest.TestCase):
         # in the pool, so rows are offset by its base; a moved window
         # keeps the pool and the covers that only changed place.
         self.assertIn("thumbs_client_image(&l->thumbs, index - l->base,", rows)
-        self.assertIn("thumbs_client_window(&l->thumbs, l->first - l->base)",
+        self.assertIn("thumbs_client_window(&l->thumbs, first_row(l) - l->base)",
                       rows)
         self.assertIn("thumbs_client_replace(&l->thumbs, urls, n);", rows)
         self.assertIn("thumb_reuse_plan(", thumbs)

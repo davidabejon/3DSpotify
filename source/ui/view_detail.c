@@ -412,14 +412,14 @@ static void parse_download(const detail_doc *doc)
 	bool two = header_two();
 	ui_rect left = mode == MODE_TRACK
 	               ? detail_button_rect(DETAIL_BUTTON_DOWNLOAD)
-	               : detail_header_rect(HEADER_LEFT, two);
+	               : detail_header_rect(HEADER_LEFT, two, 0);
 	ui_parse_fitted(&dl_text, dl_buf, scratch_buf, label, TXT_CUERPO,
 	                label_width(left));
 	C2D_TextOptimize(&dl_text);
 	if (two) {
 		ui_parse_fitted(&dl_right_text, dl_buf, scratch_buf,
 		                tr(STR_DL_REMOVE_SHORT), TXT_CUERPO,
-		                label_width(detail_header_rect(HEADER_RIGHT, true)));
+		                label_width(detail_header_rect(HEADER_RIGHT, true, 0)));
 		C2D_TextOptimize(&dl_right_text);
 	}
 	if (notice_id != STR_COUNT) {
@@ -545,21 +545,22 @@ static bool has_header(const detail_doc *doc)
 	               doc->kind == DETAIL_OFFLINE_COLLECTION);
 }
 
-/* An album's or playlist's list goes under its download button (one on
- * the card, under the button that removes it); an artist's (popular
- * tracks are no collection to keep) and the Downloads have the screen. */
+/* An album's or playlist's list is led by its download buttons, which
+ * scroll away with the rows (one on the card, the button that removes
+ * it); an artist's (popular tracks are no collection to keep) and the
+ * Downloads have the screen. */
 static void place_list(const detail_doc *doc)
 {
 	header = mode == MODE_LIST && has_header(doc);
 	if (!header)
 		header_focus = HEADER_NONE;
-	track_list_set_frame(&list, header ? list_frame_under_button()
+	track_list_set_frame(&list, header ? list_frame_led()
 	                                   : list_frame_full());
 }
 
 static list_frame skeleton_frame(const detail_doc *doc)
 {
-	return has_header(doc) ? list_frame_under_button() : list_frame_full();
+	return has_header(doc) ? list_frame_led() : list_frame_full();
 }
 
 /* "Press A again to ..." (`confirm`) shows: the next press acts. */
@@ -863,6 +864,7 @@ static bool handle_button_touch(u32 down, u32 held, u32 up)
 		else if (header) {
 			detail_header_slot slot = detail_header_hit(pos.px, pos.py,
 			                                            header_two(),
+			                                            list.scroll,
 			                                            header_enabled);
 			if (slot != HEADER_NONE)
 				hit = CONTROL_HEADER + slot;
@@ -944,6 +946,13 @@ static detail_action update(u32 down)
 		if (event == TRACK_LIST_ACTIVATE && header_focus == HEADER_NONE)
 			queue(row_action(), &list.press);  /* the focused row */
 		if (event != TRACK_LIST_IDLE) {
+			/* A touch that began on a button over the list and became a
+			 * drag scrolls the buttons away with the rows: not a tap. */
+			if (touch.target >= CONTROL_HEADER &&
+			    touch.target < CONTROL_HEADER + HEADER_SLOTS) {
+				press_cancel(&press_header[touch.target - CONTROL_HEADER]);
+				touch.target = -1;
+			}
 			header_focus = HEADER_NONE;
 			return DETAIL_ACTION_NONE;
 		}
@@ -984,6 +993,10 @@ static detail_action update(u32 down)
 				nav &= ~(u32)(KEY_UP | KEY_DOWN);
 			if (dx && next != header_focus)
 				press_begin(&press_glyph[GLYPH_DPAD]);
+			/* The buttons scroll with the rows: a drag may have left them
+			 * cut at the top. Taking the focus brings them whole. */
+			if (header_focus == HEADER_NONE && next != HEADER_NONE)
+				track_list_scroll_to(&list, 0);
 			header_focus = next;
 		}
 		if (bio_open && focused_bio_button()) {
@@ -1165,11 +1178,15 @@ static void draw_track(const detail_look *look)
 	}
 }
 
-/* The buttons over an album's or playlist's list: its download, or, on
- * the card, sync and delete. */
+/* The buttons leading an album's or playlist's list: its download, or, on
+ * the card, sync and delete. They scroll with the rows, and slide under
+ * the tab bar as they do. */
 static void draw_header(const detail_look *look)
 {
 	bool two = look->dl.layout == DL_HEAD_TWO;
+	int scroll = look->list.scroll;
+	if (list_lead_button_rect(scroll).y + TOUCH_MIN <= TAB_H)
+		return;
 	for (int i = 0; i < (two ? HEADER_SLOTS : 1); i++) {
 		C2D_Image icon = icon_image(i == HEADER_RIGHT ? ICON_DELETE
 		                                              : download_icon(look));
@@ -1178,7 +1195,7 @@ static void draw_header(const detail_look *look)
 			.focused = look->header_focus == (detail_header_slot)i,
 			.disabled = !look->header_enabled[i],
 		};
-		ui_button(detail_header_rect(i, two), UI_BUTTON_SECONDARY, button,
+		ui_button(detail_header_rect(i, two, scroll), UI_BUTTON_SECONDARY, button,
 		          i == HEADER_RIGHT ? &dl_right_text : &dl_text, &icon);
 	}
 }
@@ -1266,14 +1283,11 @@ void view_detail_draw_bottom(const detail_doc *doc)
 		break;
 	case MODE_LIST:
 		if (look.header) {
-			/* No row shows the focus while the button has it. Rows
-			 * dragged up slide under the button, as under the bars. */
+			/* No row shows the focus while the button has it. */
 			track_list_look rows = look.list;
 			if (look.header_focus != HEADER_NONE)
 				rows.selected = -1;
 			track_list_draw(&list, &rows);
-			ui_background((ui_rect){ 0, TAB_H, SCREEN_BOTTOM_W,
-			                         list.frame.top - TAB_H });
 			draw_header(&look);
 		} else {
 			track_list_draw(&list, &look.list);

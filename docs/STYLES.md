@@ -1414,18 +1414,22 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
     desplaza (arriba/abajo una línea, izquierda/derecha una página), A o B la cierran, y
     tocar otra fila también; barra `[▲▼] Desplazar [A] Cerrar [B] Cerrar`. Funciona sin
     conexión.
-- Álbum y playlist: un botón secundario a todo el ancho
-  a `e1` de la barra de pestañas (36..68) que los descarga enteros, y debajo 3 filas
-  (76..207); las filas arrastradas pasan por debajo del botón, como por debajo de las barras:
+- Álbum y playlist: la lista empieza con un botón secundario a todo el ancho que los
+  descarga enteros. Ocupa el hueco de la primera fila (36..77), con el botón de
+  `TOUCH_MIN` a `e1` dentro (40..72), y se desplaza con la lista: arriba del todo caben
+  debajo 3 filas (81..212); al bajar, el botón pasa por debajo de la barra de pestañas como
+  una fila más y la lista vuelve a tener las 4 de resultados (§7.4). El indicador (§5.11)
+  cuenta ese hueco como una fila:
 
 ```
- INFERIOR
+ INFERIOR                       arriba del todo            al bajar
  ┌──────────────────────────┐
- │ [⌂] [▓⌕▓] [▮▮▮] [⚙]      │ 0..32
- │ [↓  Descargar álbum    ] │ 36..68
- │ ┌──┐ Canción             │ 76..117
- │ ┌──┐ Canción             │ 121..162
- │ ┌──┐ Canción             │ 166..207
+ │ [⌂] [▓⌕▓] [▮▮▮] [⚙]      │ 0..32                      0..32
+ │ [↓  Descargar álbum    ] │ 40..72                     (fuera)
+ │ ┌──┐ Canción             │ 81..122                    36..77
+ │ ┌──┐ Canción             │ 126..167                   81..122
+ │ ┌──┐ Canción             │ 171..212                   126..167
+ │                          │                            171..212 (4.ª fila)
  │──────────────────────────│
  │ [A] Reproducir ... [B]   │ 216..240
  └──────────────────────────┘
@@ -1439,7 +1443,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   (x 8..208) y «Borrar» con el icono de borrar a la derecha (x 216..312), a `e2`:
 
 ```
- │ [⟳  Sincronizar (+3 -1)  ] [✕ Borrar] │ 36..68
+ │ [⟳  Sincronizar (+3 -1)  ] [✕ Borrar] │ 40..72
 ```
 
   El izquierdo dice, por orden de precedencia:
@@ -1473,13 +1477,16 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   sigue en pantalla, su botón vuelve a «Descargar playlist» y una burbuja dice «Descarga
   borrada».
 
-  El foco empieza en la primera fila; arriba desde ella llega al botón izquierdo si
-  responde, si no al derecho; izquierda y derecha pasan de uno a otro (saltando el que no
-  responde) y abajo vuelve a la lista, donde estaba. Un botón que deja de responder con el
-  foco encima lo pasa al otro, o a la lista. Con el foco en un botón ninguna fila lo
-  muestra, A hace lo del botón y la barra es `[A] Elegir [Y] ... [B] Volver`. Tocar un botón
-  que responde hace lo de A (con su confirmación). Tocar una fila devuelve el foco a la
-  lista sin reproducir.
+  El foco empieza en la primera fila, y llevar el foco a ella con la cruceta vuelve a
+  mostrar los botones; arriba desde ella llega al botón izquierdo si responde, si no al
+  derecho (si un arrastre los dejó cortados, la lista sube hasta mostrarlos enteros);
+  izquierda y derecha pasan de uno a otro (saltando el que no responde) y abajo vuelve a la
+  lista, donde estaba. Un botón que deja de responder con el foco encima lo pasa al otro, o
+  a la lista. Con el foco en un botón ninguna fila lo muestra, A hace lo del botón y la barra
+  es `[A] Elegir [Y] ... [B] Volver`. Tocar un botón que responde hace lo de A (con su
+  confirmación); solo responde la parte que queda entre las barras, y un toque que empieza
+  en él y se convierte en arrastre desplaza la lista sin pulsarlo. Tocar una fila devuelve
+  el foco a la lista sin reproducir.
 - Playlist descargada (también «Canciones que te gustan»): al abrirla con conexión se
   comprueba en segundo plano qué canciones tiene ahora, después de la primera página, y se
   comparan con las de la SD: «faltan» las que están en la playlist y no en la copia (salvo
