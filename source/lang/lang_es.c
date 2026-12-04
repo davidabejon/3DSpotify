@@ -307,7 +307,7 @@ const char *const lang_strings_es[STR_COUNT] = {
 	[STR_SETTINGS_SLEEP_TRACK] = "Al acabar la canción",
 	[STR_SETTINGS_SLEEP_LEFT_FMT] = "Quedan %d min",
 	[STR_SETTINGS_SLEEP_DONE] = "Temporizador: música en pausa",
-	[STR_SETTINGS_DESC_STREAM_QUALITY] = "Más calidad gasta más datos y tarda más en empezar. 320 kbps requiere Premium.",
+	[STR_SETTINGS_DESC_STREAM_QUALITY] = "Más calidad gasta más datos y tarda más en empezar.",
 	[STR_SETTINGS_DESC_DOWNLOAD_QUALITY] = "Para las descargas nuevas; las que ya están en la SD no cambian. Más calidad ocupa más.",
 	[STR_SETTINGS_DESC_SLEEP] = "Pausa la música pasado ese tiempo. Con la tapa cerrada, la consola entra en reposo.",
 };

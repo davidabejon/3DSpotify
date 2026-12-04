@@ -1186,9 +1186,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       altavoz; si no suena nada, se aplica al empezar la siguiente canción.
     - Calidad del streaming y de las descargas: Baja (96 kbps), Normal (160, por
       defecto) o Alta (320). Se pide ese archivo si la canción lo tiene; si no, el orden de
-      siempre (160, 96, 320). 320 es de Premium: con una cuenta que se sabe de otro plan se
-      usa 160. La del streaming cuenta desde la siguiente canción; la de las descargas,
-      desde la siguiente descarga, y lo que ya está en la SD no cambia.
+      siempre (160, 96, 320). La del streaming cuenta desde la siguiente canción; la de las
+      descargas, desde la siguiente descarga, y lo que ya está en la SD no cambia.
     - Temporizador de apagado: No (al abrir la app, siempre), 15 minutos, 30 minutos,
       1 hora o Al acabar la canción. No se guarda. Mientras corre, la fila dice «Quedan
       12 min» en lugar de la opción. Al cumplirse pausa lo que suena (si aún carga, en

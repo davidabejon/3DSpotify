@@ -382,7 +382,7 @@ tap; each page says on the top screen what the highlighted option does.
 - **Playback → Sound output** — stereo (the default) or mono, with both channels mixed
   into each speaker; it switches at once and is remembered.
 - **Playback → Streaming quality** and **Download quality** — Low (96 kbps), Standard
-  (160, the default) or High (320, Premium only). Streaming changes from the next song;
+  (160, the default) or High (320). Streaming changes from the next song;
   downloads from the next one, and what is already on the SD card stays as it is.
 - **Playback → Sleep timer** — off, 15 or 30 minutes, 1 hour, or at the end of the track:
   then the music pauses, and with the lid shut the console goes to sleep. The row counts

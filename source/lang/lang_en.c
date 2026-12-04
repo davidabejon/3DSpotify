@@ -306,7 +306,7 @@ const char *const lang_strings_en[STR_COUNT] = {
 	[STR_SETTINGS_SLEEP_TRACK] = "At the end of the track",
 	[STR_SETTINGS_SLEEP_LEFT_FMT] = "%d min left",
 	[STR_SETTINGS_SLEEP_DONE] = "Sleep timer: music paused",
-	[STR_SETTINGS_DESC_STREAM_QUALITY] = "Higher quality uses more data and takes longer to start. 320 kbps needs Premium.",
+	[STR_SETTINGS_DESC_STREAM_QUALITY] = "Higher quality uses more data and takes longer to start.",
 	[STR_SETTINGS_DESC_DOWNLOAD_QUALITY] = "For new downloads; those already on the SD card stay as they are. Higher quality takes more space.",
 	[STR_SETTINGS_DESC_SLEEP] = "Pauses the music after that time. With the lid shut, the console then sleeps.",
 };

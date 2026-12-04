@@ -318,14 +318,12 @@ static int quality_read(const char *key)
 	return SETTINGS_QUALITY_NORMAL;
 }
 
-/* The file to ask for. 320 is Premium's: an account known to be on
- * another plan gets 160, as before the setting. */
+/* The file to ask for. */
 static int quality_format(int option)
 {
 	if (option == SETTINGS_QUALITY_LOW)
 		return SP_FMT_OGG_96;
-	if (option == SETTINGS_QUALITY_HIGH &&
-	    (!account.product[0] || strcmp(account.product, "premium") == 0))
+	if (option == SETTINGS_QUALITY_HIGH)
 		return SP_FMT_OGG_320;
 	return SP_FMT_OGG_160;
 }
@@ -1661,8 +1659,7 @@ static void settings_refresh(const player_info *info)
 	/* Offline, reconnecting stays in the tabs and the music plays on. */
 	view_settings_set_value(SETTINGS_ID_RECONNECT, music && net_online);
 	view_settings_set_value(SETTINGS_ID_PAIR, music);
-	/* New downloads take the chosen quality; 320 only once the account
-	 * may have it (quality_format). */
+	/* New downloads take the chosen quality. */
 	downloads_set_format(quality_format(download_quality));
 	/* Deleting the searches asks twice, when there are any. */
 	view_settings_set_value(SETTINGS_ID_CLEAR_SEARCHES,

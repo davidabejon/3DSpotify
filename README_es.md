@@ -396,7 +396,7 @@ tocándolas; en cada página, la pantalla superior explica qué hace la opción 
 - **Reproducción → Salida de sonido** — estéreo (por defecto) o mono, con los dos canales
   mezclados en cada altavoz; cambia al momento y se recuerda.
 - **Reproducción → Calidad del streaming** y **Calidad de las descargas** — Baja (96 kbps),
-  Normal (160, por defecto) o Alta (320, solo Premium). El streaming cambia desde la
+  Normal (160, por defecto) o Alta (320). El streaming cambia desde la
   siguiente canción; las descargas, desde la siguiente, y lo que ya está en la SD no cambia.
 - **Reproducción → Temporizador de apagado** — no, 15 o 30 minutos, 1 hora o al acabar la
   canción: entonces la música se pausa y, con la tapa cerrada, la consola entra en reposo.
