@@ -137,6 +137,9 @@ void downloads_remove_from_collection(const char *coll_uri,
                                       const char *track_uri,
                                       const char *spare);
 void downloads_set_paused(bool paused);
+/* The file (SP_FMT_OGG_*) the downloads that start from now on ask for;
+ * what is already on the card stays as it is. */
+void downloads_set_format(int format);
 bool downloads_paused(void);
 /* The queue stopped because the card is full. */
 bool downloads_sd_full(void);

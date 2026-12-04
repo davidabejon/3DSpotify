@@ -3397,6 +3397,25 @@ static void test_settings_model(void)
 	assert(settings_choice_desc(SETTINGS_ID_START_TAB, 0) == STR_COUNT);
 	assert(settings_find(SETTINGS_ID_CLEAR_SEARCHES, NULL)->confirm ==
 	       STR_SETTINGS_CONFIRM_CLEAR_SEARCHES);
+	/* Playback: the sound, the two qualities and the sleep timer, which
+	 * fit the page whole. */
+	settings_page_entries(SETTINGS_PAGE_PLAYBACK, &n);
+	assert(n == 4);
+	assert(settings_index_of(SETTINGS_PAGE_PLAYBACK, SETTINGS_ID_SOUND) == 0);
+	assert(settings_choice_count(SETTINGS_ID_STREAM_QUALITY) ==
+	       SETTINGS_QUALITY_COUNT);
+	assert(settings_choice_count(SETTINGS_ID_DOWNLOAD_QUALITY) ==
+	       SETTINGS_QUALITY_COUNT);
+	assert(settings_choice_count(SETTINGS_ID_SLEEP_TIMER) ==
+	       SETTINGS_SLEEP_COUNT);
+	/* Off first: every run starts there. */
+	assert(SETTINGS_SLEEP_OFF == 0 &&
+	       strcmp(settings_choice_label(SETTINGS_ID_SLEEP_TIMER, 0),
+	              tr(STR_SETTINGS_OFF)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_STREAM_QUALITY,
+	                                    SETTINGS_QUALITY_HIGH),
+	              tr(STR_SETTINGS_QUALITY_HIGH)) == 0);
+
 	/* Every table of options names each of them. */
 	for (int t = 0; t < SETTINGS_COUNT_OF(settings_option_tables); t++) {
 		const settings_options *o = &settings_option_tables[t];

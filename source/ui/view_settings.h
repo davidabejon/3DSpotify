@@ -64,8 +64,9 @@ void view_settings_leave(void);
  * that stops the music: 1 while it would (it then asks for a second A).
  * The language is lang_get()'s. */
 void view_settings_set_value(settings_id id, int value);
-/* A navigation row's summary, or a category's (which otherwise shows its
- * first row's value): copied, compared, cheap to call every frame. */
+/* A navigation row's summary, a category's (which otherwise shows its
+ * first row's value) or a choice's (instead of its option, while it
+ * says more): copied, compared, cheap to call every frame. */
 void view_settings_set_summary(settings_id id, const char *text);
 /* A bubble (5.9) with what an action did, for BUBBLE_SHOW frames. */
 void view_settings_notice(str_id text);

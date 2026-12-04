@@ -201,6 +201,10 @@ static const char *row_value(const settings_entry *e)
 		       ? row_value(&first[0]) : NULL;
 	}
 	case SETTINGS_KIND_CHOICE:
+		/* Its summary, when main.c gives one, says more than the
+		 * option: the sleep timer's time left. */
+		if (summaries[e->id][0])
+			return summaries[e->id];
 		return settings_choice_label(e->id, value_of(e->id));
 	case SETTINGS_KIND_NAV:
 		return summaries[e->id][0] ? summaries[e->id] : NULL;

@@ -140,7 +140,7 @@ pestañas, cada una con su icono:
 | Casa | **Inicio** | Tus playlists recientes, tus descargas y un atajo a la búsqueda. |
 | Lupa | **Búsqueda** | Los últimos resultados, la búsqueda en curso o su error. |
 | Ecualizador | **Reproducción** | La canción que suena, con sus controles. |
-| Engranaje | **Ajustes** | Cuatro categorías: General (idioma, pestaña al abrir, qué hace cerrar la tapa, borrar las búsquedas recientes), Reproducción (sonido estéreo o mono), Descargas (el gestor y sincronizar al iniciar) y Cuenta (volver a conectar, emparejar otra cuenta). |
+| Engranaje | **Ajustes** | Cuatro categorías: General (idioma, pestaña al abrir, qué hace cerrar la tapa, borrar las búsquedas recientes), Reproducción (sonido estéreo o mono, calidad del streaming y de las descargas, temporizador de apagado), Descargas (el gestor y sincronizar al iniciar) y Cuenta (volver a conectar, emparejar otra cuenta). |
 
 - Toca una pestaña para abrirla (se activa al levantar el lápiz dentro de ella).
 - **L/R** pasan a la pestaña anterior o siguiente desde cualquier pantalla; **ZL/ZR** (solo
@@ -389,11 +389,18 @@ tocándolas; en cada página, la pantalla superior explica qué hace la opción 
   pestaña).
 - **General → Pestaña al abrir** — Inicio (por defecto), Búsqueda o Reproducción.
 - **General → Al cerrar la tapa** — con música: seguir sonando con las pantallas apagadas
-  (por defecto) o entrar en reposo como cualquier juego, que para la música hasta abrirla.
+  (por defecto; solo con auriculares) o entrar en reposo como cualquier juego, que para la
+  música hasta abrirla.
 - **General → Borrar búsquedas recientes** — vacía la lista que ofrece la pestaña
   Búsqueda (pulsa **A** dos veces).
 - **Reproducción → Salida de sonido** — estéreo (por defecto) o mono, con los dos canales
   mezclados en cada altavoz; cambia al momento y se recuerda.
+- **Reproducción → Calidad del streaming** y **Calidad de las descargas** — Baja (96 kbps),
+  Normal (160, por defecto) o Alta (320, solo Premium). El streaming cambia desde la
+  siguiente canción; las descargas, desde la siguiente, y lo que ya está en la SD no cambia.
+- **Reproducción → Temporizador de apagado** — no, 15 o 30 minutos, 1 hora o al acabar la
+  canción: entonces la música se pausa y, con la tapa cerrada, la consola entra en reposo.
+  La fila cuenta los minutos que quedan.
 - **Descargas → Gestor de descargas** — abre el gestor de descargas
   ([Descargas](#descargas)); dice cuántas esperan, o cómo está la cola.
 - **Descargas → Sincronizar al iniciar** — un interruptor, desactivado por defecto.

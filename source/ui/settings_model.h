@@ -56,6 +56,9 @@ typedef enum {
 	SETTINGS_ID_START_TAB,
 	SETTINGS_ID_LID,
 	SETTINGS_ID_CLEAR_SEARCHES,
+	SETTINGS_ID_STREAM_QUALITY,
+	SETTINGS_ID_DOWNLOAD_QUALITY,
+	SETTINGS_ID_SLEEP_TIMER,
 	SETTINGS_ID_COUNT
 } settings_id;
 
@@ -110,6 +113,14 @@ static const settings_entry settings_general_entries[] = {
 static const settings_entry settings_playback_entries[] = {
 	{ SETTINGS_ID_SOUND, SETTINGS_KIND_CHOICE, STR_SETTINGS_SOUND,
 	  STR_SETTINGS_DESC_SOUND, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_STREAM_QUALITY, SETTINGS_KIND_CHOICE,
+	  STR_SETTINGS_STREAM_QUALITY, STR_SETTINGS_DESC_STREAM_QUALITY, 0,
+	  SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_DOWNLOAD_QUALITY, SETTINGS_KIND_CHOICE,
+	  STR_SETTINGS_DOWNLOAD_QUALITY, STR_SETTINGS_DESC_DOWNLOAD_QUALITY, 0,
+	  SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_SLEEP_TIMER, SETTINGS_KIND_CHOICE, STR_SETTINGS_SLEEP,
+	  STR_SETTINGS_DESC_SLEEP, 0, SETTINGS_PAGE_ROOT, STR_COUNT },
 };
 
 static const settings_entry settings_downloads_entries[] = {
@@ -220,6 +231,25 @@ enum {
 	SETTINGS_START_COUNT
 };
 
+/* The audio's quality, streamed or downloaded: Vorbis at 96, 160 (the
+ * default) or 320 kbps. */
+enum {
+	SETTINGS_QUALITY_LOW,
+	SETTINGS_QUALITY_NORMAL,
+	SETTINGS_QUALITY_HIGH,
+	SETTINGS_QUALITY_COUNT
+};
+/* The sleep timer: off, a time, or the end of the track playing. Not
+ * kept: every run starts with it off. */
+enum {
+	SETTINGS_SLEEP_OFF,
+	SETTINGS_SLEEP_15,
+	SETTINGS_SLEEP_30,
+	SETTINGS_SLEEP_60,
+	SETTINGS_SLEEP_TRACK,
+	SETTINGS_SLEEP_COUNT
+};
+
 /* A choice's options: a name each and, if they say more than the choice,
  * a description each (NULL for none). */
 typedef struct {
@@ -245,12 +275,27 @@ static const str_id settings_start_labels[SETTINGS_START_COUNT] = {
 	STR_SETTINGS_TAB_HOME, STR_SETTINGS_TAB_SEARCH, STR_SETTINGS_TAB_PLAYING
 };
 
+static const str_id settings_quality_labels[SETTINGS_QUALITY_COUNT] = {
+	STR_SETTINGS_QUALITY_LOW, STR_SETTINGS_QUALITY_NORMAL,
+	STR_SETTINGS_QUALITY_HIGH
+};
+static const str_id settings_sleep_labels[SETTINGS_SLEEP_COUNT] = {
+	STR_SETTINGS_OFF, STR_SETTINGS_SLEEP_15, STR_SETTINGS_SLEEP_30,
+	STR_SETTINGS_SLEEP_60, STR_SETTINGS_SLEEP_TRACK
+};
+
 static const settings_options settings_option_tables[] = {
 	{ SETTINGS_ID_SOUND, SETTINGS_SOUND_COUNT, settings_sound_labels,
 	  settings_sound_descs },
 	{ SETTINGS_ID_LID, SETTINGS_LID_COUNT, settings_lid_labels,
 	  settings_lid_descs },
 	{ SETTINGS_ID_START_TAB, SETTINGS_START_COUNT, settings_start_labels,
+	  NULL },
+	{ SETTINGS_ID_STREAM_QUALITY, SETTINGS_QUALITY_COUNT,
+	  settings_quality_labels, NULL },
+	{ SETTINGS_ID_DOWNLOAD_QUALITY, SETTINGS_QUALITY_COUNT,
+	  settings_quality_labels, NULL },
+	{ SETTINGS_ID_SLEEP_TIMER, SETTINGS_SLEEP_COUNT, settings_sleep_labels,
 	  NULL },
 };
 

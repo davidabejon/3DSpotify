@@ -205,6 +205,17 @@ static void set_backlights(bool on)
 static bool screens_dark;
 /* Settings: closing the lid over music sleeps like any game instead. */
 static bool lid_sleep;
+/* Settings: the audio's quality, streamed and downloaded
+ * (SETTINGS_QUALITY_*). */
+static int stream_quality = SETTINGS_QUALITY_NORMAL;
+static int download_quality = SETTINGS_QUALITY_NORMAL;
+/* Settings: the sleep timer (SETTINGS_SLEEP_*), when a timed one is up
+ * (osGetTime), whether its time came while nothing could be paused yet,
+ * and whether it stopped the queue at a track's end. */
+static int sleep_option = SETTINGS_SLEEP_OFF;
+static u64 sleep_deadline;
+static bool sleep_due;
+static bool sleep_halt;
 /* Settings: the tab the app opens on, and whether it has. */
 static app_tab start_tab = TAB_HOME;
 static bool tabs_started;
@@ -288,6 +299,58 @@ static void lid_set(int option)
 	view_settings_set_value(SETTINGS_ID_LID, lid_sleep ? SETTINGS_LID_SLEEP
 	                                                   : SETTINGS_LID_PLAY);
 	cfg_set_async("lid", lid_sleep ? "sleep" : "play");
+}
+
+/* The audio's quality by its option and its name in the config. */
+static const char *const quality_names[SETTINGS_QUALITY_COUNT] = {
+	[SETTINGS_QUALITY_LOW] = "low",
+	[SETTINGS_QUALITY_NORMAL] = "normal",
+	[SETTINGS_QUALITY_HIGH] = "high",
+};
+
+static int quality_read(const char *key)
+{
+	char value[16];
+	if (cfg_get(key, value, sizeof(value)))
+		for (int i = 0; i < SETTINGS_QUALITY_COUNT; i++)
+			if (strcmp(value, quality_names[i]) == 0)
+				return i;
+	return SETTINGS_QUALITY_NORMAL;
+}
+
+/* The file to ask for. 320 is Premium's: an account known to be on
+ * another plan gets 160, as before the setting. */
+static int quality_format(int option)
+{
+	if (option == SETTINGS_QUALITY_LOW)
+		return SP_FMT_OGG_96;
+	if (option == SETTINGS_QUALITY_HIGH &&
+	    (!account.product[0] || strcmp(account.product, "premium") == 0))
+		return SP_FMT_OGG_320;
+	return SP_FMT_OGG_160;
+}
+
+static void quality_set(settings_id id, int option, bool save)
+{
+	if (option < 0 || option >= SETTINGS_QUALITY_COUNT)
+		option = SETTINGS_QUALITY_NORMAL;
+	if (id == SETTINGS_ID_STREAM_QUALITY)
+		stream_quality = option;
+	else
+		download_quality = option;
+	view_settings_set_value(id, option);
+	if (save)
+		cfg_set_async(id == SETTINGS_ID_STREAM_QUALITY ? "stream_quality"
+		                                               : "download_quality",
+		              quality_names[option]);
+}
+
+static void quality_init(void)
+{
+	quality_set(SETTINGS_ID_STREAM_QUALITY, quality_read("stream_quality"),
+	            false);
+	quality_set(SETTINGS_ID_DOWNLOAD_QUALITY,
+	            quality_read("download_quality"), false);
 }
 
 /* The tab the app opens on, by its option in Settings and its name in the
@@ -663,6 +726,7 @@ static bool audio_open(void)
 typedef struct {
 	spotify_session *session;
 	sp_track track;          /* a copy: the queue may change meanwhile */
+	int format;              /* the file to stream (SP_FMT_OGG_*) */
 	/* The track is downloaded: played from the card, with no network. */
 	bool local;
 	downloads_local local_src;
@@ -780,8 +844,8 @@ static void prepare_worker(void *arg)
 		job->stage = STR_PLAYER_AUDIO_KEY;
 		job->rc = track_stream_begin_cached(job->session->host,
 		                                    job->session->library_token,
-		                                    ap, &job->track, NULL,
-		                                    &job->stream, job->error,
+		                                    ap, &job->track, job->format,
+		                                    NULL, &job->stream, job->error,
 		                                    sizeof(job->error));
 		ap_close(ap);
 		/* The key counts against the allowance the downloads share. */
@@ -933,6 +997,7 @@ static void player_start_prepare(void)
 	memset(&prep, 0, sizeof(prep));
 	prep.session = player.session;
 	prep.track = playback_queue[player.index];
+	prep.format = quality_format(stream_quality);
 	prep.local = downloads_local_track(prep.track.uri, &prep.local_src);
 	prep.stage = STR_PLAYER_AUDIO_PREPARING;
 	prep.thread = threadCreate(prepare_worker, &prep, PREPARE_STACK,
@@ -1314,6 +1379,23 @@ static pump_step pump_once(void)
 	return PUMP_YIELD;
 }
 
+/* The sleep timer has run out: off in Settings, and a bubble on the tabs. */
+static void tabs_notice(str_id text, bool ok);
+static void sleep_timer_done(void)
+{
+	sleep_option = SETTINGS_SLEEP_OFF;
+	sleep_due = false;
+	view_settings_set_value(SETTINGS_ID_SLEEP_TIMER, SETTINGS_SLEEP_OFF);
+	tabs_notice(STR_SETTINGS_SLEEP_DONE, true);
+}
+
+/* At a track's end: the queue waits there, and the console may sleep. */
+static void sleep_stop_queue(void)
+{
+	sleep_halt = true;
+	sleep_timer_done();
+}
+
 /* Once per frame from the main loop, on every tab: decodes until the
  * wave buffers are full or the download is behind, so the frame's wait for
  * VBlank only comes once the DSP has its cushion. */
@@ -1338,6 +1420,11 @@ static void player_pump(void)
 		return;
 	}
 	if (player.phase == PLAYER_PHASE_FINISHED) {
+		/* The sleep timer set to the end of the track stops here. */
+		if (sleep_option == SETTINGS_SLEEP_TRACK || sleep_due)
+			sleep_stop_queue();
+		if (sleep_halt)
+			return;
 		/* The next track follows on its own. At the end of the queue the
 		 * player waits: a radio's next batch, once it comes, starts it. A
 		 * failed track does not skip: without a connection that would
@@ -1502,8 +1589,9 @@ static void power_poll(void)
 		return;   /* without both, closing the lid just sleeps as before */
 	/* After a finished track the queue goes on with its next one, or with
 	 * a radio's next batch once it comes (player_pump). */
-	bool follows = queue_step(queue_pos, playback_queue_count, 1) >= 0 ||
-	               queue_source == QUEUE_RADIO || !queue_feed_idle();
+	bool follows = !sleep_halt &&
+	               (queue_step(queue_pos, playback_queue_count, 1) >= 0 ||
+	                queue_source == QUEUE_RADIO || !queue_feed_idle());
 	/* Asked to sleep with the lid, nothing keeps the console awake. */
 	bool awake = !lid_sleep &&
 	             power_keep_awake(player.phase, player.paused || player.held,
@@ -1573,6 +1661,9 @@ static void settings_refresh(const player_info *info)
 	/* Offline, reconnecting stays in the tabs and the music plays on. */
 	view_settings_set_value(SETTINGS_ID_RECONNECT, music && net_online);
 	view_settings_set_value(SETTINGS_ID_PAIR, music);
+	/* New downloads take the chosen quality; 320 only once the account
+	 * may have it (quality_format). */
+	downloads_set_format(quality_format(download_quality));
 	/* Deleting the searches asks twice, when there are any. */
 	view_settings_set_value(SETTINGS_ID_CLEAR_SEARCHES,
 	                        recent_searches.count > 0);
@@ -2749,6 +2840,61 @@ static void autosync_set(bool on)
 		details_autosync_cancel();
 }
 
+/* The sleep timer from Settings: a time counts from now. */
+static void sleep_timer_set(int option)
+{
+	static const int minutes[SETTINGS_SLEEP_COUNT] = {
+		[SETTINGS_SLEEP_15] = 15,
+		[SETTINGS_SLEEP_30] = 30,
+		[SETTINGS_SLEEP_60] = 60,
+	};
+	if (option < 0 || option >= SETTINGS_SLEEP_COUNT)
+		option = SETTINGS_SLEEP_OFF;
+	sleep_option = option;
+	sleep_due = false;
+	sleep_deadline = osGetTime() + (u64)minutes[option] * 60 * 1000;
+	view_settings_set_value(SETTINGS_ID_SLEEP_TIMER, option);
+}
+
+/* Once per frame: when the time is up, what plays pauses (as soon as it
+ * plays, if it was still loading), and a finished track stops the queue
+ * there. Paused, the console sleeps with the lid shut (power_poll). The
+ * time left shows on the row, by the minute. */
+static void sleep_timer_poll(void)
+{
+	if (player.phase != PLAYER_PHASE_FINISHED)
+		sleep_halt = false;
+	bool timed = sleep_option != SETTINGS_SLEEP_OFF &&
+	             sleep_option != SETTINGS_SLEEP_TRACK;
+	u64 now = osGetTime();
+	if (timed && now >= sleep_deadline) {
+		sleep_option = SETTINGS_SLEEP_OFF;
+		view_settings_set_value(SETTINGS_ID_SLEEP_TIMER, SETTINGS_SLEEP_OFF);
+		sleep_due = true;
+		timed = false;
+	}
+	if (sleep_due) {
+		if (player.phase == PLAYER_PHASE_PLAYING) {
+			if (!player.paused) {
+				player.paused = true;
+				player_apply_pause();
+			}
+			sleep_timer_done();
+		} else if (player.phase == PLAYER_PHASE_FINISHED) {
+			sleep_stop_queue();
+		} else if (player.phase != PLAYER_PHASE_LOADING) {
+			sleep_timer_done();
+		}
+	}
+	char left[32] = "";
+	if (timed) {
+		int minutes = (int)((sleep_deadline - now + 59999) / 60000);
+		snprintf(left, sizeof(left), tr(STR_SETTINGS_SLEEP_LEFT_FMT),
+		         minutes);
+	}
+	view_settings_set_summary(SETTINGS_ID_SLEEP_TIMER, left);
+}
+
 /* What a switch or a choice in Settings asks for (settings_model.h). */
 static void apply_setting(settings_id id, int value)
 {
@@ -2767,6 +2913,16 @@ static void apply_setting(settings_id id, int value)
 		break;
 	case SETTINGS_ID_LID:
 		lid_set(value);
+		break;
+	case SETTINGS_ID_STREAM_QUALITY:
+		quality_set(id, value, true);
+		break;
+	case SETTINGS_ID_DOWNLOAD_QUALITY:
+		quality_set(id, value, true);
+		downloads_set_format(quality_format(download_quality));
+		break;
+	case SETTINGS_ID_SLEEP_TIMER:
+		sleep_timer_set(value);
 		break;
 	default:
 		break;
@@ -2886,6 +3042,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 
 		/* The audio first: the DSP's cushion is ~370 ms. */
 		player_pump();
+		sleep_timer_poll();
 		/* Radios and playlist pages come from the network. */
 		if (net_online)
 			queue_feed_tick(session);
@@ -3919,6 +4076,7 @@ int main(int argc, char **argv)
 	sound_init();
 	lid_init();
 	start_tab_init();
+	quality_init();
 	recent_init();
 	volume_init();
 	hidSetRepeatParameters(NAV_REPEAT_DELAY, NAV_REPEAT_INTERVAL);

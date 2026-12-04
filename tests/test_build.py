@@ -1022,6 +1022,13 @@ class BuildTests(unittest.TestCase):
         self.assertIn("tr(view_downloads_queue_state())", app)
         self.assertIn("top_set_settings(view_settings_in_manager() ? "
                       "TOP_SETTINGS_MANAGER", app)
+        # Settings' qualities: the player streams, and new downloads ask
+        # for, the file chosen there.
+        self.assertIn("prep.format = quality_format(stream_quality);", app)
+        self.assertIn("downloads_set_format(quality_format(download_quality));",
+                      app)
+        dl = (root / "ui" / "downloads.c").read_text(encoding="utf-8")
+        self.assertIn("job.want_format = download_format;", dl)
         self.assertIn("case TOP_SETTINGS:", top)
         self.assertIn("case TOP_DOWNLOADS:", top)
         # Cancelling and removing take a second press of the same button

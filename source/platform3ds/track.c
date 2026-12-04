@@ -146,6 +146,7 @@ int track_fetch(const char *sp_host, const char *token, ap_session *ap,
 static int track_stream_begin_internal(const char *sp_host, const char *token,
                                        ap_session *ap, const char *track_uri,
                                        const sp_track *metadata,
+                                       int prefer,
                                        void (*progress)(const char *),
                                        track_stream *out, char *err,
                                        size_t errlen)
@@ -170,7 +171,7 @@ static int track_stream_begin_internal(const char *sp_host, const char *token,
 		snprintf(err, errlen, "metadata carried no track id");
 		return -1;
 	}
-	const sp_file *file = sp_pick_file(&out->meta);
+	const sp_file *file = sp_pick_file_pref(&out->meta, prefer);
 	if (!file) {
 		snprintf(err, errlen, "no Vorbis file this console can play");
 		return -1;
@@ -194,16 +195,17 @@ static int track_stream_begin_internal(const char *sp_host, const char *token,
 }
 
 int track_stream_begin(const char *sp_host, const char *token, ap_session *ap,
-                       const char *track_uri, void (*progress)(const char *),
+                       const char *track_uri, int prefer,
+                       void (*progress)(const char *),
                        track_stream *out, char *err, size_t errlen)
 {
 	return track_stream_begin_internal(sp_host, token, ap, track_uri, NULL,
-	                                   progress, out, err, errlen);
+	                                   prefer, progress, out, err, errlen);
 }
 
 int track_stream_begin_cached(const char *sp_host, const char *token,
                               ap_session *ap, const sp_track *metadata,
-                              void (*progress)(const char *),
+                              int prefer, void (*progress)(const char *),
                               track_stream *out, char *err, size_t errlen)
 {
 	if (!metadata) {
@@ -211,7 +213,8 @@ int track_stream_begin_cached(const char *sp_host, const char *token,
 		return -1;
 	}
 	return track_stream_begin_internal(sp_host, token, ap, metadata->uri,
-	                                   metadata, progress, out, err, errlen);
+	                                   metadata, prefer, progress, out, err,
+	                                   errlen);
 }
 
 /* Whether the live span, at write_pos, must stop: it is at the end, or at
