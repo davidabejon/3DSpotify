@@ -33,6 +33,8 @@ typedef enum {
 	ICON_SLIDERS,
 	ICON_SPEAKER,
 	ICON_BACK,
+	ICON_BATTERY,
+	ICON_CHARGING,
 	ICON_COUNT
 } icon_id;
 

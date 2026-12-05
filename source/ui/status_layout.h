@@ -34,6 +34,27 @@
 #define STATUS_GAP SP_2
 #define STATUS_ICON_GAP SP_1
 
+/* The battery's fill, inside ICON_BATTERY's outline (gen_icons.py): x 3..10
+ * and y 6..9 of the icon, STATUS_BATTERY_FILL_W wide when full. */
+#define STATUS_BATTERY_FILL_X 3
+#define STATUS_BATTERY_FILL_Y 6
+#define STATUS_BATTERY_FILL_H 4
+/* Low, the battery and its percentage go in a chip (STYLES.md 5.22): e1
+ * either side of them, y 1..19. */
+#define STATUS_CHIP_PAD SP_1
+#define STATUS_CHIP_Y 1
+#define STATUS_CHIP_H (STATUS_H - 2 * STATUS_CHIP_Y)
+
+/* The battery element: the bolt with the charger in, e1 before the
+ * battery; the battery; its percentage e1 after it when `pct_w` > 0; and
+ * the chip's padding around them when low. */
+static inline int status_battery_w(bool bolt, int pct_w, bool chip)
+{
+	return (chip ? 2 * STATUS_CHIP_PAD : 0) +
+	       (bolt ? ICON_S + STATUS_ICON_GAP : 0) + ICON_S +
+	       (pct_w > 0 ? STATUS_ICON_GAP + pct_w : 0);
+}
+
 /* Places `n` elements `w[i]` wide from `right` leftwards, the first the
  * rightmost, e2 apart; one 0 wide is left out (x[i] = -1). Returns the left
  * edge of the last one placed (`right` with none). */

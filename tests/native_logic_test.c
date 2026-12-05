@@ -4997,6 +4997,75 @@ static void test_status_logic(void)
 	assert(right == x[2] + 16);
 	int none[2] = { 0, 0 };
 	assert(status_place_right(none, 2, STATUS_RIGHT, x) == STATUS_RIGHT);
+
+	/* The battery: unknown draws nothing. */
+	status_sample s = status_sample_none();
+	assert(status_battery_class(&s) == STATUS_BATTERY_NONE);
+	assert(status_battery_fill(&s) == -1);
+	assert(status_battery_pct_shown(&s) == -1);
+	/* By level alone (no mcu::HWC): the fill at both ends and the
+	 * classes. */
+	static const int level_fill[] = { 0, 2, 3, 5, 6, 8 };
+	for (int l = 0; l <= STATUS_LEVEL_MAX; l++) {
+		s.battery_level = l;
+		assert(status_battery_fill(&s) == level_fill[l]);
+		assert(status_battery_class(&s) ==
+		       (l == 0 ? STATUS_BATTERY_CRITICAL
+		        : l == 1 ? STATUS_BATTERY_LOW : STATUS_BATTERY_NORMAL));
+	}
+	/* With the percentage, it rules: the level does not count. */
+	s.battery_level = 5;
+	static const struct { int pct, fill; status_battery cls; } pcts[] = {
+		{ 0, 0, STATUS_BATTERY_CRITICAL }, { 10, 1, STATUS_BATTERY_CRITICAL },
+		{ 11, 1, STATUS_BATTERY_LOW }, { 20, 2, STATUS_BATTERY_LOW },
+		{ 21, 2, STATUS_BATTERY_NORMAL }, { 100, 8, STATUS_BATTERY_NORMAL },
+	};
+	for (size_t i = 0; i < sizeof(pcts) / sizeof(pcts[0]); i++) {
+		s.battery_pct = pcts[i].pct;
+		assert(status_battery_fill(&s) == pcts[i].fill);
+		assert(status_battery_class(&s) == pcts[i].cls);
+		assert(status_battery_pct_shown(&s) == pcts[i].pct);
+	}
+	/* With the charger, never a chip, however low. */
+	s.adapter = true;
+	s.battery_pct = 3;
+	assert(status_battery_class(&s) == STATUS_BATTERY_NORMAL);
+	s.battery_pct = -1;
+	s.battery_level = 0;
+	assert(status_battery_class(&s) == STATUS_BATTERY_NORMAL);
+
+	/* A frame only for what is drawn: the level behind a shown percentage
+	 * asks for none; a new percentage, the charger or a new pixel of the
+	 * level do. */
+	a = status_sample_none();
+	a.battery_pct = 87;
+	a.battery_level = 5;
+	b = a;
+	b.battery_level = 4;
+	assert(status_same(&a, &b));
+	b.battery_pct = 86;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.adapter = true;
+	assert(!status_same(&a, &b));
+	a.battery_pct = b.battery_pct = -1;
+	a.adapter = b.adapter = false;
+	a.battery_level = 3;
+	b.battery_level = 3;
+	assert(status_same(&a, &b));
+	b.battery_level = 2;
+	assert(!status_same(&a, &b));
+
+	/* The battery element: icon, bolt e1 before it, percentage e1 after,
+	 * chip padding; worst case well inside half the screen. */
+	assert(status_battery_w(false, 0, false) == ICON_S);
+	assert(status_battery_w(true, 0, false) == 2 * ICON_S + SP_1);
+	assert(status_battery_w(false, 24, false) == ICON_S + SP_1 + 24);
+	assert(status_battery_w(false, 24, true) == ICON_S + SP_1 + 24 + 2 * SP_1);
+	assert(STATUS_BATTERY_FILL_X + STATUS_BATTERY_FILL_W <= ICON_S - 2 - 2);
+	assert(STATUS_ICON_Y + STATUS_BATTERY_FILL_Y + STATUS_BATTERY_FILL_H <=
+	       STATUS_H);
+	assert(STATUS_CHIP_Y + STATUS_CHIP_H <= STATUS_H);
 	assert(settings_top_desc_y(true, true) - settings_top_desc_y(false, true) ==
 	       8);
 }

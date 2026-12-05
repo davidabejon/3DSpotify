@@ -410,6 +410,11 @@ static void autosync_init(void)
  * the console is read for it next (osGetTime). Hidden, nothing is read. */
 static bool status_bar_on = true;
 static u64 status_next;
+/* The MCU's battery percentage, read every STATUS_PCT_MS (-1 without
+ * mcu::HWC: the bar shows the level). */
+static bool status_pct_ready;
+static int status_pct = -1;
+static u64 status_pct_next;
 
 /* Shown unless switched off. */
 static void status_bar_init(void)
@@ -419,7 +424,7 @@ static void status_bar_init(void)
 	                  strcmp(value, "0") == 0);
 	view_settings_set_value(SETTINGS_ID_STATUS_BAR, status_bar_on);
 	top_set_status_bar(status_bar_on);
-	status_next = 0;
+	status_next = status_pct_next = 0;
 }
 
 /* The switch in Settings: kept at once, and the top screen moves under the
@@ -430,7 +435,7 @@ static void status_bar_set(bool on)
 	cfg_set_async("statusbar", on ? "1" : "0");
 	view_settings_set_value(SETTINGS_ID_STATUS_BAR, on);
 	top_set_status_bar(on);
-	status_next = 0;
+	status_next = status_pct_next = 0;
 }
 
 /* Once per frame with the tabs, the screens lit: while the bar shows,
@@ -446,6 +451,17 @@ static void status_poll(void)
 	status_next = now + STATUS_POLL_MS;
 	status_sample s = status_sample_none();
 	status_set_clock(&s, sys3ds_clock());
+	int level;
+	bool adapter;
+	if (ptmu_ready && sys3ds_battery(&level, &adapter)) {
+		s.battery_level = level;
+		s.adapter = adapter;
+	}
+	if (status_pct_ready && now >= status_pct_next) {
+		status_pct_next = now + STATUS_PCT_MS;
+		status_pct = sys3ds_battery_pct();
+	}
+	s.battery_pct = status_pct;
 	top_set_status(&s);
 }
 
@@ -4077,6 +4093,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	ptmu_ready = R_SUCCEEDED(ptmuInit());
+	status_pct_ready = sys3ds_battery_pct_init();
 	lcd_ready = R_SUCCEEDED(gspLcdInit());
 	if (lcd_ready)
 		gspLcdExit();
@@ -4268,6 +4285,7 @@ done:
 	if (ndm_ready)
 		ndmuExit();
 	aptSetSleepAllowed(true);
+	sys3ds_battery_pct_exit();
 	if (ptmu_ready)
 		ptmuExit();
 	ui_font_exit();

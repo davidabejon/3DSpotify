@@ -349,7 +349,8 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   categoría «Reproducción» de Ajustes), deslizadores (tres líneas con su mando: la categoría
   «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
   en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
-  sincronizar (dos medios aros con punta de flecha), borrar (aspa) y cruceta
+  sincronizar (dos medios aros con punta de flecha), borrar (aspa), para la barra de estado
+  (§5.22) pila (contorno con su borne, que la app rellena) y cargando (rayo), y cruceta
   izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
   glifo de la barra de botones). La lista es la de `gen_icons.py`.
 - Embeberlos como arrays C generados (mismo patrón que `ca_bundle.c`).
@@ -712,7 +713,7 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
 ```
  SUPERIOR (400×240), barra visible
  ┌──────────────────────────────────────────────────────────┐
- │                                                   21:47  │ 0..20  barra (cy 10)
+ │                                         21:47  ⚡▮▮▮▯ 87 % │ 0..20  barra (cy 10)
  │                                                          │ 20..24 e1
  │ ┌──────────┐  Título (t_titulo)                          │ 24..   contenido
 ```
@@ -725,6 +726,20 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
   (`status_layout.h`).
 - Hora: `HH:MM` en 24 h, `t_cuerpo` · `texto`. Sale del reloj de la consola, que guarda la
   hora local: es la del menú HOME.
+- Batería, el elemento más a la derecha: el icono de la pila (contorno, `texto`) con un
+  relleno `texto` de 8 px como mucho (x 3..10, y 6..9 del icono) proporcional a la carga; a
+  `e1` a su derecha el porcentaje en `t_meta` · `texto_2` («87 %» en español, «87%» en
+  inglés), y con el cargador puesto el rayo a `e1` a su izquierda.
+  - El porcentaje sale del MCU (`mcu::HWC`), leído cada 10 s; si la consola no deja abrir
+    ese servicio, solo la pila, con el nivel de `ptm` (0..5, cada segundo).
+  - Estados:
+
+    | Estado | Con porcentaje / solo nivel | Aspecto |
+    |--------|-----------------------------|---------|
+    | Normal | > 20 % / nivel ≥ 2 | Pila y porcentaje sobre el fondo |
+    | Baja | ≤ 20 % / nivel 1, sin cargador | Pila y porcentaje en un chip plano `ambar` (y 1..19, `e1` a cada lado) con contorno 1 px `tinta` y contenido `tinta`, como un segmento de §5.17 |
+    | Crítica | ≤ 10 % / nivel 0, sin cargador | Igual, en `coral` |
+    | Con cargador | cargando o llena | Rayo; nunca chip |
 - Se muestra en todas las vistas de las pestañas, encima de lo que dibujen y debajo del
   spinner de descarga. No en el arranque ni en el emparejamiento (§7.2, §7.3).
 - Se muestra u oculta en Ajustes › General › Barra de estado (§7.8); visible por defecto.

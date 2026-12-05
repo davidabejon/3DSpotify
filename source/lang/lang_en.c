@@ -313,4 +313,5 @@ const char *const lang_strings_en[STR_COUNT] = {
 	[STR_SETTINGS_SUMMARY_PLAYBACK] = "Sound, quality and sleep timer",
 	[STR_SETTINGS_STATUS_BAR] = "Status bar",
 	[STR_SETTINGS_DESC_STATUS_BAR] = "Shows the time, battery and Wi-Fi on the top screen.",
+	[STR_STATUS_BATTERY_FMT] = "%d%%",
 };

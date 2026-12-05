@@ -12,16 +12,44 @@
 #include <stdbool.h>
 
 #define STATUS_POLL_MS 1000
+/* The battery's percentage comes from the MCU over I2C, slower than ptm:
+ * it is read this often. */
+#define STATUS_PCT_MS 10000
+
+/* The battery's look: on the background, or in a chip once it runs low
+ * with no charger (`ambar`, then `coral`). */
+typedef enum {
+	STATUS_BATTERY_NONE,      /* unknown: not drawn */
+	STATUS_BATTERY_NORMAL,
+	STATUS_BATTERY_LOW,
+	STATUS_BATTERY_CRITICAL,
+} status_battery;
+
+/* The thresholds: by percentage when the MCU gives it, else by ptm's
+ * level (0..5). */
+#define STATUS_PCT_LOW 20
+#define STATUS_PCT_CRITICAL 10
+#define STATUS_LEVEL_LOW 1
+#define STATUS_LEVEL_CRITICAL 0
+#define STATUS_LEVEL_MAX 5
+
+/* The fill inside the battery icon, in whole pixels (status_layout.h). */
+#define STATUS_BATTERY_FILL_W 8
 
 typedef struct {
 	/* The wall clock, 24 h; -1 while unknown (nothing shows). */
 	int hour, minute;
+	/* ptm's level, 0..5, and the MCU's percentage, 0..100; -1 unknown. */
+	int battery_level;
+	int battery_pct;
+	/* The charger is plugged in, charging or full. */
+	bool adapter;
 } status_sample;
 
 /* An empty sample: nothing known yet. */
 static inline status_sample status_sample_none(void)
 {
-	status_sample s = { -1, -1 };
+	status_sample s = { -1, -1, -1, -1, false };
 	return s;
 }
 
@@ -38,10 +66,61 @@ static inline void status_set_clock(status_sample *s, long long secs)
 	s->minute = (int)((secs / 60) % 60);
 }
 
-/* Whether `a` and `b` look the same on the bar: only what is drawn. */
+static inline bool status_battery_known(const status_sample *s)
+{
+	return s->battery_pct >= 0 || s->battery_level >= 0;
+}
+
+/* With the charger in it is never low: the bolt says it is filling. */
+static inline status_battery status_battery_class(const status_sample *s)
+{
+	if (!status_battery_known(s))
+		return STATUS_BATTERY_NONE;
+	if (s->adapter)
+		return STATUS_BATTERY_NORMAL;
+	if (s->battery_pct >= 0)
+		return s->battery_pct <= STATUS_PCT_CRITICAL ? STATUS_BATTERY_CRITICAL
+		     : s->battery_pct <= STATUS_PCT_LOW ? STATUS_BATTERY_LOW
+		     : STATUS_BATTERY_NORMAL;
+	return s->battery_level <= STATUS_LEVEL_CRITICAL ? STATUS_BATTERY_CRITICAL
+	     : s->battery_level <= STATUS_LEVEL_LOW ? STATUS_BATTERY_LOW
+	     : STATUS_BATTERY_NORMAL;
+}
+
+/* How many of the STATUS_BATTERY_FILL_W pixels are filled, rounded; -1
+ * while unknown. */
+static inline int status_battery_fill(const status_sample *s)
+{
+	if (s->battery_pct >= 0) {
+		int pct = s->battery_pct > 100 ? 100 : s->battery_pct;
+		return (pct * STATUS_BATTERY_FILL_W + 50) / 100;
+	}
+	if (s->battery_level >= 0) {
+		int level = s->battery_level > STATUS_LEVEL_MAX ? STATUS_LEVEL_MAX
+		                                                : s->battery_level;
+		return (level * STATUS_BATTERY_FILL_W + STATUS_LEVEL_MAX / 2) /
+		       STATUS_LEVEL_MAX;
+	}
+	return -1;
+}
+
+/* The percentage as drawn: -1 when there is none to show. */
+static inline int status_battery_pct_shown(const status_sample *s)
+{
+	return s->battery_pct > 100 ? 100 : s->battery_pct;
+}
+
+/* Whether `a` and `b` look the same on the bar: only what is drawn. A new
+ * second, or the level when the percentage shows instead, asks for no
+ * frame. */
 static inline bool status_same(const status_sample *a, const status_sample *b)
 {
-	return a->hour == b->hour && a->minute == b->minute;
+	return a->hour == b->hour && a->minute == b->minute &&
+	       status_battery_class(a) == status_battery_class(b) &&
+	       status_battery_fill(a) == status_battery_fill(b) &&
+	       status_battery_pct_shown(a) == status_battery_pct_shown(b) &&
+	       (status_battery_known(a) ? a->adapter : false) ==
+	       (status_battery_known(b) ? b->adapter : false);
 }
 
 #endif
