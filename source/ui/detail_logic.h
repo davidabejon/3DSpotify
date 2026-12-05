@@ -2,8 +2,8 @@
  * Pure C with no 3DS headers, tested in
  * tests/native_logic_test.c.
  *
- * The same geometry as the Settings tab (STYLES.md 7.8), so the two screens
- * of buttons line up:
+ * A column of full-width buttons of TOUCH_MIN, SP_3 apart and from the tab
+ * bar: room for each one's focus border and shadow (4.4):
  *   tabs        0..32    the tab bar (tabs_logic.h)
  *   play       44..76    primary button
  *   download   88..120   secondary button: the track's download, as it is
@@ -16,7 +16,9 @@
 #ifndef DETAIL_LOGIC_H
 #define DETAIL_LOGIC_H
 
-#include "settings_logic.h"
+#include "layout.h"
+#include "list_logic.h"
+#include "theme.h"
 
 #include <stdbool.h>
 
@@ -43,12 +45,15 @@ static inline bool detail_wants_more(int first, int selected, int visible,
 
 static inline ui_rect detail_button_rect(int button)
 {
-	return settings_item_rect(button);
+	ui_rect r = { SP_2, TAB_H + SP_3 + button * (TOUCH_MIN + SP_3),
+	              SCREEN_BOTTOM_W - 2 * SP_2, TOUCH_MIN };
+	return r;
 }
 
 static inline ui_rect detail_hints_rect(void)
 {
-	return settings_hints_rect();
+	ui_rect r = { 0, SCREEN_H - BAR_H, SCREEN_BOTTOM_W, BAR_H };
+	return r;
 }
 
 /* The enabled button under (x, y), or DETAIL_BUTTON_NONE. */
@@ -78,20 +83,78 @@ static inline detail_button detail_focus_move(detail_button focus, int delta,
 	return focus;
 }
 
-/* The D-pad between an album's or playlist's list and the button over it
- * (its download): up from the first row reaches the button, down from the
- * button goes back to the list, where the focus was. Returns whether the
- * button has the focus after `delta` (-1 up, +1 down, 0 to check), with
- * `selected` the focused row. A disabled button (6.1) is never focused:
- * the focus goes back to the list when it becomes one. */
-static inline bool detail_header_focus(bool on_header, int selected,
-                                       int delta, bool header_enabled)
+/* The buttons leading an album's or playlist's list (STYLES.md 7.11), in
+ * its lead slot (list_lead_button_rect), scrolled with the rows by
+ * `scroll` px: one at its full width (download it), or two side by side
+ * once it is on the card -- sync on the left, 200 px, and delete on the
+ * right, SP_2 apart:
+ *   left    8..208
+ *   right 216..312 */
+typedef enum {
+	HEADER_NONE = -1,     /* the list has the focus */
+	HEADER_LEFT,          /* the only button, or the left of two */
+	HEADER_RIGHT,
+	HEADER_SLOTS
+} detail_header_slot;
+
+#define DETAIL_HEADER_LEFT_W 200
+
+static inline ui_rect detail_header_rect(int slot, bool two, int scroll)
 {
-	if (!header_enabled)
-		return false;
-	if (on_header)
-		return delta <= 0;
-	return delta < 0 && selected <= 0;
+	ui_rect r = list_lead_button_rect(scroll);
+	if (!two)
+		return r;
+	if (slot == HEADER_LEFT) {
+		r.w = DETAIL_HEADER_LEFT_W;
+	} else {
+		r.x += DETAIL_HEADER_LEFT_W + SP_2;
+		r.w -= DETAIL_HEADER_LEFT_W + SP_2;
+	}
+	return r;
+}
+
+/* The enabled button under (x, y), or HEADER_NONE. With one button only
+ * `enabled[HEADER_LEFT]` counts. Scrolled under the tab bar, a button
+ * answers only on the part still between the bars. */
+static inline detail_header_slot detail_header_hit(int x, int y, bool two,
+                                                   int scroll,
+                                                   const bool enabled[HEADER_SLOTS])
+{
+	if (y < TAB_H || y >= SCREEN_H - BAR_H)
+		return HEADER_NONE;
+	for (int i = 0; i < (two ? HEADER_SLOTS : 1); i++)
+		if (enabled[i] &&
+		    ui_rect_contains(detail_header_rect(i, two, scroll), x, y))
+			return (detail_header_slot)i;
+	return HEADER_NONE;
+}
+
+/* The D-pad between the list and the buttons over it: up from the first
+ * row reaches the left button, or the right one when the left is disabled;
+ * left and right move between the two; down goes back to the list, where
+ * the focus was. `dx` and `dy` are -1, 0 or +1; `selected` is the focused
+ * row. A disabled button (6.1) is never focused: with both at 0, a button
+ * that has become disabled hands the focus to the other, or to the list.
+ * Returns where the focus is after the move. */
+static inline detail_header_slot detail_header_focus(detail_header_slot on,
+                                                     int selected, int dx,
+                                                     int dy,
+                                                     const bool enabled[HEADER_SLOTS])
+{
+	if (on == HEADER_NONE) {
+		if (dy >= 0 || selected > 0)
+			return HEADER_NONE;
+		return enabled[HEADER_LEFT] ? HEADER_LEFT
+		     : enabled[HEADER_RIGHT] ? HEADER_RIGHT : HEADER_NONE;
+	}
+	if (dy > 0)
+		return HEADER_NONE;
+	detail_header_slot other = on == HEADER_LEFT ? HEADER_RIGHT : HEADER_LEFT;
+	if (!enabled[on])
+		return enabled[other] ? other : HEADER_NONE;
+	if ((on == HEADER_LEFT && dx > 0) || (on == HEADER_RIGHT && dx < 0))
+		return enabled[other] ? other : on;
+	return on;
 }
 
 #endif

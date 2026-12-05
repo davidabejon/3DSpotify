@@ -31,6 +31,8 @@ void top_about_invalidate(void);
 
 bool top_about_dirty(const about_account *account, const artwork_state *art);
 /* `art` is the account's picture. */
-void top_about_draw(const about_account *account, artwork_state *art);
+/* `bar`: whether the status bar shows above (about_layout.h). */
+void top_about_draw(const about_account *account, artwork_state *art,
+                    bool bar);
 
 #endif

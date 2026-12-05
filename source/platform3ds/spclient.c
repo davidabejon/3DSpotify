@@ -43,6 +43,14 @@ const sp_file *sp_pick_file(const sp_track *t)
 	return NULL;
 }
 
+const sp_file *sp_pick_file_pref(const sp_track *t, int prefer)
+{
+	for (int i = 0; i < t->file_count; i++)
+		if (t->files[i].format == prefer)
+			return &t->files[i];
+	return sp_pick_file(t);
+}
+
 int sp_resolve(char *host, size_t hostlen, char *err, size_t errlen)
 {
 	http_reply r;
@@ -294,6 +302,43 @@ int sp_playlist_s(http_session *sess, const char *token, const char *uri,
 		return -1;
 	sp_parse_playlist((const uint8_t *)r.body, r.len, uri, max_tracks, out);
 	http_reply_free(&r);
+	return 0;
+}
+
+int sp_playlist_gids_s(http_session *sess, const char *token,
+                       const char *uri, int max, uint8_t (*gids)[16],
+                       int *count, int *total, char *err, size_t errlen)
+{
+	*count = 0;
+	if (total)
+		*total = 0;
+	if (strncmp(uri, "spotify:playlist:", 17) != 0 || !uri[17]) {
+		snprintf(err, errlen, "not a playlist: %s", uri);
+		return -1;
+	}
+	/* The whole range at once; should the service answer less than asked,
+	 * the rest is asked for from where it stopped. */
+	for (int from = 0; *count < max; ) {
+		char path[192];
+		snprintf(path, sizeof(path),
+		         "/playlist/v2/playlist/%s?decorate=length&from=%d&length=%d",
+		         uri + 17, from, max - *count);
+		http_reply r;
+		if (session_get_proto(sess, token, path, "playlist", &r, err,
+		                      errlen) != 0)
+			return -1;
+		int items = 0, length = 0;
+		sp_parse_playlist_gids((const uint8_t *)r.body, r.len, gids, max,
+		                       count, &items, &length);
+		http_reply_free(&r);
+		if (total)
+			*total = length;
+		if (items <= 0)
+			break;
+		from += items;
+		if (from >= length)
+			break;
+	}
 	return 0;
 }
 

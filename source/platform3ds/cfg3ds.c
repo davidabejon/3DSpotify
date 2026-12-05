@@ -93,7 +93,8 @@ static bool get_unlocked(const char *key, char *out, size_t outlen)
 	return found;
 }
 
-/* Rewrites the whole file with one key set or replaced.
+/* Rewrites the whole file with one key set or replaced, or, with a NULL
+ * `value`, taken out.
  *
  * This matters more than it looks: Spotify rotates the refresh token on every
  * exchange, so the moment a refresh succeeds the stored one is dead. A write
@@ -102,7 +103,7 @@ static bool get_unlocked(const char *key, char *out, size_t outlen)
  * The temp-file-plus-rename is the step that cannot half-happen. */
 static bool set_unlocked(const char *key, const char *value)
 {
-	if (!key || !value || !value[0])
+	if (!key || (value && !value[0]))
 		return false;
 
 	/* Collect the existing pairs, replacing the one being set. Static,
@@ -142,7 +143,8 @@ static bool set_unlocked(const char *key, const char *value)
 		return false;
 	fprintf(f, "# 3ds-spotify. This file holds a Spotify refresh token:\n"
 	           "# treat it like a password and delete it to unpair.\n");
-	fprintf(f, "%s=%s\n", key, value);
+	if (value)
+		fprintf(f, "%s=%s\n", key, value);
 	for (int i = 0; i < n; i++)
 		fprintf(f, "%s=%s\n", keys[i], vals[i]);
 
@@ -165,13 +167,17 @@ static bool set_unlocked(const char *key, const char *value)
 	return true;
 }
 
-static bool pending_get(const char *key, char *out, size_t outlen);
+/* What the queue holds for `key`: nothing, its removal, or a value. */
+typedef enum { PENDING_NONE, PENDING_REMOVED, PENDING_VALUE } pending_state;
+static pending_state pending_get(const char *key, char *out, size_t outlen);
 
 bool cfg_get(const char *key, char *out, size_t outlen)
 {
-	/* A value still waiting for the writer is the current one. */
-	if (pending_get(key, out, outlen))
-		return true;
+	/* A value still waiting for the writer is the current one, and so is
+	 * a removal: the file's old value is gone already. */
+	pending_state queued = pending_get(key, out, outlen);
+	if (queued != PENDING_NONE)
+		return queued == PENDING_VALUE;
 	LightLock_Lock(&file_lock);
 	bool found = get_unlocked(key, out, outlen);
 	LightLock_Unlock(&file_lock);
@@ -180,8 +186,18 @@ bool cfg_get(const char *key, char *out, size_t outlen)
 
 bool cfg_set(const char *key, const char *value)
 {
+	if (!value)
+		return false;
 	LightLock_Lock(&file_lock);
 	bool ok = set_unlocked(key, value);
+	LightLock_Unlock(&file_lock);
+	return ok;
+}
+
+bool cfg_remove(const char *key)
+{
+	LightLock_Lock(&file_lock);
+	bool ok = set_unlocked(key, NULL);
 	LightLock_Unlock(&file_lock);
 	return ok;
 }
@@ -193,6 +209,7 @@ bool cfg_set(const char *key, const char *value)
 typedef struct {
 	char key[32];
 	char value[CFG_VAL_MAX];
+	bool removed;   /* the key goes instead: `value` is empty */
 	bool used;
 } pending_entry;
 
@@ -203,15 +220,17 @@ static LightEvent writer_wake;
 static Thread writer;
 static volatile bool writer_stop;
 
-static bool pending_get(const char *key, char *out, size_t outlen)
+static pending_state pending_get(const char *key, char *out, size_t outlen)
 {
-	bool found = false;
+	pending_state found = PENDING_NONE;
 	LightLock_Lock(&pending_lock);
 	for (int i = 0; i < PENDING_MAX; i++) {
 		if (pending[i].used && strcmp(pending[i].key, key) == 0) {
-			if (strlen(pending[i].value) < outlen) {
+			if (pending[i].removed) {
+				found = PENDING_REMOVED;
+			} else if (strlen(pending[i].value) < outlen) {
 				snprintf(out, outlen, "%s", pending[i].value);
-				found = true;
+				found = PENDING_VALUE;
 			}
 			break;
 		}
@@ -237,10 +256,14 @@ static bool write_one(void)
 	if (slot < 0)
 		return false;
 
-	cfg_set(entry.key, entry.value);
+	if (entry.removed)
+		cfg_remove(entry.key);
+	else
+		cfg_set(entry.key, entry.value);
 
 	LightLock_Lock(&pending_lock);
 	if (pending[slot].used && strcmp(pending[slot].key, entry.key) == 0 &&
+	    pending[slot].removed == entry.removed &&
 	    strcmp(pending[slot].value, entry.value) == 0)
 		pending[slot].used = false;
 	LightLock_Unlock(&pending_lock);
@@ -269,10 +292,12 @@ static s32 writer_priority(void)
 	return priority < 0x3F ? priority + 1 : 0x3F;
 }
 
-void cfg_set_async(const char *key, const char *value)
+/* Queues `value` for `key`, or with NULL its removal. */
+static void queue_async(const char *key, const char *value)
 {
-	if (!key || !value || !value[0] || strlen(key) >= sizeof(pending[0].key) ||
-	    strlen(value) >= sizeof(pending[0].value))
+	if (!key || (value && !value[0]) ||
+	    strlen(key) >= sizeof(pending[0].key) ||
+	    (value && strlen(value) >= sizeof(pending[0].value)))
 		return;
 	bool queued = false;
 	LightLock_Lock(&pending_lock);
@@ -288,7 +313,8 @@ void cfg_set_async(const char *key, const char *value)
 	if (slot >= 0) {
 		snprintf(pending[slot].key, sizeof(pending[slot].key), "%s", key);
 		snprintf(pending[slot].value, sizeof(pending[slot].value), "%s",
-		         value);
+		         value ? value : "");
+		pending[slot].removed = !value;
 		pending[slot].used = true;
 		queued = true;
 	}
@@ -310,8 +336,23 @@ void cfg_set_async(const char *key, const char *value)
 	if (writer == NULL)
 		while (write_one())
 			;
-	if (!queued)
-		cfg_set(key, value);
+	if (!queued) {
+		if (value)
+			cfg_set(key, value);
+		else
+			cfg_remove(key);
+	}
+}
+
+void cfg_set_async(const char *key, const char *value)
+{
+	if (value)
+		queue_async(key, value);
+}
+
+void cfg_remove_async(const char *key)
+{
+	queue_async(key, NULL);
 }
 
 void cfg_flush(void)

@@ -69,6 +69,11 @@ APPS = {
     # Artist detail sections, phase 0: what the artist metadata carries.
     "probe_artist": (["probe_artist", "platform3ds"], ["-DPROBE_BUILD"],
                      "probe", []),
+    # Playlist download sync, phase 0: revisions and whole track lists.
+    "probe_sync": (["probe_sync", "platform3ds"], ["-DPROBE_BUILD"],
+                   "probe", []),
+    # Status bar, phase 0: battery, Wi-Fi and clock readings, timed.
+    "probe_status": (["probe_status"], [], None, []),
     # F0 of the citro2d plan: throwaway hardware spike, removed after F1.
     "probe_ui": (["probe_ui", "platform3ds"], ["-DPROBE_BUILD"], "probe",
                  ["deps/stb_vorbis.c"]),

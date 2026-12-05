@@ -287,6 +287,16 @@ int  sp_playlist_s(http_session *sess, const char *token, const char *uri,
                    int from, int max_tracks, sp_playlist_info *out,
                    char *err, size_t errlen);
 
+/* A playlist's tracks as gids, in its order, up to `max`: what a download
+ * of it is compared with (sync_logic.h). No attributes, so the items alone
+ * (~90 bytes each); asked for in as few requests as the service allows,
+ * from the first item on, until `max` tracks or the end. Episodes and
+ * local files are left out. `*total` (may be NULL) gets the length the
+ * service reports, every kind included. Returns 0 or -1. */
+int  sp_playlist_gids_s(http_session *sess, const char *token,
+                        const char *uri, int max, uint8_t (*gids)[16],
+                        int *count, int *total, char *err, size_t errlen);
+
 /* Liked Songs. This one answers JSON, not protobuf, and carries the whole
  * first page inline. An empty page means an empty library, not a failure --
  * which is worth knowing, because that is what it looked like before this
@@ -311,6 +321,9 @@ int  sp_storage_resolve(const char *host, const char *token,
 
 /* Picks the best file this client can actually play, or NULL. */
 const sp_file *sp_pick_file(const sp_track *t);
+/* The same with `prefer` (SP_FMT_OGG_*) first, when the track has it: the
+ * quality chosen in Settings. */
+const sp_file *sp_pick_file_pref(const sp_track *t, int prefer);
 const char *sp_format_name(int format);
 
 /* The signed-in account as the Web API's /v1/me describes it (the one

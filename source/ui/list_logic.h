@@ -92,35 +92,38 @@ static inline int list_top(void)
 }
 
 /* The area a list lives in: from `top` to the button bar, `rows` whole
- * rows of it. The results, and most lists, have it all (list_frame_full);
- * an album or a playlist gives the top of it to a button
- * (list_frame_under). The functions without a frame are the full one's. */
+ * rows of it. The results, and most lists, have it all (list_frame_full).
+ * An album or a playlist leads its rows with its download buttons
+ * (list_frame_led): `lead` slots of LIST_PITCH before row 0 that scroll
+ * with the rows, so the buttons take a row at the top and none once the
+ * list moves down. `scroll` and the first visible slot count the lead;
+ * row indices never do. The functions without a frame are the full
+ * one's. */
 typedef struct {
 	int top;
 	int rows;
+	int lead;
 } list_frame;
 
 static inline list_frame list_frame_full(void)
 {
-	list_frame f = { TAB_H, RESULTS_PER_PAGE };
+	list_frame f = { TAB_H, RESULTS_PER_PAGE, 0 };
 	return f;
 }
 
-/* Under a button of TOUCH_MIN, SP_1 below the tab bar and SP_1 above the
- * list area (whose first row is SP_1 lower still): the rows that fit whole
- * above the button bar. */
-static inline list_frame list_frame_under_button(void)
+static inline list_frame list_frame_led(void)
 {
-	list_frame f;
-	f.top = TAB_H + SP_1 + TOUCH_MIN + SP_1;
-	f.rows = (SCREEN_H - BAR_H - f.top) / LIST_PITCH;
+	list_frame f = { TAB_H, RESULTS_PER_PAGE, 1 };
 	return f;
 }
 
-/* The button over such a list. */
-static inline ui_rect list_header_button_rect(void)
+/* The buttons of a led list: as wide as a row and TOUCH_MIN tall, SP_1
+ * inside the lead slot (40..72 with the list at the top), scrolled by
+ * `scroll` px with the rows. */
+static inline ui_rect list_lead_button_rect(int scroll)
 {
-	ui_rect r = { SP_2, TAB_H + SP_1, SCREEN_BOTTOM_W - 2 * SP_2, TOUCH_MIN };
+	ui_rect r = { SP_2, TAB_H + SP_1 + SP_1 - scroll,
+	              SCREEN_BOTTOM_W - 2 * SP_2, TOUCH_MIN };
 	return r;
 }
 
@@ -159,7 +162,8 @@ static inline int list_text_x(ui_rect row)
 /* The furthest the list scrolls: its last row at the bottom. */
 static inline int list_max_scroll_in(list_frame f, int count)
 {
-	return count > f.rows ? (count - f.rows) * LIST_PITCH : 0;
+	int slots = count + f.lead;
+	return slots > f.rows ? (slots - f.rows) * LIST_PITCH : 0;
 }
 
 static inline int list_max_scroll(int count)
@@ -172,7 +176,7 @@ static inline int list_max_scroll(int count)
 static inline ui_rect list_row_at_in(list_frame f, int index, int scroll)
 {
 	ui_rect r = list_row_rect_in(f, 0);
-	r.y += index * LIST_PITCH - scroll;
+	r.y += (index + f.lead) * LIST_PITCH - scroll;
 	return r;
 }
 
@@ -195,7 +199,7 @@ static inline bool list_area_contains(int x, int y)
 }
 
 /* The track under (x, y), or -1: inside the list area, rows only, not the
- * gaps between them. */
+ * gaps between them nor the lead. */
 static inline int list_hit_row_in(list_frame f, int x, int y, int scroll,
                                   int count)
 {
@@ -204,8 +208,8 @@ static inline int list_hit_row_in(list_frame f, int x, int y, int scroll,
 	int offset = y - list_row_rect_in(f, 0).y + scroll;
 	if (offset < 0)
 		return -1;
-	int index = offset / LIST_PITCH;
-	if (index >= count)
+	int index = offset / LIST_PITCH - f.lead;
+	if (index < 0 || index >= count)
 		return -1;
 	return ui_rect_contains(list_row_at_in(f, index, scroll), x, y) ? index
 	                                                                : -1;
@@ -216,7 +220,7 @@ static inline int list_hit_row(int x, int y, int scroll, int count)
 	return list_hit_row_in(list_frame_full(), x, y, scroll, count);
 }
 
-/* The whole row nearest to `scroll`. */
+/* The whole slot nearest to `scroll` (the lead counts). */
 static inline int list_snap_in(list_frame f, int scroll, int count)
 {
 	int first = (scroll + LIST_PITCH / 2) / LIST_PITCH;
@@ -242,8 +246,10 @@ static inline void list_full_rows_in(list_frame f, int scroll, int count,
 	/* Row i is whole when r0 + i*P - scroll >= top and its bottom edge
 	 * stays above `bottom`. */
 	int low = scroll + top - r0;
-	*from = low <= 0 ? 0 : (low + LIST_PITCH - 1) / LIST_PITCH;
-	*to = (bottom - ROW_H - r0 + scroll) / LIST_PITCH;
+	*from = (low <= 0 ? 0 : (low + LIST_PITCH - 1) / LIST_PITCH) - f.lead;
+	if (*from < 0)
+		*from = 0;
+	*to = (bottom - ROW_H - r0 + scroll) / LIST_PITCH - f.lead;
 	if (*to > count - 1)
 		*to = count - 1;
 }
@@ -269,12 +275,24 @@ static inline bool list_row_whole(int index, int scroll, int count)
 }
 
 /* The buttons work on whole rows (6.6): from a list left cut by a drag,
- * the first whole row that shows `selected` with the least movement. */
+ * the first whole slot that shows `selected` with the least movement. The
+ * first row brings the lead into view with it: up from there is where
+ * the lead's buttons take the focus. */
 static inline int list_align_in(list_frame f, int scroll, int selected,
                                 int count)
 {
-	return list_scroll(list_snap_in(f, scroll, count), selected, count,
-	                   f.rows);
+	if (selected <= 0)
+		return 0;
+	return list_scroll(list_snap_in(f, scroll, count), selected + f.lead,
+	                   count + f.lead, f.rows);
+}
+
+/* The first row on screen, at least partly, with the list's first visible
+ * slot at `first`: past the lead. */
+static inline int list_first_row_in(list_frame f, int first)
+{
+	int row = first - f.lead;
+	return row < 0 ? 0 : row;
 }
 
 static inline int list_align(int scroll, int selected, int count)
@@ -346,9 +364,10 @@ static inline ui_rect list_scroll_thumb_in(list_frame f, int scroll,
                                            int count)
 {
 	ui_rect track = list_scroll_track_in(f);
-	if (count <= f.rows)
+	int slots = count + f.lead;
+	if (slots <= f.rows)
 		return track;
-	int h = track.h * f.rows / count;
+	int h = track.h * f.rows / slots;
 	if (h < SCROLL_MIN_H)
 		h = SCROLL_MIN_H;
 	int max = list_max_scroll_in(f, count);

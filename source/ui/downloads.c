@@ -1,6 +1,7 @@
 #include "downloads.h"
 
 #include "downloads_view_logic.h"
+#include "sync_logic.h"
 
 #include "cfg3ds.h"
 #include "dl_store.h"
@@ -81,10 +82,24 @@ typedef struct {
 	dl_collection coll;
 	dl_track *tracks;            /* JOB_COLLECTION: malloc'd */
 	int track_count;
+	/* JOB_COLLECTION, resolved again (a sync): what need not be named --
+	 * the tracks it has and the ones it leaves out, sorted gids. A copy,
+	 * malloc'd: the worker never reads the index. */
+	uint8_t (*known)[16];
+	int known_count;
+	/* Out: the list in its order, and what was asked to be named and the
+	 * service left out; malloc'd. How many were asked, and how many came
+	 * back as another track than asked (relinked). */
+	uint8_t (*order)[16];
+	int order_count;
+	uint8_t (*omitted)[16];
+	int omitted_count;
+	int named, relinked;
 	/* Both ways. */
 	volatile uint32_t done_bytes, total_bytes;
 	volatile bool stop;
 	volatile bool done;
+	int want_format;        /* the file it asks for (SP_FMT_OGG_*) */
 } dl_job;
 
 typedef struct {
@@ -109,6 +124,8 @@ static char username[128];
 static downloads_ap_fn open_ap;
 
 static dl_job job;
+/* What Settings asks new downloads to be, taken by each job as it starts. */
+static int download_format = SP_FMT_OGG_160;
 static Thread job_thread;
 static track_stream job_stream;
 static sp_track job_batch[SP_PLAYLIST_PAGE];
@@ -133,6 +150,14 @@ static uint64_t save_after;
 
 static unsigned generation;
 
+/* The SD card's free space, asked by a thread of its own: the card can
+ * take seconds to answer while a download writes to it, and the main
+ * thread never waits for it (STYLES.md 9). */
+static Thread free_thread;
+static volatile bool free_done;
+static uint64_t free_read, free_known;
+static bool free_valid;
+
 static void secure_clear(void *data, size_t len)
 {
 	volatile unsigned char *p = data;
@@ -148,7 +173,7 @@ static uint64_t now_ms(void)
 /* downloads.log beside the config: what the engine did, one line per
  * event, so a download seen on the console can be explained afterwards.
  * URIs and outcomes only; never a key, a token or a signed URL. */
-static void dlog(const char *fmt, ...)
+static void vlog(const char *fmt, va_list args)
 {
 	char path[300];
 	cfg_dir(path, sizeof(path));
@@ -158,12 +183,25 @@ static void dlog(const char *fmt, ...)
 	if (!f)
 		return;
 	fprintf(f, "[%llu] ", (unsigned long long)now_ms());
-	va_list args;
-	va_start(args, fmt);
 	vfprintf(f, fmt, args);
-	va_end(args);
 	fputc('\n', f);
 	fclose(f);
+}
+
+static void dlog(const char *fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	vlog(fmt, args);
+	va_end(args);
+}
+
+void downloads_log(const char *fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	vlog(fmt, args);
+	va_end(args);
 }
 
 static void changed(void)
@@ -194,6 +232,43 @@ static void load_worker(void *arg)
 		dl_store_sweep(idx);
 	__sync_synchronize();
 	load_done = true;
+}
+
+static void free_worker(void *arg)
+{
+	(void)arg;
+	free_read = dl_store_free_bytes();
+	__sync_synchronize();
+	free_done = true;
+}
+
+static void reap_free(void)
+{
+	if (!free_thread || !free_done)
+		return;
+	__sync_synchronize();
+	threadJoin(free_thread, U64_MAX);
+	threadFree(free_thread);
+	free_thread = NULL;
+	free_known = free_read;
+	free_valid = true;
+}
+
+void downloads_refresh_free(void)
+{
+	reap_free();
+	if (free_thread)
+		return;
+	free_done = false;
+	free_thread = threadCreate(free_worker, NULL, IO_STACK,
+	                           background_priority(), -2, false);
+}
+
+bool downloads_free_bytes(uint64_t *bytes)
+{
+	reap_free();
+	*bytes = free_known;
+	return free_valid;
 }
 
 static void save_worker(void *arg)
@@ -249,7 +324,8 @@ static void track_worker(dl_job *j)
 			j->result = R_NET;
 			goto out;
 		}
-		int rc = track_stream_begin(j->host, j->token, ap, j->uri, NULL, ts,
+		int rc = track_stream_begin(j->host, j->token, ap, j->uri,
+		                            j->want_format, NULL, ts,
 		                            j->error, sizeof(j->error));
 		ap_close(ap);
 		j->key_asked = rc == 0 || rc == AP_KEY_REFUSED;
@@ -295,6 +371,8 @@ static void track_worker(dl_job *j)
 		goto out;
 	}
 
+	/* Asked here, not on the main thread: the card may be slow to say. */
+	j->free_bytes = dl_store_free_bytes();
 	char part[340];
 	dl_store_track_path(j->uri, true, part, sizeof(part));
 	int rc = track_save_download(ts, part, &j->stop, &j->done_bytes,
@@ -343,6 +421,44 @@ static void track_from_sp(const sp_track *s, dl_track *d)
 	d->disc_number = s->disc_number;
 	d->year = s->year;
 	d->is_explicit = s->is_explicit;
+}
+
+static void omit(dl_job *j, const char *uri)
+{
+	if (dl_uri_gid(uri, j->omitted[j->omitted_count]))
+		j->omitted_count++;
+}
+
+/* A batch's answer (job_batch, `got` of the `k` asked) into j->tracks,
+ * each under the URI asked: the one the list has. The batch answers in the
+ * order asked, minus what it left out (sp_parse_track_batch). One that
+ * comes back as another track (relinked) is paired with the next asked
+ * only when what is left of both is as long, which leaves no doubt;
+ * otherwise it is dropped. What was asked and not paired is left out. */
+static void pair_batch(dl_job *j, const char *const *asked, int k, int got)
+{
+	int cursor = 0;
+	for (int i = 0; i < got; i++) {
+		const sp_track *s = &job_batch[i];
+		int at = -1;
+		for (int p = cursor; p < k && at < 0; p++)
+			if (strcmp(asked[p], s->uri) == 0)
+				at = p;
+		if (at < 0 && cursor < k && got - i == k - cursor)
+			at = cursor;
+		if (at < 0 || strcmp(asked[at], s->uri) != 0)
+			j->relinked++;
+		if (at < 0)
+			continue;
+		for (; cursor < at; cursor++)
+			omit(j, asked[cursor]);
+		dl_track *d = &j->tracks[j->track_count++];
+		track_from_sp(s, d);
+		snprintf(d->uri, sizeof(d->uri), "%s", asked[at]);
+		cursor = at + 1;
+	}
+	for (; cursor < k; cursor++)
+		omit(j, asked[cursor]);
 }
 
 /* An album or a playlist into its header and its tracks, named. */
@@ -405,31 +521,46 @@ static void coll_worker(dl_job *j)
 		return;
 	}
 
+	/* The list's order, and the tracks to name: only those the download
+	 * does not have or leave out already. A playlist of 500 with 3 new
+	 * ones costs one batch, not ten. */
+	static int ask[COLL_TRACKS_MAX];
+	int nask = 0;
+	j->order = count ? malloc((size_t)count * 16) : NULL;
 	j->tracks = count ? malloc((size_t)count * sizeof(dl_track)) : NULL;
-	if (count && !j->tracks) {
+	j->omitted = count ? malloc((size_t)count * 16) : NULL;
+	if (count && (!j->order || !j->tracks || !j->omitted)) {
 		snprintf(j->error, sizeof(j->error), "out of memory");
 		http_session_close(sess);
 		j->result = R_WRITE;
 		return;
 	}
+	for (int i = 0; i < count; i++) {
+		uint8_t gid[16];
+		bool has_gid = dl_uri_gid(job_uris[i], gid);
+		if (has_gid)
+			memcpy(j->order[j->order_count++], gid, 16);
+		if (has_gid && j->known &&
+		    sync_sorted_has((const uint8_t (*)[16])j->known, j->known_count,
+		                    gid))
+			continue;
+		ask[nask++] = i;
+	}
+	j->named = nask;
 	const char *ptrs[SP_PLAYLIST_PAGE];
-	for (int from = 0; from < count && !j->stop; from += SP_PLAYLIST_PAGE) {
-		int k = count - from < SP_PLAYLIST_PAGE ? count - from
-		                                        : SP_PLAYLIST_PAGE;
+	for (int from = 0; from < nask && !j->stop; from += SP_PLAYLIST_PAGE) {
+		int k = nask - from < SP_PLAYLIST_PAGE ? nask - from
+		                                       : SP_PLAYLIST_PAGE;
 		for (int i = 0; i < k; i++)
-			ptrs[i] = job_uris[from + i];
+			ptrs[i] = job_uris[ask[from + i]];
 		int got = sp_track_metadata_batch_s(sess, j->token, ptrs, k,
 		                                    job_batch, j->error,
 		                                    sizeof(j->error));
 		if (got < 0) {
 			http_session_close(sess);
-			free(j->tracks);
-			j->tracks = NULL;
 			return;
 		}
-		/* The batch answers in the order asked, minus what it left out. */
-		for (int i = 0; i < got; i++)
-			track_from_sp(&job_batch[i], &j->tracks[j->track_count++]);
+		pair_batch(j, ptrs, k, got);
 	}
 	http_session_close(sess);
 	j->result = j->stop ? R_STOPPED : R_DONE;
@@ -617,8 +748,10 @@ static void apply_track(uint64_t now, bool stopping)
 
 static void apply_collection(uint64_t now, bool stopping)
 {
-	dlog("%s: %s, %d tracks%s%s", job.uri, result_text(job.result),
-	     job.track_count, job.error[0] ? ": " : "", job.error);
+	dlog("%s: %s, %d tracks, %d named, %d left out, %d relinked%s%s",
+	     job.uri, result_text(job.result), job.order_count, job.named,
+	     job.omitted_count, job.relinked, job.error[0] ? ": " : "",
+	     job.error);
 	/* The first one waiting is the one that ran. */
 	pending_coll p = pending[0];
 	if (p.failures < 0) {
@@ -640,16 +773,27 @@ static void apply_collection(uint64_t now, bool stopping)
 		if (!c.art[0])
 			snprintf(c.art, sizeof(c.art), "%s", p.art);
 		int ci = dl_add_collection(idx, &c, (uint32_t)time(NULL));
-		for (int i = 0; ci >= 0 && i < job.track_count; i++) {
-			int t = dl_add_track(idx, &job.tracks[i], false,
-			                     (uint32_t)time(NULL));
-			if (t >= 0 && !dl_add_ref(idx, ci, t))
-				break;
-		}
+		if (ci >= 0 &&
+		    !dl_apply_resolved(idx, ci, job.tracks, job.track_count,
+		                       (const uint8_t (*)[16])job.order,
+		                       job.order_count,
+		                       (const uint8_t (*)[16])job.omitted,
+		                       job.omitted_count, (uint32_t)time(NULL)))
+			dlog("%s: the index is full", p.uri);
 	}
 	memmove(&pending[0], &pending[1],
 	        (size_t)(pending_count - 1) * sizeof(pending[0]));
 	pending_count--;
+}
+
+static void free_job_lists(void)
+{
+	free(job.tracks);
+	free(job.known);
+	free(job.order);
+	free(job.omitted);
+	job.tracks = NULL;
+	job.known = job.order = job.omitted = NULL;
 }
 
 static void reap_job(bool stopping)
@@ -665,7 +809,7 @@ static void reap_job(bool stopping)
 		apply_track(now, stopping);
 	else
 		apply_collection(now, stopping);
-	free(job.tracks);
+	free_job_lists();
 	secure_clear(&job, sizeof(job));
 	changed();
 }
@@ -682,6 +826,7 @@ static bool start_job(void)
 	                          job.kind == JOB_TRACK ? TRACK_STACK : COLL_STACK,
 	                          background_priority(), -2, false);
 	if (!job_thread) {
+		free_job_lists();
 		secure_clear(&job, sizeof(job));
 		return false;
 	}
@@ -697,8 +842,17 @@ static void start_next(uint64_t now)
 		job.kind = JOB_COLLECTION;
 		job.coll_kind = pending[0].kind;
 		snprintf(job.uri, sizeof(job.uri), "%s", pending[0].uri);
+		/* Already on the card: a sync. What it has need not be named. */
+		int c = dl_find_collection(idx, job.uri);
+		if (c >= 0) {
+			int n = dl_collection_gids(idx, c, NULL, 0) +
+			        dl_collection_excl_gids(idx, c, NULL, 0);
+			job.known = n ? malloc((size_t)n * 16) : NULL;
+			if (job.known)
+				job.known_count = dl_collection_known(idx, c, job.known, n);
+		}
 		if (start_job())
-			dlog("%s: resolving", job.uri);
+			dlog("%s: resolving, %d known", job.uri, job.known_count);
 		return;
 	}
 	int t = dl_next_queued(idx);
@@ -713,12 +867,12 @@ static void start_next(uint64_t now)
 	job.kind = JOB_TRACK;
 	snprintf(job.uri, sizeof(job.uri), "%s", d->uri);
 	job.has_key = d->has_key;
+	job.want_format = download_format;
 	memcpy(job.wrapped, d->wrapped_key, sizeof(job.wrapped));
 	memcpy(job.file_id, d->file_id, sizeof(job.file_id));
 	memcpy(job.salt, idx->salt, sizeof(job.salt));
 	snprintf(job.art_small, sizeof(job.art_small), "%s", d->art_small);
 	snprintf(job.art_large, sizeof(job.art_large), "%s", d->art_large);
-	job.free_bytes = dl_store_free_bytes();
 	if (!start_job())
 		return;
 	dlog("%s: start (%s, allowance %d)", job.uri,
@@ -801,6 +955,11 @@ void downloads_exit(void)
 		threadJoin(save_thread, U64_MAX);
 		threadFree(save_thread);
 		save_thread = NULL;
+	}
+	if (free_thread) {
+		threadJoin(free_thread, U64_MAX);
+		threadFree(free_thread);
+		free_thread = NULL;
 	}
 	if (dirty && loaded) {
 		char err[96];
@@ -910,6 +1069,91 @@ str_id downloads_add_collection(dl_coll_kind kind, const char *uri,
 	return STR_DL_ADDED;
 }
 
+static void stop_if_running(const char *uri);
+
+/* Deletes the files of tracks that just left the index, except the one
+ * the worker writes (reap_job deletes it once stopped) and `spare`, the
+ * one that plays: deleting a file the player has open is left to the
+ * sweep at the next start (dl_store_sweep). */
+static void delete_orphans(char (*orphans)[SP_URI_MAX], int n,
+                           const char *spare)
+{
+	for (int i = 0; i < n; i++) {
+		stop_if_running(orphans[i]);
+		if (job_thread && strcmp(job.uri, orphans[i]) == 0)
+			continue;
+		if (spare && strcmp(spare, orphans[i]) == 0)
+			continue;
+		dl_store_remove_track(orphans[i]);
+	}
+}
+
+/* Whether the service's list (`keep`, `n`) names a track collection `c`
+ * neither has nor leaves out. */
+static bool lacks_any(int c, const uint8_t (*keep)[16], int n)
+{
+	static uint8_t known[DL_REFS_MAX + DL_EXCL_MAX][16];
+	int k = dl_collection_known(idx, c, known,
+	                            (int)(sizeof(known) / sizeof(known[0])));
+	for (int i = 0; i < n; i++)
+		if (!sync_sorted_has((const uint8_t (*)[16])known, k, keep[i]))
+			return true;
+	return false;
+}
+
+str_id downloads_sync_collection(dl_coll_kind kind, const char *uri,
+                                 const char *name, const char *art,
+                                 const uint8_t (*keep)[16], int n,
+                                 const char *spare, int *pruned)
+{
+	*pruned = 0;
+	if (!uri || !uri[0])
+		return STR_DL_NOT_READY;
+	str_id why = claim();
+	if (why != STR_COUNT)
+		return why;
+	int c = dl_find_collection(idx, uri);
+	bool lacks = true;
+	if (c >= 0 && keep) {
+		/* What the list no longer has leaves the card, and the rest takes
+		 * its order now; what is missing is resolved below. */
+		static char orphans[COLL_TRACKS_MAX][SP_URI_MAX];
+		int before = dl_collection_gids(idx, c, NULL, 0);
+		int gone = dl_collection_prune(idx, c, keep, n, orphans,
+		                               COLL_TRACKS_MAX);
+		delete_orphans(orphans, gone < COLL_TRACKS_MAX ? gone
+		                                               : COLL_TRACKS_MAX,
+		               spare);
+		dl_collection_set_order(idx, c, keep, n);
+		*pruned = before - dl_collection_gids(idx, c, NULL, 0);
+		lacks = lacks_any(c, keep, n);
+		dlog("%s: sync, %d out of it, %d off the card", uri, *pruned, gone);
+		sd_full = false;
+		changed();
+	}
+	/* Its failed tracks go back to the queue. */
+	int again = 0;
+	for (int i = 0; c >= 0 && i < idx->ref_count; i++) {
+		int t = idx->refs[i].track;
+		if (idx->refs[i].coll != c || idx->tracks[t].state != DL_FAILED)
+			continue;
+		dl_requeue(idx, t);
+		again++;
+	}
+	if (again) {
+		net_failures = 0;
+		failing_uri[0] = '\0';
+		retry_at = 0;
+		sd_full = false;
+		changed();
+	}
+	dlog("%s: sync, %d failed tracks queued again", uri, again);
+	if (!lacks)
+		return again ? STR_DL_SYNCING : STR_DL_SYNC_PRUNED_FMT;
+	str_id said = downloads_add_collection(kind, uri, name, art);
+	return said == STR_DL_ADDED ? STR_DL_SYNCING : said;
+}
+
 bool downloads_track_state(const char *uri, dl_state *state, int *pct,
                            bool *standalone)
 {
@@ -935,21 +1179,22 @@ bool downloads_track_state(const char *uri, dl_state *state, int *pct,
 }
 
 bool downloads_collection_state(const char *uri, bool *pending_out,
-                                int *done, int *count)
+                                int *done, int *count, int *waiting)
 {
 	*pending_out = false;
-	*done = *count = 0;
+	*done = *count = *waiting = 0;
 	if (!usable() || !uri)
 		return false;
 	for (int i = 0; i < pending_count; i++)
 		if (strcmp(pending[i].uri, uri) == 0 && pending[i].failures >= 0) {
 			*pending_out = true;
-			return true;
+			break;
 		}
 	int c = dl_find_collection(idx, uri);
 	if (c < 0)
 		return false;
 	dl_collection_progress(idx, c, done, count);
+	*waiting = dl_collection_waiting(idx, c);
 	return true;
 }
 
@@ -1026,6 +1271,40 @@ void downloads_remove(const char *uri)
 	changed();
 }
 
+bool downloads_track_in_collection(const char *coll_uri,
+                                   const char *track_uri)
+{
+	if (!usable() || !coll_uri || !coll_uri[0] || !track_uri)
+		return false;
+	int c = dl_find_collection(idx, coll_uri);
+	int t = dl_find_track(idx, track_uri);
+	for (int i = 0; c >= 0 && t >= 0 && i < idx->ref_count; i++)
+		if (idx->refs[i].coll == c && idx->refs[i].track == t)
+			return true;
+	return false;
+}
+
+void downloads_remove_from_collection(const char *coll_uri,
+                                      const char *track_uri,
+                                      const char *spare)
+{
+	if (!usable() || !coll_uri || !track_uri)
+		return;
+	int c = dl_find_collection(idx, coll_uri);
+	int t = dl_find_track(idx, track_uri);
+	if (c < 0 || t < 0)
+		return;
+	char orphan[1][SP_URI_MAX];
+	snprintf(orphan[0], sizeof(orphan[0]), "%s", track_uri);
+	bool gone = dl_remove_from_collection(idx, c, t);
+	if (gone) {
+		delete_orphans(orphan, 1, spare);
+		sd_full = false;
+	}
+	dlog("%s: out of %s%s", track_uri, coll_uri, gone ? ", off the card" : "");
+	changed();
+}
+
 void downloads_cancel(const char *uri)
 {
 	downloads_remove(uri);
@@ -1044,6 +1323,11 @@ void downloads_retry(const char *uri)
 	retry_at = 0;
 	sd_full = false;
 	changed();
+}
+
+void downloads_set_format(int format)
+{
+	download_format = format;
 }
 
 void downloads_set_paused(bool p)

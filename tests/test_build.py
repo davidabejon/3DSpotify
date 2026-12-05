@@ -366,6 +366,18 @@ class BuildTests(unittest.TestCase):
         spec.loader.exec_module(gen_icons)
         self.assertTrue(gen_icons.is_current(),
                         "run source/ui/gen_icons.py")
+        # The status bar places the bolt by the columns it draws, and the
+        # battery's outline starts a column into its box (status_layout.h).
+        layout = (ui_dir / "status_layout.h").read_text(encoding="utf-8")
+        bolt_cols = [c for row in gen_icons.ICONS["CHARGING"]
+                     for c, px in enumerate(row) if px == "#"]
+        self.assertIn(f"#define STATUS_BOLT_X {min(bolt_cols)}\n", layout)
+        self.assertIn("#define STATUS_BOLT_W "
+                      f"{max(bolt_cols) - min(bolt_cols) + 1}\n", layout)
+        self.assertTrue(all(row[0] == "." and row[1] in ".#"
+                            for row in gen_icons.ICONS["BATTERY"]))
+        self.assertIn("#", "".join(row[1] for row in
+                                   gen_icons.ICONS["BATTERY"]))
         self.assertIn("icons_init();", app)
         self.assertLess(app.index("icons_exit();", app.index("done:")),
                         app.index("ui_exit();", app.index("done:")))
@@ -575,7 +587,7 @@ class BuildTests(unittest.TestCase):
         # in the pool, so rows are offset by its base; a moved window
         # keeps the pool and the covers that only changed place.
         self.assertIn("thumbs_client_image(&l->thumbs, index - l->base,", rows)
-        self.assertIn("thumbs_client_window(&l->thumbs, l->first - l->base)",
+        self.assertIn("thumbs_client_window(&l->thumbs, first_row(l) - l->base)",
                       rows)
         self.assertIn("thumbs_client_replace(&l->thumbs, urls, n);", rows)
         self.assertIn("thumb_reuse_plan(", thumbs)
@@ -973,7 +985,8 @@ class BuildTests(unittest.TestCase):
         # The detail's button does what its state says; removing needs the
         # second A that "Press A again" asks for.
         detail = body(app, "static void download_from_detail(")
-        self.assertIn("dl_track_button(known, state, alone)", detail)
+        self.assertIn("dl_track_button(known, state, alone, in_coll)", detail)
+        self.assertIn("downloads_remove_from_collection(", detail)
         self.assertIn("downloads_remove(t->uri);", detail)
         self.assertIn("download_track(t);", detail)
         confirm = body(view, "static detail_action download_action(void)")
@@ -1010,11 +1023,25 @@ class BuildTests(unittest.TestCase):
             text = source[source.index(signature):]
             return text[:text.index("\n}\n")]
 
-        # Settings opens it, and B comes back to the Downloads button.
-        self.assertIn("case SETTINGS_ACTION_DOWNLOADS:", app)
-        self.assertIn("view_settings_focus(SETTINGS_ITEM_DOWNLOADS);", app)
-        self.assertIn("view_settings_set_waiting(downloads_waiting());", app)
-        self.assertIn("top_set_manager(manager_open);", app)
+        # A page of Settings' stack opens it, and B goes back to the
+        # Downloads page, on its row.
+        model = (root / "ui" / "settings_model.h").read_text(encoding="utf-8")
+        self.assertIn("SETTINGS_PAGE_MANAGER, STR_COUNT }", model)
+        self.assertIn("case DLV_ACTION_BACK:\n"
+                      "\t\t\t\t\tview_settings_close_manager();", app)
+        self.assertIn("view_settings_set_summary(SETTINGS_ID_MANAGER, text);",
+                      app)
+        self.assertIn("tr(view_downloads_queue_state())", app)
+        self.assertIn("top_set_settings(view_settings_in_manager() ? "
+                      "TOP_SETTINGS_MANAGER", app)
+        # Settings' qualities: the player streams, and new downloads ask
+        # for, the file chosen there.
+        self.assertIn("prep.format = quality_format(stream_quality);", app)
+        self.assertIn("downloads_set_format(quality_format(download_quality));",
+                      app)
+        dl = (root / "ui" / "downloads.c").read_text(encoding="utf-8")
+        self.assertIn("job.want_format = download_format;", dl)
+        self.assertIn("case TOP_SETTINGS:", top)
         self.assertIn("case TOP_DOWNLOADS:", top)
         # Cancelling and removing take a second press of the same button
         # on the same row.
@@ -1030,7 +1057,16 @@ class BuildTests(unittest.TestCase):
         tick = body(view, "static void tick(void)")
         self.assertIn("share_frames >= SHARE_FRAMES", tick)
         self.assertIn("free_frames >= FREE_FRAMES", tick)
-        self.assertIn("dl_store_free_bytes()", tick)
+        self.assertIn("downloads_refresh_free()", tick)
+        # The card answers slowly while a download writes to it: the main
+        # thread never asks it itself, the manager nor the engine.
+        self.assertNotIn("dl_store_free_bytes(", view)
+        engine = (build.ROOT / "ui" / "downloads.c").read_text(
+            encoding="utf-8")
+        self.assertNotIn("dl_store_free_bytes(",
+                         body(engine, "static void start_next("))
+        self.assertIn("free_read = dl_store_free_bytes();",
+                      body(engine, "static void free_worker("))
         # Its covers come through the thumbnail pool like any list's.
         self.assertIn("thumbs_client_frame(&thumbs);", view)
 
@@ -1315,10 +1351,13 @@ class BuildTests(unittest.TestCase):
         ui_dir = build.ROOT / "ui"
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")
         for name in ("tabbar.c", "tabbar.h", "tabs_logic.h", "view_settings.c",
-                     "view_settings.h", "settings_logic.h"):
+                     "view_settings.h", "settings_model.h",
+                     "settings_nav_logic.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
+        self.assertFalse((ui_dir / "settings_logic.h").exists())
         # Pure logic stays free of 3DS headers for the host tests.
-        for name in ("tabs_logic.h", "settings_logic.h", "player_logic.h"):
+        for name in ("tabs_logic.h", "settings_model.h",
+                     "settings_nav_logic.h", "player_logic.h"):
             source = (ui_dir / name).read_text(encoding="utf-8")
             self.assertNotIn("#include <3ds", source)
             self.assertNotIn("#include <citro", source)
@@ -1351,12 +1390,22 @@ class BuildTests(unittest.TestCase):
         done = app.index("done:")
         for call in ("view_player_exit();", "view_settings_exit();"):
             self.assertLess(app.index(call, done), app.index("ui_exit();", done))
-        # Settings holds what X, Y and SELECT did on the home view.
+        # Settings holds what X, Y and SELECT did on the home view: rows
+        # of its model, which main.c runs.
         settings = (ui_dir / "view_settings.c").read_text(encoding="utf-8")
-        for action in ("SETTINGS_ACTION_LANGUAGE", "SETTINGS_ACTION_RECONNECT",
-                       "SETTINGS_ACTION_PAIR"):
-            self.assertIn(action, settings)
-            self.assertIn("case " + action, app)
+        model = (ui_dir / "settings_model.h").read_text(encoding="utf-8")
+        self.assertIn("SETTINGS_EVENT_LANGUAGE", settings)
+        self.assertIn("case SETTINGS_EVENT_LANGUAGE:", app)
+        for row in ("SETTINGS_ID_LANGUAGE", "SETTINGS_ID_RECONNECT",
+                    "SETTINGS_ID_PAIR"):
+            self.assertIn("{ " + row + ",", model)
+            self.assertIn(row, app)
+        # The view draws by kind: no row is named in it but the language,
+        # which SELECT presses (6.5).
+        for row in ("SETTINGS_ID_SOUND", "SETTINGS_ID_AUTOSYNC",
+                    "SETTINGS_ID_RECONNECT", "SETTINGS_ID_PAIR",
+                    "SETTINGS_ID_MANAGER"):
+            self.assertNotIn(row, settings)
         style = (build.ROOT.parent / "docs" / "STYLES.md").read_text(
             encoding="utf-8")
         self.assertIn("### 5.12 Barra de pesta", style)
@@ -1423,8 +1472,8 @@ class BuildTests(unittest.TestCase):
                      "player_format_time(", "ui_parse_fitted(",
                      "player_sample_download(", "STR_PLAYER_FINISHED_TITLE",
                      "STR_UNTITLED", "STR_UNKNOWN_ARTIST",
-                     "artwork_draw_in(art, now_art_rect(), ART_SHADOW_OFF)",
-                     "artwork_draw_in(art, now_big_art_rect(), "
+                     "artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF)",
+                     "artwork_draw_in(art, now_big_art_rect(bar), "
                      "ART_SHADOW_OFF)"):
             self.assertIn(call, top)
         for copy in ("static float measure(", "%u:%02u", ">= 60"):
@@ -1436,6 +1485,83 @@ class BuildTests(unittest.TestCase):
         self.assertIn("ui_art_or(box,", artwork)
         theme = (ui_dir / "theme.h").read_text(encoding="utf-8")
         self.assertIn("ART_BIG = 216", theme)
+
+    def test_mini_player_on_the_top_screen(self):
+        import re
+        ui_dir = build.ROOT / "ui"
+        mini = (ui_dir / "top_mini.c").read_text(encoding="utf-8")
+        # It only draws the player's cover: asking it for another image
+        # would hold the next track up (5.18).
+        for call in ("artwork_request", "artwork_set_preview"):
+            self.assertNotIn(call, mini)
+        self.assertIn("artwork_draw_in(art, now_mini_cover_rect(panel), 0)",
+                      mini)
+        for call in ("ui_panel(panel)", "ui_parse_fitted(",
+                     "now_mini_text_w()", "STR_PLAYER_FINISHED_TITLE",
+                     "STR_UNTITLED", "STR_UNKNOWN_ARTIST", "ICON_PLAYING",
+                     "ICON_PAUSE", "COL_CLOROFILA", "COL_CAPA_ALTA"):
+            self.assertIn(call, mini)
+        # Nothing loose (1.5) and nothing that rolls or spins (8).
+        self.assertIsNone(re.search(r"0x[0-9A-Fa-f]{6}", mini))
+        self.assertIsNone(re.search(r"\b0\.(?!0f)\d+f\b", mini))
+        for call in ("ui_text_marquee(", "ui_loader(", "ui_spinner(",
+                     "C2D_DrawRect"):
+            self.assertNotIn(call, mini)
+        # Wired into the top screen, asking for a frame only while shown.
+        top = (ui_dir / "top.c").read_text(encoding="utf-8")
+        self.assertIn("top_shows_mini(mode, phase, top_detail_showing_page("
+                      "detail))", top)
+        self.assertIn("top_mini_draw(art, mini_rect(mode), spinning ? "
+                      "spinner_step() : -1);", top)
+        self.assertIn("top_mini_set(info);", top)
+        start = top.index("bool top_dirty(")
+        dirty = top[start:top.index("\n}\n", start)]
+        self.assertIn("(mini && top_mini_dirty(art))", dirty)
+        # Its corner on what it sits by: the card's cover, the manager's
+        # panel. Never over the whole biography.
+        start = top.index("static ui_rect mini_rect(")
+        place = top[start:top.index("\n}\n", start)]
+        for call in ("now_mini_panel_rect()",
+                     "now_mini_card_rect(strip_on ? RESULTS_CARD_Y"):
+            self.assertIn(call, place)
+        # The download spinner turns in it, in place of its icon, and at
+        # the centre only where it does not show.
+        draw = top[top.index("void top_draw("):]
+        self.assertIn("if (spinning && !mini)\n\t\tui_spinner(", draw)
+        mini_src = (ui_dir / "top_mini.c").read_text(encoding="utf-8")
+        self.assertIn("ui_spinner_mini(now_mini_icon_rect(panel), spin_step)",
+                      mini_src)
+        theme = (ui_dir / "theme.h").read_text(encoding="utf-8")
+        self.assertIn("SPINNER_MINI_CELL = 4", theme)
+        layout = (ui_dir / "now_layout.h").read_text(encoding="utf-8")
+        self.assertIn("now_mini_rect_at(SCREEN_TOP_W - SP_3, art_y + ART_SIZE)",
+                      layout)
+        self.assertIn("now_mini_rect_at(SCREEN_TOP_W - SP_4, SCREEN_H - SP_4)",
+                      layout)
+        self.assertNotIn("now_mini_page_rect", layout)
+        # The card's text is centred on the cover, or hangs from its top
+        # over the mini player; an artist's biography is a line shorter
+        # beside it.
+        top_now = (ui_dir / "top_now.c").read_text(encoding="utf-8")
+        self.assertIn("top ? now_detail_text_dy_top_at(art_y)", top_now)
+        self.assertIn("now_detail_text_dy_meta_at(", top_now)
+        card = (ui_dir / "top_detail.c").read_text(encoding="utf-8")
+        self.assertIn("top_now_draw_header(art, true, mini, art_y,", card)
+        self.assertIn("now_detail_bio_lines(mini)", card)
+        self.assertIn("mini != parsed_mini", card)
+        self.assertIn("top_detail_set_mini(top_shows_mini(TOP_DETAIL, phase, "
+                      "false));", top)
+        # The whole biography keeps its page; the view that scrolls it keeps
+        # the scroll inside it when the language note comes or goes.
+        self.assertIn("SCREEN_H - SP_3 - top };", card)
+        self.assertIn("visible != page_visible", card)
+        view = (ui_dir / "view_detail.c").read_text(encoding="utf-8")
+        self.assertIn("if (bio_scroll > bio_max)\n\t\tbio_scroll = bio_max;",
+                      view)
+        # The downloads manager's card makes room for it.
+        manager = (ui_dir / "view_downloads.c").read_text(encoding="utf-8")
+        self.assertIn("dlv_top_panel_rect(mini, bar)", manager)
+        self.assertIn("view_downloads_draw_top(mini, bar_on);", top)
 
     def test_session_start_up_runs_in_a_worker(self):
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")
@@ -1760,10 +1886,13 @@ class BuildTests(unittest.TestCase):
         wait_fn = thumbs[thumbs.index("void thumbs_wait(void)"):
                          thumbs.index("void thumbs_exit(void)")]
         self.assertIn("threadJoin(worker, U64_MAX);", wait_fn)
-        # Two threads may write the config file: it is locked.
+        # Two threads may write the config file: it is locked, reading,
+        # setting a key, taking one out, and clearing it.
         cfg = (build.ROOT / "platform3ds" / "cfg3ds.c").read_text(
             encoding="utf-8")
-        self.assertEqual(cfg.count("LightLock_Lock(&file_lock);"), 3)
+        self.assertEqual(cfg.count("LightLock_Lock(&file_lock);"), 4)
+        self.assertEqual(cfg.count("LightLock_Unlock(&file_lock);"),
+                         cfg.count("LightLock_Lock(&file_lock);"))
 
     def test_gitignore_keeps_romfs(self):
         ignore = (build.ROOT.parent / ".gitignore").read_text(encoding="utf-8")

@@ -158,6 +158,7 @@ AccessControlInfo:
    - ir:u
    - ir:USER
    - ldr:ro
+   - mcu::HWC
    - mic:u
    - ndm:u
    - news:u

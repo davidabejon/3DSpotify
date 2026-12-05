@@ -3,9 +3,11 @@
  *
  * Bottom screen: one list of what is downloading, queued, failed and on
  * the card, in sections (downloads_view_logic.h), with the covers as
- * thumbnails. A on a row: cancel what is queued or under way (a second A
+ * thumbnails. A on a row: cancel a track queued or under way (a second A
  * while "Press A again to cancel" shows), try a failed one again, or open
- * a downloaded track or album in the Home tab. X removes any row, asking
+ * a downloaded track, or an album or playlist downloaded or on its way
+ * (its tracks not on the card yet dimmed), in the Home tab. X removes (or
+ * cancels) any row, asking
  * the same way. Y pauses or resumes the whole queue. The stylus taps a row
  * to focus it, taps the focused one to act, and drags the list.
  *
@@ -19,6 +21,7 @@
 #define VIEW_DOWNLOADS_H
 
 #include "downloads_logic.h"
+#include "lang.h"
 #include "spclient.h"
 
 #include <3ds.h>
@@ -59,8 +62,16 @@ bool view_downloads_target_collection(char *uri, size_t len,
 bool view_downloads_dirty(void);
 void view_downloads_draw_bottom(void);
 
-/* The top screen while the manager shows. */
+/* How the queue is, in a word, as the card says it: the SD card full,
+ * paused, offline, downloading or nothing waiting. Also Settings'
+ * summary of its Downloads. */
+str_id view_downloads_queue_state(void);
+
+/* The top screen while the manager shows. With `mini` the card ends above
+ * the mini player (top_mini.h); top.c asks for the frame when it comes or
+ * goes, so view_downloads_top_dirty does not track it; nor the status bar
+ * (`bar`), under which the card starts lower. */
 bool view_downloads_top_dirty(void);
-void view_downloads_draw_top(void);
+void view_downloads_draw_top(bool mini, bool bar);
 
 #endif

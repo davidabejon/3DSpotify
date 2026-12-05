@@ -21,6 +21,9 @@ void cfg_dir(char *out, size_t outlen);
  * token, the cached avatar URL, and the UI preferences survive each other. */
 bool cfg_get(const char *key, char *out, size_t outlen);
 bool cfg_set(const char *key, const char *value);
+/* Takes `key` out of the file: an empty value is never written, so this is
+ * how a key goes (a list emptied in Settings). */
+bool cfg_remove(const char *key);
 
 /* cfg_set off the calling thread: rewriting the file on the SD card stalls
  * for a moment, which the main loop shows as a frozen frame. The value is
@@ -28,6 +31,8 @@ bool cfg_set(const char *key, const char *value);
  * cfg_get sees it at once. For preferences, whose write may fail
  * unnoticed; the refresh token keeps cfg_save_refresh_token. */
 void cfg_set_async(const char *key, const char *value);
+/* cfg_remove the same way: cfg_get finds nothing for `key` at once. */
+void cfg_remove_async(const char *key);
 /* Writes what is still queued and stops the writer. As the app closes. */
 void cfg_flush(void);
 

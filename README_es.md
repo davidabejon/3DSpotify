@@ -22,8 +22,10 @@ directamente a Spotify por HTTPS.
 > consola o tu configuración. Afecta igual a todos los clientes basados en
 > librespot; consulta
 > [librespot#1649](https://github.com/librespot-org/librespot/issues/1649).
-> Todavía no se conoce ninguna solución. Estoy trabajando para solucionarlo
-> o, al menos, encontrar una alternativa para las cuentas afectadas.
+> No se puede solucionar desde la app, porque depende del servicio de
+> Spotify. En el futuro, 3DSpotify también servirá como mando a distancia de
+> tu sesión de Spotify en otro dispositivo, y eso funcionará con todas las
+> cuentas.
 
 <div style="display: flex; gap: 10px">
   <img src="assets/playing.png" alt="Now playing" width="350">
@@ -145,7 +147,7 @@ pestañas, cada una con su icono:
 | Casa | **Inicio** | Tus playlists recientes, tus descargas y un atajo a la búsqueda. |
 | Lupa | **Búsqueda** | Los últimos resultados, la búsqueda en curso o su error. |
 | Ecualizador | **Reproducción** | La canción que suena, con sus controles. |
-| Engranaje | **Ajustes** | Idioma, descargas, volver a conectar y emparejar otra cuenta. |
+| Engranaje | **Ajustes** | Cuatro categorías: General (idioma, pestaña al abrir, la barra de estado, qué hace cerrar la tapa, borrar las búsquedas recientes), Reproducción (sonido estéreo o mono, calidad del streaming, temporizador de apagado), Descargas (el gestor, sincronizar al iniciar y calidad de las descargas) y Cuenta (volver a conectar, emparejar otra cuenta). |
 
 - Toca una pestaña para abrirla (se activa al levantar el lápiz dentro de ella).
 - **L/R** pasan a la pestaña anterior o siguiente desde cualquier pantalla; **ZL/ZR** (solo
@@ -156,13 +158,21 @@ pestañas, cada una con su icono:
 
 ### Pantalla superior
 
+- Una barra de estado arriba muestra a la izquierda la hora, la señal del Wi-Fi y los
+  auriculares cuando están puestos; en el centro, los minutos que le quedan al
+  temporizador de apagado y cuántas descargas esperan; y a la derecha la batería (su
+  nivel, el porcentaje cuando la consola lo da, un rayo mientras carga, ámbar y luego rojo
+  cuando queda poca). Todo lo demás baja
+  bajo ella. Se quita en **Ajustes → General → Barra de estado** y la pantalla superior
+  queda como antes.
 - Sin nada sonando, o tras un error de reproducción, todas las pestañas
   muestran el logo.
 - Mientras una pista carga, suena (también en pausa) o acaba de terminar,
-  **Inicio**, **Búsqueda** y **Ajustes** muestran la ficha de lo que suena:
-  carátula, título, artista, álbum, el tiempo y la barra de progreso con la
-  descarga por delante. La pestaña **Reproducción** muestra la carátula en
-  grande.
+  **Inicio** y **Búsqueda** muestran la ficha de lo que suena: carátula, título,
+  artista, álbum, el tiempo y la barra de progreso con la descarga por delante.
+  La pestaña **Reproducción** muestra la carátula en grande.
+- **Ajustes** muestra tu cuenta y los créditos en su primera página, suene lo que
+  suene; en las demás, dónde estás y qué hace la opción resaltada.
 - Mientras hay una búsqueda en curso, la pestaña **Búsqueda** añade encima
   del logo o de la ficha una burbuja flotante «Buscando…» con el indicador de
   carga.
@@ -174,6 +184,12 @@ pestañas, cada una con su icono:
   con los tipos de resultado y cuántos hay de cada uno, con el que está en pantalla
   resaltado, y debajo la ficha del resultado resaltado (su portada o retrato llega
   cuando te paras un momento en él).
+- Con un detalle, una vista previa, una página de Ajustes o el gestor de descargas en la
+  pantalla superior, si suena algo, un mini reproductor en la esquina inferior derecha muestra la carátula, el
+  título, el artista, si está en pausa y el progreso; mientras carga una pista, el spinner
+  de carga gira dentro de él en lugar de en el centro de la pantalla. La biografía
+  completa de un artista, una página para leer, no lo lleva. No es un control: pausar y
+  saltar se hace en **Reproducción**.
 
 ### Inicio
 
@@ -286,11 +302,22 @@ Desde una canción puedes abrir su detalle y, desde ahí, el de su artista y su 
   suena, una radio a partir de ella. El botón de descarga dice dónde está la canción:
   **Descargar**, **En cola**, **Descargando 42%**, **Reintentar descarga**, **Borrar
   descarga** (pulsa **A** dos veces) o **Descargado** si llegó con un álbum o una playlist
-  (se borra con ellos).
+  (se borra con ellos). Abierta desde ese álbum o playlist descargado, dice **Borrar de esta
+  descarga** (pulsa **A** dos veces): la canción sale de esa descarga, y de la SD si nada más
+  la guarda, y al sincronizar no vuelve.
 - **Álbum y playlist:** encima de la lista, el botón **Descargar álbum** / **Descargar
-  playlist** los descarga enteros; se llega subiendo desde la primera canción. Después
-  muestra el progreso («Descargando 8 de 12») y **Descargado**, que abre la copia
-  descargada.
+  playlist** los descarga enteros; se llega subiendo desde la primera canción. Ya
+  descargados, en su lugar salen dos botones (izquierda/derecha para pasar de uno a otro):
+  a la izquierda, el progreso («Descargando 8 de 12») y después cómo está la copia frente a
+  Spotify, y a la derecha **Borrar** (pulsa **A** dos veces), que borra la descarga entera.
+  Una playlist descargada (también «Canciones que te gustan») se comprueba contra Spotify en
+  segundo plano al abrirla con conexión: si se añadieron o quitaron canciones desde otro
+  sitio, una burbuja lo dice, el botón izquierdo dice **Sincronizar (+3 -1)** (faltan 3, sobra
+  1) y la pantalla superior da los mismos números. **Sincronizar** descarga solo las que
+  faltan, cada una en su sitio, borra las que ya no están (pidiendo una segunda **A** si va a
+  borrar) y reintenta las que fallaron; si no hay nada, dice **Sincronizada**. Los álbumes
+  dicen **Descargado**. Sin conexión, **Sincronizar** está deshabilitado y **Borrar** sigue
+  funcionando.
 - **Álbum:** sus pistas, numeradas. **Artista:** sus canciones populares y, debajo, su
   discografía (álbumes, sencillos y EP, recopilatorios); A sobre un lanzamiento abre el
   álbum. El botón de la cabecera «Canciones populares» muestra la biografía entera en la
@@ -332,12 +359,15 @@ la SD y escuchar sin conexión.
   usar la red para su audio.
 - **Inicio → Descargas:** tus álbumes y playlists descargados y después las canciones
   sueltas, lo más reciente primero. Abre un álbum o una playlist para reproducirlo; las
-  canciones que aún no están descargadas salen atenuadas y se saltan. Su botón **Borrar
-  descarga** (pulsa **A** dos veces) lo borra.
-- **Ajustes → Descargas** (el gestor): todas las descargas por estado (en curso, en cola,
+  canciones que aún no están descargadas salen atenuadas y se saltan. Con conexión tiene
+  los mismos botones **Sincronizar** y **Borrar** que su detalle; sin conexión, un botón
+  **Borrar descarga** (pulsa **A** dos veces) lo borra.
+- **Ajustes → Descargas → Gestor de descargas**: todas las descargas por estado (en curso, en cola,
   con error, descargadas), con el espacio ocupado y el libre en la SD.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
-    cancela una descarga en cola o en curso, reintenta una con error o abre una descargada.
+    cancela una canción en cola o en curso, reintenta una con error o abre una descargada.
+    Un álbum o playlist que aún se descarga también se abre: sus canciones que faltan salen
+    sombreadas y se van activando según llegan.
   - <span style="background-color: #3FA2FF; color: black; padding: 2px 4px; border-radius: 2px;">X</span>
     borra la fila resaltada.
   - Cancelar y borrar piden una segunda pulsación del mismo botón.
@@ -365,13 +395,46 @@ Wi-Fi se va mientras la usas, sin cortar lo que suena desde la SD.
 
 ### Ajustes
 
-- **Idioma** — muestra el idioma actual y lo cambia (también con **SELECT** desde cualquier pestaña).
-- **Descargas** — abre el gestor de descargas ([Descargas](#descargas)); dice cuántas
-  esperan.
-- **Volver a conectar** — vuelve a abrir la sesión con la credencial guardada.
-- **Emparejar otra cuenta** — empieza el emparejamiento con un código nuevo.
+La primera página tiene cuatro categorías: General y Reproducción dicen lo que contienen,
+Descargas y Cuenta cómo están (lo que hay en cola, la cuenta o «Sin conexión»). Ábrelas con **A** o
+tocándolas; en cada página, la pantalla superior explica qué hace la opción resaltada.
 
-Elige con arriba/abajo y **A**, o tocando el botón. Volver a conectar con conexión y emparejar detienen la reproducción. **B** vuelve a la pestaña Inicio.
+- **General → Idioma** — el idioma de la app (también con **SELECT** desde cualquier
+  pestaña).
+- **General → Pestaña al abrir** — Inicio (por defecto), Búsqueda o Reproducción.
+- **General → Barra de estado** — un interruptor, encendido por defecto: la hora, la
+  batería y el Wi-Fi arriba de la pantalla superior. Apagado, no se lee nada para ella y la
+  pantalla superior queda como antes.
+- **General → Al cerrar la tapa** — con música: seguir sonando con las pantallas apagadas
+  (por defecto; solo con auriculares) o entrar en reposo como cualquier juego, que para la
+  música hasta abrirla.
+- **General → Borrar búsquedas recientes** — vacía la lista que ofrece la pestaña
+  Búsqueda (pulsa **A** dos veces).
+- **Reproducción → Salida de sonido** — estéreo (por defecto) o mono, con los dos canales
+  mezclados en cada altavoz; cambia al momento y se recuerda.
+- **Reproducción → Calidad del streaming** — Baja (96 kbps), Normal (160, por defecto) o
+  Alta (320), desde la siguiente canción.
+- **Reproducción → Temporizador de apagado** — no, 15 o 30 minutos, 1 hora o al acabar la
+  canción: entonces la música se pausa y, con la tapa cerrada, la consola entra en reposo.
+  La fila cuenta los minutos que quedan.
+- **Descargas → Gestor de descargas** — abre el gestor de descargas
+  ([Descargas](#descargas)); dice cuántas esperan, o cómo está la cola.
+- **Descargas → Sincronizar al iniciar** — un interruptor, desactivado por defecto.
+  Activado, la primera vez que la app tiene conexión revisa contra Spotify todas las
+  playlists descargadas (también «Canciones que te gustan») en segundo plano, una a una,
+  y sincroniza las que cambiaron como haría **Sincronizar**: descarga las nuevas, borra
+  las que ya no están (sin preguntar) y reintenta las que fallaron. Una burbuja lo dice si
+  sincronizó alguna.
+- **Descargas → Calidad de las descargas** — las mismas opciones, para las descargas que
+  empiecen desde entonces; lo que ya está en la SD no cambia.
+- **Cuenta → Volver a conectar** — vuelve a abrir la sesión con la credencial guardada.
+- **Cuenta → Emparejar otra cuenta** — empieza el emparejamiento con un código nuevo.
+
+Muévete con arriba/abajo y pulsa **A**, o toca una opción; **B**, o el botón **<** junto al nombre de la
+página, sube un nivel (desde la primera página, a Inicio). Una elección (idioma, sonido)
+abre sus opciones; izquierda/derecha sobre ella pasan a la anterior o la siguiente sin
+abrirlas. Volver a conectar con conexión y emparejar detienen la reproducción: si suena
+música, piden una segunda **A**.
 
 ## Probes
 
@@ -392,6 +455,8 @@ anteriores (por ejemplo, los últimos probes usan el token que guarda
 | `probe_play` | Una canción de principio a fin: clave de audio, descarga, descifrado y reproducción. |
 | `probe_search` | La búsqueda por tipos mediante el servicio del web player de Spotify: cómo encontrar el hash de sus consultas en open.spotify.com, las cabeceras que acepta, la forma y los tiempos de cada tipo de resultado, un hash caducado, y la búsqueda de siempre para comparar. Escribe `probe_search.log` y las respuestas (`probe_search_*.json`, con el nombre de usuario tapado) junto al `.3dsx`. |
 | `probe_artist` | Lo que traen los metadatos de un artista para su detalle: tamaño y campos de la respuesta, la biografía, los álbumes, sencillos y recopilatorios con sus nombres, fechas y orden, y dos posibles fuentes de oyentes mensuales con sus tiempos. Lee hasta tres artistas más de `probe_artist.txt` (un id, URI o enlace por línea). Escribe `probe_artist.log` y las respuestas (`probe_artist_*.json`, `probe_artist_1_metadata.bin`, con el nombre de usuario tapado) junto al `.3dsx`. |
+| `probe_sync` | Lo que necesita sincronizar una playlist descargada: su revisión y si cambia con el contenido, lo que cuesta su lista de pistas entera en una petición y por páginas, la lista contra el índice de descargas, y borrar un fichero descargado mientras está abierto (sobre una copia). Lee la playlist de `probe_sync.txt` (una URI o enlace, o `liked`); sin él, la primera playlist descargada. Pide editarla en otro dispositivo y vuelve a medir. Escribe `probe_sync.log` junto al `.3dsx`. |
+| `probe_status` | Lo que lee la barra de estado, una vez por segundo y con sus tiempos: la hora, el nivel de batería, la carga y el cargador de `ptm`, el porcentaje de batería del MCU (si `mcu::HWC` se abre), la intensidad del Wi-Fi y el estado de AC, y los auriculares. **A** marca el log, **START** sale. Escribe `sdmc:/3ds/3DSpotify/probe_status.log`. |
 
 Compila uno con `--app`, por ejemplo:
 

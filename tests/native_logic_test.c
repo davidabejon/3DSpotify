@@ -30,9 +30,14 @@
 #include "search_path.h"
 #include "search_results.h"
 #include "spinner_logic.h"
+#include "status_layout.h"
+#include "status_logic.h"
 #include "stream_chunks.h"
+#include "sync_logic.h"
+#include "autosync_logic.h"
 #include "spotify_id.h"
-#include "settings_logic.h"
+#include "settings_nav_logic.h"
+#include "settings_top_layout.h"
 #include "tabs_logic.h"
 #include "text_compose.h"
 #include "text_fit.h"
@@ -623,6 +628,30 @@ static void test_meta_parse_playlist(void)
 	sp_parse_playlist(body.p, body.len, pl_uri, 0, &pl);
 	assert(pl.track_count == 0 && pl.items == 0 && pl.total_tracks == 1275);
 
+	/* The same answer as gids: tracks only, in order, no page limit. */
+	static uint8_t gids[40][16];
+	int count = 0, read = 0, total = 0;
+	sp_parse_playlist_gids(body.p, body.len, gids, 40, &count, &read,
+	                       &total);
+	assert(count == 28 && read == 30 && total == 1275);
+	uint8_t want[16];
+	assert(sp_gid_from_id("0000000000000000000003", want));
+	assert(memcmp(gids[1], want, 16) == 0);
+	assert(sp_gid_from_id("0000000000000000000029", want));
+	assert(memcmp(gids[27], want, 16) == 0);
+	/* Full: reading stops, and `items` says where the next range starts.
+	 * A second answer appends after what the first gave. */
+	count = 0;
+	sp_parse_playlist_gids(body.p, body.len, gids, 5, &count, &read, NULL);
+	assert(count == 5 && read == 7);
+	sp_parse_playlist_gids(body.p, body.len, gids, 8, &count, &read,
+	                       &total);
+	assert(count == 8 && read == 5 && total == 1275);
+	assert(sp_gid_from_id("0000000000000000000000", want));
+	assert(memcmp(gids[5], want, 16) == 0);
+	assert(sp_gid_from_id("0000000000000000000004", want));
+	assert(memcmp(gids[7], want, 16) == 0);
+
 	/* The DJ: lexicon format attributes and no items. */
 	static uint8_t fa_s[64], dj_attrs_s[160], dj_s[200];
 	pb fa, dj_attrs, dj;
@@ -1209,6 +1238,9 @@ static void test_now_detail_block(void)
 	       Y + (ART_SIZE - (T + SP_1 + 2 * B)) / 2 - SP_3);
 	assert(now_detail_text_dy_at(T, B, 2, Y) ==
 	       now_detail_text_dy_meta_at(T, B, 2, M, 0, Y));
+	/* Over the mini player the block hangs from the cover's top: its
+	 * title's line starts on it, whatever the block holds. */
+	assert(now_detail_text_dy_top_at(Y) == Y - SP_3);
 	/* Listeners and five lines of biography: 120 px, which the cover's
 	 * height always holds. */
 	int h = now_detail_block_h(T, B, 1, M, 5);
@@ -1413,13 +1445,13 @@ static void test_detail_stack(void)
 
 static void test_detail_buttons(void)
 {
-	/* The Settings geometry: four full-width buttons of TOUCH_MIN under
-	 * the tab bar, SP_3 apart, clear of the button bar. */
+	/* Four full-width buttons of TOUCH_MIN under the tab bar, SP_3
+	 * apart, clear of the button bar. */
 	assert(DETAIL_BUTTON_COUNT == 4);
 	for (int i = 0; i < DETAIL_BUTTON_COUNT; i++) {
 		ui_rect r = detail_button_rect(i);
-		ui_rect s = settings_item_rect(i);
-		assert(r.x == s.x && r.y == s.y && r.w == s.w && r.h == s.h);
+		assert(r.x == SP_2 && r.w == SCREEN_BOTTOM_W - 2 * SP_2);
+		assert(r.y == TAB_H + SP_3 + i * (TOUCH_MIN + SP_3));
 		assert(r.h >= TOUCH_MIN);
 		/* Its shadow, or its pressed shift, clear of the button bar. */
 		assert(r.y + r.h + SHADOW_OFF + PRESS_SHIFT <= detail_hints_rect().y);
@@ -1478,66 +1510,137 @@ static void test_detail_buttons(void)
 	assert(detail_focus_move(DETAIL_BUTTON_ARTIST, 0, all) ==
 	       DETAIL_BUTTON_ARTIST);
 
-	/* An album's list and the button over it: up from the first row only,
-	 * down back to the list; a disabled button never holds the focus. */
-	assert(detail_header_focus(false, 0, -1, true));
-	assert(!detail_header_focus(false, 1, -1, true));
-	assert(!detail_header_focus(false, 0, 1, true));
-	assert(!detail_header_focus(false, 0, -1, false));
-	assert(detail_header_focus(true, 0, -1, true));
-	assert(detail_header_focus(true, 3, 0, true));
-	assert(!detail_header_focus(true, 0, 1, true));
-	assert(!detail_header_focus(true, 0, 0, false));
+	/* An album's list and the buttons over it: up from the first row only,
+	 * to the left one when it acts, else the right; left and right between
+	 * them; down back to the list; a disabled button never holds the
+	 * focus. */
+	const bool both[HEADER_SLOTS] = { true, true };
+	const bool left[HEADER_SLOTS] = { true, false };
+	const bool right[HEADER_SLOTS] = { false, true };
+	const bool neither[HEADER_SLOTS] = { false, false };
+	assert(detail_header_focus(HEADER_NONE, 0, 0, -1, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_NONE, 0, 0, -1, right) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_NONE, 0, 0, -1, neither) ==
+	       HEADER_NONE);
+	assert(detail_header_focus(HEADER_NONE, 1, 0, -1, both) == HEADER_NONE);
+	assert(detail_header_focus(HEADER_NONE, 0, 0, 1, both) == HEADER_NONE);
+	assert(detail_header_focus(HEADER_NONE, 0, 1, 0, both) == HEADER_NONE);
+	assert(detail_header_focus(HEADER_LEFT, 0, 1, 0, both) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, -1, 0, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 1, 0, both) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_LEFT, 0, -1, 0, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, -1, 0, right) ==
+	       HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_LEFT, 0, 0, -1, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_LEFT, 3, 0, 0, both) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 0, 1, both) == HEADER_NONE);
+	/* The focused one turned disabled: the other, or the list. */
+	assert(detail_header_focus(HEADER_LEFT, 0, 0, 0, right) == HEADER_RIGHT);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 0, 0, left) == HEADER_LEFT);
+	assert(detail_header_focus(HEADER_LEFT, 0, 0, 0, neither) ==
+	       HEADER_NONE);
+
+	/* One button at full width, or two: 8..208 and 216..312, e2 apart. */
+	ui_rect whole = list_lead_button_rect(0);
+	ui_rect one = detail_header_rect(HEADER_LEFT, false, 0);
+	assert(one.x == whole.x && one.w == whole.w && one.y == whole.y);
+	ui_rect l = detail_header_rect(HEADER_LEFT, true, 0);
+	ui_rect r = detail_header_rect(HEADER_RIGHT, true, 0);
+	assert(l.x == 8 && l.x + l.w == 208 && r.x == 216 && r.x + r.w == 312);
+	assert(l.y == whole.y && r.y == whole.y && l.h == TOUCH_MIN &&
+	       r.h == TOUCH_MIN);
+	assert(detail_header_hit(l.x + 1, l.y + 1, true, 0, both) == HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, both) ==
+	       HEADER_RIGHT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, left) == HEADER_NONE);
+	assert(detail_header_hit(210, l.y + 1, true, 0, both) == HEADER_NONE);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, left) ==
+	       HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, right) ==
+	       HEADER_NONE);
+	/* They scroll with the rows: 20 px down the list, 20..52, and only
+	 * the part below the tab bar answers; a row further, out of reach. */
+	ui_rect moved = detail_header_rect(HEADER_LEFT, true, 20);
+	assert(moved.y == l.y - 20);
+	assert(detail_header_hit(10, TAB_H + 1, true, 20, both) == HEADER_LEFT);
+	assert(detail_header_hit(10, TAB_H - 1, true, 20, both) == HEADER_NONE);
+	assert(detail_header_hit(10, 10, true, LIST_PITCH, both) == HEADER_NONE);
 }
 
-/* The list under an album's or playlist's download button: three rows
- * where the results have four, the same pitch, the same edges. */
+/* The list led by an album's or playlist's download buttons: they take
+ * the first slot and scroll away with the rows, so the list has three
+ * rows at the top and four once it moves; the same pitch, the same edges. */
 static void test_list_frames(void)
 {
 	list_frame full = list_frame_full();
-	list_frame under = list_frame_under_button();
-	assert(full.top == TAB_H && full.rows == RESULTS_PER_PAGE);
-	ui_rect button = list_header_button_rect();
-	assert(button.y == TAB_H + SP_1 && button.h == TOUCH_MIN);
+	list_frame led = list_frame_led();
+	assert(full.top == TAB_H && full.rows == RESULTS_PER_PAGE &&
+	       full.lead == 0);
+	assert(led.top == TAB_H && led.rows == RESULTS_PER_PAGE &&
+	       led.lead == 1);
+	/* The buttons, 40..72, inside the lead slot (36..77). */
+	ui_rect button = list_lead_button_rect(0);
+	ui_rect slot = list_row_rect_in(led, 0);
+	assert(button.y == 40 && button.h == TOUCH_MIN);
 	assert(button.x == SP_2 && button.w == SCREEN_BOTTOM_W - 2 * SP_2);
-	assert(under.top == button.y + button.h + SP_1);
-	assert(under.rows == 3);
-	/* The rows: 76..117, 121..162, 166..207, clear of the button bar. */
-	assert(list_row_rect_in(under, 0).y == 76);
-	ui_rect last = list_row_rect_in(under, under.rows - 1);
-	assert(last.y == 166 && last.y + last.h <= SCREEN_H - BAR_H - SP_1);
+	assert(button.y >= slot.y && button.y + button.h <= slot.y + slot.h);
+	assert(list_lead_button_rect(LIST_PITCH).y == button.y - LIST_PITCH);
+	/* The rows: 81..122, 126..167, 171..212, clear of the button bar;
+	 * a slot down, row 0 where the results' first row is. */
+	assert(list_row_at_in(led, 0, 0).y == 81);
+	ui_rect last = list_row_at_in(led, 2, 0);
+	assert(last.y == 171 && last.y + last.h <= SCREEN_H - BAR_H - SP_1);
+	assert(list_row_at_in(led, 0, LIST_PITCH).y == list_row_rect(0).y);
 	/* The full frame is the one the functions without a frame use. */
 	for (int i = 0; i < RESULTS_PER_PAGE; i++) {
 		ui_rect a = list_row_rect(i), b = list_row_rect_in(full, i);
 		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+		ui_rect c = list_row_at_in(full, i, 0);
+		assert(a.y == c.y);
 	}
-	/* Ten tracks: seven rows of scroll under the button, six without. */
-	assert(list_max_scroll_in(under, 10) == 7 * LIST_PITCH);
+	/* Ten tracks: seven slots of scroll with the lead, six without. */
+	assert(list_max_scroll_in(led, 10) == 7 * LIST_PITCH);
 	assert(list_max_scroll(10) == 6 * LIST_PITCH);
-	assert(list_max_scroll_in(under, 3) == 0);
-	/* A touch on the button is not a row, nor the start of a drag. */
-	assert(!list_area_contains_in(under, 10, button.y + 1));
-	assert(list_hit_row_in(under, 10, button.y + 1, 0, 10) == -1);
-	assert(list_hit_row_in(under, 10, 80, 0, 10) == 0);
-	assert(list_hit_row_in(under, 10, 170, 0, 10) == 2);
-	assert(list_hit_row_in(under, 10, 170, LIST_PITCH, 10) == 3);
-	/* Whole rows, and the buttons' realignment, in three. */
+	assert(list_max_scroll_in(led, 3) == 0);
+	assert(list_max_scroll_in(led, 4) == LIST_PITCH);
+	/* A touch on the buttons is not a row, but a drag may start there. */
+	assert(list_area_contains_in(led, 10, button.y + 1));
+	assert(list_hit_row_in(led, 10, button.y + 1, 0, 10) == -1);
+	assert(list_hit_row_in(led, 10, 85, 0, 10) == 0);
+	assert(list_hit_row_in(led, 10, 175, 0, 10) == 2);
+	assert(list_hit_row_in(led, 10, 175, LIST_PITCH, 10) == 3);
+	/* Whole rows: three at the top, four a slot down. */
 	int from, to;
-	list_full_rows_in(under, 0, 10, &from, &to);
+	list_full_rows_in(led, 0, 10, &from, &to);
 	assert(from == 0 && to == 2);
-	assert(list_row_whole_in(under, 2, 0, 10));
-	assert(!list_row_whole_in(under, 3, 0, 10));
-	assert(list_align_in(under, 0, 5, 10) == 3);
-	assert(list_align_in(under, 0, 1, 10) == 0);
+	list_full_rows_in(led, LIST_PITCH, 10, &from, &to);
+	assert(from == 0 && to == 3);
+	assert(list_row_whole_in(led, 2, 0, 10));
+	assert(!list_row_whole_in(led, 3, 0, 10));
+	assert(list_row_whole_in(led, 3, LIST_PITCH, 10));
+	/* The buttons' realignment counts the lead; the first row brings it
+	 * into view. */
+	assert(list_align_in(led, 0, 5, 10) == 3);
+	assert(list_align_in(led, 0, 1, 10) == 0);
+	assert(list_align_in(led, 3 * LIST_PITCH, 3, 10) == 3);
+	assert(list_align_in(led, 3 * LIST_PITCH, 0, 10) == 0);
+	assert(list_align_in(full, 3 * LIST_PITCH, 0, 10) == 0);
+	assert(list_align_in(full, 0, 5, 10) == 2);
+	/* The first row on screen, from the first slot. */
+	assert(list_first_row_in(led, 0) == 0);
+	assert(list_first_row_in(led, 1) == 0);
+	assert(list_first_row_in(led, 3) == 2);
+	assert(list_first_row_in(full, 3) == 3);
 	list_drag d;
 	list_drag_begin(&d, 150, 0);
-	assert(list_drag_scroll_in(under, &d, -400, 10) == 7 * LIST_PITCH);
-	/* The scroll indicator runs between the button and the button bar. */
-	ui_rect track = list_scroll_track_in(under);
-	assert(track.y == under.top && track.y + track.h == SCREEN_H - BAR_H);
-	ui_rect thumb = list_scroll_thumb_in(under, 7 * LIST_PITCH, 10);
+	assert(list_drag_scroll_in(led, &d, -400, 10) == 7 * LIST_PITCH);
+	/* The scroll indicator runs between the bars, the lead counted. */
+	ui_rect track = list_scroll_track_in(led);
+	assert(track.y == TAB_H && track.y + track.h == SCREEN_H - BAR_H);
+	ui_rect thumb = list_scroll_thumb_in(led, 7 * LIST_PITCH, 10);
 	assert(thumb.y + thumb.h == track.y + track.h);
-	assert(list_scroll_thumb_in(under, 0, 3).h == track.h);
+	assert(list_scroll_thumb_in(led, 0, 3).h == track.h);
+	assert(list_scroll_thumb_in(led, 0, 4).h < track.h);
 }
 
 /* What the download buttons say and do, from where the download is. */
@@ -1588,9 +1691,10 @@ static void test_downloads_manager_list(void)
 
 	/* In progress: a1. Queued: the collection being resolved, the album
 	 * that waits (for q1), then q2 on its own: q1 is the album's row.
-	 * Failed: f1. Downloaded, newest first: d1 (300), the playlist (250),
-	 * d2 (104), lone (50); p1 and p2 are the playlist's row, and d1 is a
-	 * row of its own, since its album still waits. */
+	 * Failed: f1. Downloaded, newest first: the playlist (250), d2 (104),
+	 * lone (50); p1 and p2 are the playlist's row, and d1 the album's,
+	 * although the album still waits: a collection's tracks never show
+	 * loose while the rest of it downloads. */
 	struct { int kind, section, index; } want[] = {
 		{ DLV_HEADER, DLV_SEC_ACTIVE, DLV_SEC_ACTIVE },
 		{ DLV_TRACK, DLV_SEC_ACTIVE, 5 },
@@ -1601,7 +1705,6 @@ static void test_downloads_manager_list(void)
 		{ DLV_HEADER, DLV_SEC_FAILED, DLV_SEC_FAILED },
 		{ DLV_TRACK, DLV_SEC_FAILED, 2 },
 		{ DLV_HEADER, DLV_SEC_DONE, DLV_SEC_DONE },
-		{ DLV_TRACK, DLV_SEC_DONE, 3 },
 		{ DLV_COLL, DLV_SEC_DONE, 1 },
 		{ DLV_TRACK, DLV_SEC_DONE, 4 },
 		{ DLV_TRACK, DLV_SEC_DONE, 8 },
@@ -1614,11 +1717,11 @@ static void test_downloads_manager_list(void)
 		assert(l.entries[i].index == want[i].index);
 	}
 	assert(l.rows[DLV_SEC_ACTIVE] == 1 && l.rows[DLV_SEC_QUEUED] == 3 &&
-	       l.rows[DLV_SEC_FAILED] == 1 && l.rows[DLV_SEC_DONE] == 4);
+	       l.rows[DLV_SEC_FAILED] == 1 && l.rows[DLV_SEC_DONE] == 3);
 	/* Headers and rows one under the other. */
 	assert(l.entries[0].y == 0 && l.entries[1].y == DLV_HEADER_H);
 	assert(l.entries[2].y == DLV_HEADER_H + LIST_PITCH);
-	assert(l.height == 4 * DLV_HEADER_H + 9 * LIST_PITCH);
+	assert(l.height == 4 * DLV_HEADER_H + 8 * LIST_PITCH);
 
 	/* The focus skips the headers and stops at the ends. */
 	bool bumped;
@@ -1627,9 +1730,9 @@ static void test_downloads_manager_list(void)
 	assert(dlv_move(&l, 5, 1, &bumped) == 7);
 	assert(dlv_move(&l, 3, -1, &bumped) == 1);
 	assert(dlv_move(&l, 1, -1, &bumped) == 1 && bumped);
-	assert(dlv_move(&l, 12, 1, &bumped) == 12 && bumped);
+	assert(dlv_move(&l, 11, 1, &bumped) == 11 && bumped);
 	assert(dlv_clamp_focus(&l, 6) == 7);
-	assert(dlv_clamp_focus(&l, 99) == 12);
+	assert(dlv_clamp_focus(&l, 99) == 11);
 	assert(dlv_clamp_focus(&l, -3) == 1);
 
 	/* Scrolling: the first row of a section brings its header; the list
@@ -1637,9 +1740,9 @@ static void test_downloads_manager_list(void)
 	int max = dlv_max_scroll(&l);
 	assert(max == SP_1 + l.height - dlv_view_h());
 	assert(dlv_scroll_to(&l, 1, 200) == 0);
-	int s = dlv_scroll_to(&l, 12, 0);
+	int s = dlv_scroll_to(&l, 11, 0);
 	assert(s == max);
-	assert(dlv_row_whole(&l, 12, s) && !dlv_row_whole(&l, 1, s));
+	assert(dlv_row_whole(&l, 11, s) && !dlv_row_whole(&l, 1, s));
 	s = dlv_scroll_to(&l, 7, max);
 	assert(s == l.entries[6].y);
 	assert(dlv_clamp_scroll(&l, -5) == 0 && dlv_clamp_scroll(&l, 9999) == max);
@@ -1702,10 +1805,16 @@ static void test_downloads_manager_list(void)
 	assert(strcmp(text, "1.0 GB") == 0);
 
 	/* The manager's top screen is Settings' in another mode. */
-	assert(top_mode_with_manager(TOP_ABOUT, true) == TOP_DOWNLOADS);
-	assert(top_mode_with_manager(TOP_ABOUT, false) == TOP_ABOUT);
-	assert(top_mode_with_manager(TOP_DETAIL, true) == TOP_DETAIL);
-	assert(top_mode_with_manager(TOP_NOW_CARD, true) == TOP_NOW_CARD);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_MANAGER) ==
+	       TOP_DOWNLOADS);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_ROOT) == TOP_ABOUT);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_PAGE) ==
+	       TOP_SETTINGS);
+	/* A detail, or another tab, keeps its own. */
+	assert(top_mode_in_settings(TOP_DETAIL, TOP_SETTINGS_MANAGER) ==
+	       TOP_DETAIL);
+	assert(top_mode_in_settings(TOP_NOW_CARD, TOP_SETTINGS_PAGE) ==
+	       TOP_NOW_CARD);
 }
 
 static void test_offline_rows(void)
@@ -1850,32 +1959,92 @@ static void test_offline_owner(void)
 
 static void test_download_buttons(void)
 {
-	assert(dl_track_button(false, DL_DONE, true) == DL_BUTTON_DOWNLOAD);
-	assert(dl_track_button(true, DL_QUEUED, true) == DL_BUTTON_QUEUED);
-	assert(dl_track_button(true, DL_ACTIVE, false) == DL_BUTTON_PROGRESS);
-	assert(dl_track_button(true, DL_FAILED, true) == DL_BUTTON_RETRY);
-	assert(dl_track_button(true, DL_DONE, true) == DL_BUTTON_REMOVE);
-	/* On the card for an album only: removed with the album. */
-	assert(dl_track_button(true, DL_DONE, false) == DL_BUTTON_HELD);
+	for (int in = 0; in < 2; in++) {
+		/* Opened from a collection that holds it or not, the same until
+		 * it is on the card for collections only. */
+		assert(dl_track_button(false, DL_DONE, true, in) ==
+		       DL_BUTTON_DOWNLOAD);
+		assert(dl_track_button(false, DL_DONE, false, in) ==
+		       DL_BUTTON_DOWNLOAD);
+		assert(dl_track_button(true, DL_QUEUED, true, in) ==
+		       DL_BUTTON_QUEUED);
+		assert(dl_track_button(true, DL_QUEUED, false, in) ==
+		       DL_BUTTON_QUEUED);
+		assert(dl_track_button(true, DL_ACTIVE, false, in) ==
+		       DL_BUTTON_PROGRESS);
+		assert(dl_track_button(true, DL_FAILED, true, in) ==
+		       DL_BUTTON_RETRY);
+		assert(dl_track_button(true, DL_FAILED, false, in) ==
+		       DL_BUTTON_RETRY);
+		/* On its own too: off the card, as before. */
+		assert(dl_track_button(true, DL_DONE, true, in) == DL_BUTTON_REMOVE);
+	}
+	/* On the card for an album only: removed with the album, or out of
+	 * the one it was opened from. */
+	assert(dl_track_button(true, DL_DONE, false, false) == DL_BUTTON_HELD);
+	assert(dl_track_button(true, DL_DONE, false, true) ==
+	       DL_BUTTON_REMOVE_FROM);
 	assert(dl_button_enabled(DL_BUTTON_DOWNLOAD));
 	assert(dl_button_enabled(DL_BUTTON_RETRY));
 	assert(dl_button_enabled(DL_BUTTON_REMOVE));
+	assert(dl_button_enabled(DL_BUTTON_REMOVE_FROM));
 	assert(!dl_button_enabled(DL_BUTTON_QUEUED));
 	assert(!dl_button_enabled(DL_BUTTON_PROGRESS));
 	assert(!dl_button_enabled(DL_BUTTON_HELD));
 
-	assert(dl_collection_button(false, false, 0, 0) ==
-	       DL_COLL_BUTTON_DOWNLOAD);
-	assert(dl_collection_button(true, false, 0, 0) ==
-	       DL_COLL_BUTTON_WAITING);
-	/* Waiting to be resolved again wins over what the index holds. */
-	assert(dl_collection_button(true, true, 12, 12) ==
-	       DL_COLL_BUTTON_WAITING);
-	assert(dl_collection_button(false, true, 8, 12) ==
-	       DL_COLL_BUTTON_PROGRESS);
-	assert(dl_collection_button(false, true, 12, 12) ==
-	       DL_COLL_BUTTON_DONE);
-	assert(dl_collection_button(false, true, 0, 0) == DL_COLL_BUTTON_DONE);
+	/* The buttons over a list. Not on the card: one. */
+	dl_head h = dl_collection_head(false, false, 0, 0, 0, true, true,
+	                               SYNC_NONE, 0, 0);
+	assert(h.layout == DL_HEAD_DOWNLOAD);
+	h = dl_collection_head(true, false, 0, 0, 0, true, true, SYNC_NONE, 0, 0);
+	assert(h.layout == DL_HEAD_WAITING);
+	/* On the card: two, the left one by precedence. Resolved again (a
+	 * sync) first, then tracks waiting, then no connection, an album, and
+	 * the check. */
+	h = dl_collection_head(true, true, 12, 12, 0, true, true, SYNC_DONE, 3,
+	                       1);
+	assert(h.layout == DL_HEAD_TWO && h.left == DL_LEFT_PREPARING);
+	h = dl_collection_head(false, true, 8, 12, 4, true, false, SYNC_DONE, 3,
+	                       1);
+	assert(h.left == DL_LEFT_PROGRESS && h.a == 8 && h.b == 12);
+	h = dl_collection_head(false, true, 12, 12, 0, true, false, SYNC_DONE, 3,
+	                       1);
+	assert(h.left == DL_LEFT_OFFLINE && !dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, false, true, SYNC_NONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_DONE && !dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_WAITING,
+	                       0, 0);
+	assert(h.left == DL_LEFT_CHECKING);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_RUNNING,
+	                       0, 0);
+	assert(h.left == DL_LEFT_CHECKING);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_NONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_CHECKING);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_FAILED,
+	                       0, 0);
+	assert(h.left == DL_LEFT_RECHECK && dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 3,
+	                       1);
+	assert(h.left == DL_LEFT_SYNC && h.a == 3 && h.b == 1);
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_SYNCED && !dl_head_left_enabled(&h));
+	/* Tracks that failed, none waiting: a sync queues them again. */
+	h = dl_collection_head(false, true, 10, 12, 0, true, true, SYNC_DONE, 0,
+	                       0);
+	assert(h.left == DL_LEFT_SYNC && h.a == 0 && h.b == 0 && h.failed == 2);
+	assert(dl_head_left_enabled(&h));
+	/* A sync acts when it would bring tracks, or delete them. */
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 2,
+	                       0);
+	assert(dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 12, 12, 0, true, true, SYNC_DONE, 0,
+	                       2);
+	assert(h.left == DL_LEFT_SYNC && dl_head_left_enabled(&h));
+	h = dl_collection_head(false, true, 0, 0, 0, true, true, SYNC_DONE, 0, 0);
+	assert(h.left == DL_LEFT_SYNCED);
 
 	/* The player's icon: right of the album link, a TOUCH_MIN square
 	 * SP_1 from it, ending at the margin, on the links' second row. */
@@ -2160,6 +2329,8 @@ static void test_language_tables(void)
 			       strcmp(text, "Album: %s") == 0 ||
 			       strcmp(text, "EP") == 0 ||
 			       strcmp(text, "Premium") == 0 ||
+			       strcmp(text, "General") == 0 ||
+			       strcmp(text, "Mono") == 0 ||
 			       strcmp(text, "3DSpotify") == 0);
 			/* Valid UTF-8 with no control characters (lang.h). */
 			uint32_t cp;
@@ -3111,50 +3282,452 @@ static void test_tabs(void)
 	assert(tabs_key_delta(false, false, false, false) == 0);
 }
 
+/* A page described by its kinds, for layouts the tables do not have. */
+static settings_layout settings_test_layout(bool header, int count,
+                                            const settings_kind *kinds)
+{
+	settings_layout l = { header, count, { 0 } };
+	for (int i = 0; i < count; i++)
+		l.kind[i] = kinds ? kinds[i] : SETTINGS_KIND_ACTION;
+	return l;
+}
+
+static void test_settings_model(void)
+{
+	/* Every page with a table: rows that say something, ids used once,
+	 * targets that exist, choices with options, something to focus. */
+	bool seen[SETTINGS_ID_COUNT] = { false };
+	bool reached[SETTINGS_PAGE_COUNT] = { false };
+	int level[SETTINGS_PAGE_COUNT];
+	for (int p = 0; p < SETTINGS_PAGE_COUNT; p++)
+		level[p] = -1;
+	level[SETTINGS_PAGE_ROOT] = 0;
+	reached[SETTINGS_PAGE_ROOT] = true;
+	/* Breadth first from the root, through categories, navigation rows
+	 * and the pickers the choices open. */
+	for (int depth = 0; depth < SETTINGS_DEPTH; depth++)
+		for (int p = 0; p < SETTINGS_PAGE_COUNT; p++) {
+			if (level[p] != depth)
+				continue;
+			int n;
+			const settings_entry *e =
+				settings_page_entries((settings_page)p, &n);
+			for (int i = 0; i < n; i++) {
+				settings_page to = SETTINGS_PAGE_COUNT;
+				if (e[i].kind == SETTINGS_KIND_CATEGORY ||
+				    e[i].kind == SETTINGS_KIND_NAV)
+					to = e[i].target;
+				else if (e[i].kind == SETTINGS_KIND_CHOICE)
+					to = SETTINGS_PAGE_PICKER;
+				if (to < SETTINGS_PAGE_COUNT && level[to] < 0) {
+					level[to] = depth + 1;
+					reached[to] = true;
+				}
+			}
+		}
+	for (int p = 0; p < SETTINGS_PAGE_COUNT; p++) {
+		/* Every page is reachable, within the stack's depth. */
+		assert(reached[p]);
+		assert(level[p] >= 0 && level[p] < SETTINGS_DEPTH);
+		int n;
+		const settings_entry *e = settings_page_entries((settings_page)p, &n);
+		if (p == SETTINGS_PAGE_PICKER || p == SETTINGS_PAGE_MANAGER) {
+			assert(e == NULL && n == 0);
+			continue;
+		}
+		assert(e != NULL && n > 0 && n <= SETTINGS_PAGE_MAX);
+		settings_layout l = settings_layout_of((settings_page)p,
+		                                       SETTINGS_ID_NONE);
+		assert(l.count == n);
+		assert(settings_first_focus(&l, 0) >= 0);
+		for (int i = 0; i < n; i++) {
+			assert(e[i].id > SETTINGS_ID_NONE &&
+			       e[i].id < SETTINGS_ID_COUNT);
+			assert(!seen[e[i].id]);
+			seen[e[i].id] = true;
+			assert(e[i].label > 0 && e[i].label < STR_COUNT);
+			assert(e[i].desc > 0 && e[i].desc <= STR_COUNT);
+			assert(l.kind[i] == e[i].kind);
+			/* The root holds categories only, and they only live
+			 * there. */
+			assert((p == SETTINGS_PAGE_ROOT) ==
+			       (e[i].kind == SETTINGS_KIND_CATEGORY));
+			if (e[i].kind == SETTINGS_KIND_CATEGORY ||
+			    e[i].kind == SETTINGS_KIND_NAV) {
+				assert(e[i].target > SETTINGS_PAGE_ROOT &&
+				       e[i].target < SETTINGS_PAGE_COUNT &&
+				       e[i].target != SETTINGS_PAGE_PICKER);
+			}
+			if (e[i].kind == SETTINGS_KIND_CATEGORY) {
+				assert(e[i].icon >= 0 && e[i].icon < ICON_COUNT);
+				assert(settings_page_title(e[i].target) == e[i].label);
+			}
+			if (e[i].kind == SETTINGS_KIND_CHOICE) {
+				assert(settings_choice_count(e[i].id) >= 2);
+				for (int o = 0; o < settings_choice_count(e[i].id); o++)
+					assert(settings_choice_label(e[i].id, o)[0]);
+				/* Its options fit on one picker. */
+				settings_layout picker = settings_layout_of(
+					SETTINGS_PAGE_PICKER, e[i].id);
+				assert(picker.count == settings_choice_count(e[i].id) &&
+				       picker.count <= SETTINGS_PAGE_MAX);
+			} else {
+				assert(settings_choice_count(e[i].id) == 0);
+			}
+			/* Only an action asks twice, and says so. */
+			assert(e[i].confirm == STR_COUNT ||
+			       (e[i].kind == SETTINGS_KIND_ACTION &&
+			        e[i].confirm > 0 && e[i].confirm < STR_COUNT));
+			settings_page where = SETTINGS_PAGE_COUNT;
+			assert(settings_find(e[i].id, &where) == &e[i] && where == p);
+			assert(settings_index_of((settings_page)p, e[i].id) == i);
+		}
+	}
+	for (int id = SETTINGS_ID_NONE + 1; id < SETTINGS_ID_COUNT; id++)
+		assert(seen[id]);
+	assert(settings_find(SETTINGS_ID_NONE, NULL) == NULL);
+
+	/* General and Playback say what they hold under their names; the
+	 * downloads and the account show their state instead. */
+	assert(settings_find(SETTINGS_ID_CAT_GENERAL, NULL)->desc ==
+	       STR_SETTINGS_SUMMARY_GENERAL);
+	assert(settings_find(SETTINGS_ID_CAT_PLAYBACK, NULL)->desc ==
+	       STR_SETTINGS_SUMMARY_PLAYBACK);
+	assert(settings_find(SETTINGS_ID_CAT_DOWNLOADS, NULL)->desc == STR_COUNT);
+	assert(settings_find(SETTINGS_ID_CAT_ACCOUNT, NULL)->desc == STR_COUNT);
+
+	/* Four categories, and the rows where the plan puts them. */
+	assert(level[SETTINGS_PAGE_MANAGER] == 2 &&
+	       level[SETTINGS_PAGE_PICKER] == 2);
+	int n;
+	settings_page_entries(SETTINGS_PAGE_ROOT, &n);
+	assert(n == 4);
+	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
+	                         SETTINGS_ID_MANAGER) == 0);
+	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
+	                         SETTINGS_ID_AUTOSYNC) == 1);
+	assert(settings_find(SETTINGS_ID_RECONNECT, NULL)->confirm ==
+	       STR_SETTINGS_CONFIRM_RECONNECT);
+	assert(settings_find(SETTINGS_ID_PAIR, NULL)->confirm ==
+	       STR_SETTINGS_CONFIRM_PAIR);
+	assert(settings_find(SETTINGS_ID_AUTOSYNC, NULL)->confirm == STR_COUNT);
+	assert(settings_index_of(SETTINGS_PAGE_ACCOUNT, SETTINGS_ID_SOUND) == -1);
+
+	/* The options: languages named in their own, sound by its mode. */
+	assert(settings_choice_count(SETTINGS_ID_LANGUAGE) == LANG_COUNT);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_LANGUAGE, LANG_ES),
+	              lang_text(LANG_ES, STR_LANG_NAME)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_LANGUAGE, LANG_EN),
+	              lang_text(LANG_EN, STR_LANG_NAME)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_SOUND,
+	                                    SETTINGS_SOUND_MONO),
+	              tr(STR_SETTINGS_MONO)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_SOUND, 5), "") == 0);
+	assert(settings_choice_desc(SETTINGS_ID_SOUND, SETTINGS_SOUND_STEREO) ==
+	       STR_SETTINGS_DESC_STEREO);
+	assert(settings_choice_desc(SETTINGS_ID_SOUND, SETTINGS_SOUND_MONO) ==
+	       STR_SETTINGS_DESC_MONO);
+	assert(settings_choice_desc(SETTINGS_ID_LANGUAGE, 0) == STR_COUNT);
+
+	/* General: the language, the tab on start, the status bar, the lid
+	 * and the recent searches; deleting them asks twice, and comes last. */
+	settings_page_entries(SETTINGS_PAGE_GENERAL, &n);
+	assert(n == 5 && n <= SETTINGS_PAGE_MAX);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_LANGUAGE) == 0);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_STATUS_BAR) ==
+	       settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_START_TAB) + 1);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL,
+	                         SETTINGS_ID_CLEAR_SEARCHES) == n - 1);
+	assert(settings_find(SETTINGS_ID_STATUS_BAR, NULL)->kind ==
+	       SETTINGS_KIND_TOGGLE);
+	assert(settings_find(SETTINGS_ID_STATUS_BAR, NULL)->desc ==
+	       STR_SETTINGS_DESC_STATUS_BAR);
+	assert(settings_choice_count(SETTINGS_ID_START_TAB) ==
+	       SETTINGS_START_COUNT);
+	assert(settings_choice_count(SETTINGS_ID_LID) == SETTINGS_LID_COUNT);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_LID, SETTINGS_LID_SLEEP),
+	              tr(STR_SETTINGS_LID_SLEEP)) == 0);
+	assert(settings_choice_desc(SETTINGS_ID_LID, SETTINGS_LID_PLAY) ==
+	       STR_SETTINGS_DESC_LID_PLAY);
+	assert(settings_choice_desc(SETTINGS_ID_START_TAB, 0) == STR_COUNT);
+	assert(settings_find(SETTINGS_ID_CLEAR_SEARCHES, NULL)->confirm ==
+	       STR_SETTINGS_CONFIRM_CLEAR_SEARCHES);
+	/* Playback: the sound, the streaming's quality and the sleep timer;
+	 * the downloads' quality is with the downloads. */
+	settings_page_entries(SETTINGS_PAGE_PLAYBACK, &n);
+	assert(n == 3);
+	assert(settings_index_of(SETTINGS_PAGE_PLAYBACK,
+	                         SETTINGS_ID_DOWNLOAD_QUALITY) == -1);
+	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
+	                         SETTINGS_ID_DOWNLOAD_QUALITY) == 2);
+	assert(settings_index_of(SETTINGS_PAGE_PLAYBACK, SETTINGS_ID_SOUND) == 0);
+	assert(settings_choice_count(SETTINGS_ID_STREAM_QUALITY) ==
+	       SETTINGS_QUALITY_COUNT);
+	assert(settings_choice_count(SETTINGS_ID_DOWNLOAD_QUALITY) ==
+	       SETTINGS_QUALITY_COUNT);
+	assert(settings_choice_count(SETTINGS_ID_SLEEP_TIMER) ==
+	       SETTINGS_SLEEP_COUNT);
+	/* Off first: every run starts there. */
+	assert(SETTINGS_SLEEP_OFF == 0 &&
+	       strcmp(settings_choice_label(SETTINGS_ID_SLEEP_TIMER, 0),
+	              tr(STR_SETTINGS_OFF)) == 0);
+	assert(strcmp(settings_choice_label(SETTINGS_ID_STREAM_QUALITY,
+	                                    SETTINGS_QUALITY_HIGH),
+	              tr(STR_SETTINGS_QUALITY_HIGH)) == 0);
+
+	/* Every table of options names each of them. */
+	for (int t = 0; t < SETTINGS_COUNT_OF(settings_option_tables); t++) {
+		const settings_options *o = &settings_option_tables[t];
+		assert(settings_find(o->id, NULL)->kind == SETTINGS_KIND_CHOICE);
+		assert(o->count >= 2 && o->count <= SETTINGS_PAGE_MAX);
+		for (int i = 0; i < o->count; i++) {
+			assert(o->labels[i] > 0 && o->labels[i] < STR_COUNT);
+			assert(!o->descs ||
+			       (o->descs[i] > 0 && o->descs[i] < STR_COUNT));
+		}
+	}
+}
+
 static void test_settings_layout(void)
 {
 	ui_rect hints = settings_hints_rect();
 	assert(hints.y + hints.h == SCREEN_H && hints.h == BAR_H);
-	int ring = FOCUS_GAP + FOCUS_W;
-	int below = ring > SHADOW_OFF ? ring : SHADOW_OFF;
-	for (int i = 0; i < SETTINGS_ITEM_COUNT; i++) {
-		ui_rect r = settings_item_rect(i);
-		/* Full content width, 32 px high (4.4, 5.2). */
+	assert(settings_view_top() == TAB_H &&
+	       settings_view_bottom() == hints.y);
+
+	/* The root: its categories are a list's rows, four of them fit. */
+	settings_layout root = settings_layout_of(SETTINGS_PAGE_ROOT,
+	                                          SETTINGS_ID_NONE);
+	assert(!root.header && root.count == 4);
+	for (int i = 0; i < root.count; i++) {
+		ui_rect r = settings_row_rect(&root, i), l = list_row_rect(i);
+		assert(r.x == l.x && r.y == l.y && r.w == l.w && r.h == l.h);
+		assert(settings_hit_test(&root, r.x, r.y, 0) == i);
+		assert(settings_hit_test(&root, r.x + r.w - 1, r.y + r.h - 1, 0) ==
+		       i);
+	}
+	assert(settings_max_scroll(&root) == 0);
+	/* No header to tap on the root. */
+	assert(settings_hit_test(&root, 10, TAB_H + SP_1 + 1, 0) == 0);
+
+	/* A page: its header, then four rows of TOUCH_MIN that end SP_1 over
+	 * the button bar. */
+	settings_layout four = settings_test_layout(true, 4, NULL);
+	ui_rect header = settings_header_rect_at(0);
+	assert(header.x == SP_2 && header.y == TAB_H + SP_1 &&
+	       header.w == SCREEN_BOTTOM_W - 2 * SP_2 && header.h == TOUCH_MIN);
+	for (int i = 0; i < 4; i++) {
+		ui_rect r = settings_row_rect(&four, i);
 		assert(r.x == SP_2 && r.w == SCREEN_BOTTOM_W - 2 * SP_2);
 		assert(r.h == TOUCH_MIN);
-		assert(r.x + r.w + PRESS_SHIFT <= SCREEN_BOTTOM_W);
-		if (i == 0)
-			assert(r.y == TAB_H + SP_3);
-		else {
-			ui_rect prev = settings_item_rect(i - 1);
-			/* Focus borders and shadows stay SP_1 apart at least. */
-			assert((r.y - ring) - (prev.y + prev.h + below) >= SP_1);
-		}
-		assert(settings_hit_test(r.x, r.y) == (settings_item)i);
-		assert(settings_hit_test(r.x + r.w - 1, r.y + r.h - 1) ==
-		       (settings_item)i);
+		assert(r.y == header.y + header.h + SP_1 + i * (TOUCH_MIN + SP_1));
+		/* Clear of the scroll indicator, pressed too. */
+		assert(r.x + r.w + PRESS_SHIFT <= settings_scroll_track().x);
 	}
-	ui_rect last = settings_item_rect(SETTINGS_ITEM_COUNT - 1);
-	assert(last.y + last.h + below + PRESS_SHIFT <= hints.y);
-	/* The tab bar, the gaps and the bars are not buttons. */
-	assert(settings_hit_test(10, 10) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, TAB_H + SP_3 - 1) == SETTINGS_ITEM_NONE);
-	assert(settings_hit_test(10, 230) == SETTINGS_ITEM_NONE);
+	/* Inside it: the back button, a smaller square centred on its
+	 * height, its tap a TOUCH_MIN square that stops short of the name;
+	 * the name SP_3 after it to the content's right edge; the rule
+	 * between the header and the first row, clear of the button's shadow
+	 * and of its focus border. */
+	ui_rect back = settings_header_back_rect(header);
+	assert(back.x == header.x && back.w == back.h &&
+	       back.w == SETTINGS_BACK_SIZE && back.w < TOUCH_MIN);
+	assert(back.y - header.y == header.y + header.h - (back.y + back.h));
+	ui_rect back_hit = settings_header_back_hit_rect(header);
+	assert(back_hit.w >= TOUCH_MIN && back_hit.h >= TOUCH_MIN);
+	assert(back_hit.x + back_hit.w < settings_header_title_x(header));
+	assert(back.y - FOCUS_GAP - FOCUS_W >= TAB_H);
+	assert(settings_header_title_x(header) == back.x + back.w + SP_3);
+	assert(settings_header_title_x(header) +
+	       settings_header_title_w(header) == header.x + header.w);
+	ui_rect rule = settings_header_rule_rect(header);
+	assert(rule.y == 70 && rule.h == 1 && rule.x == header.x &&
+	       rule.w == header.w);
+	assert(rule.y >= back.y + back.h + SHADOW_OFF);
+	assert(rule.y >= back.y + back.h + FOCUS_GAP + FOCUS_W);
+	assert(rule.y + rule.h <= settings_row_rect(&four, 0).y);
+	ui_rect last = settings_row_rect(&four, 3);
+	assert(last.y + last.h == 212 && last.y + last.h + SP_1 == hints.y);
+	assert(settings_max_scroll(&four) == 0);
 
-	/* Four buttons, the downloads second; the last clear of the bar. */
-	assert(SETTINGS_ITEM_COUNT == 4 && SETTINGS_ITEM_DOWNLOADS == 1);
-	assert(settings_item_rect(SETTINGS_ITEM_DOWNLOADS).y == 88);
-	assert(settings_item_rect(SETTINGS_ITEM_PAIR).y == 176);
-	/* Focus stops at the ends; anything else falls back to the first. */
-	assert(settings_focus_move(SETTINGS_ITEM_LANGUAGE, 1) ==
-	       SETTINGS_ITEM_DOWNLOADS);
-	assert(settings_focus_move(SETTINGS_ITEM_DOWNLOADS, 1) ==
-	       SETTINGS_ITEM_RECONNECT);
-	assert(settings_focus_move(SETTINGS_ITEM_PAIR, 1) == SETTINGS_ITEM_PAIR);
-	assert(settings_focus_move(SETTINGS_ITEM_LANGUAGE, -1) ==
-	       SETTINGS_ITEM_LANGUAGE);
-	assert(settings_focus_move(SETTINGS_ITEM_NONE, 1) ==
-	       SETTINGS_ITEM_DOWNLOADS);
+	/* The real pages fit: none scrolls yet. */
+	for (int p = SETTINGS_PAGE_GENERAL; p <= SETTINGS_PAGE_ACCOUNT; p++) {
+		settings_layout l = settings_layout_of((settings_page)p,
+		                                       SETTINGS_ID_NONE);
+		assert(l.header && settings_max_scroll(&l) == 0);
+		assert(settings_row_rect(&l, 0).y == 72);
+		assert(settings_hit_test(&l, 10, 40, 0) == SETTINGS_HIT_BACK);
+		/* The name is no target: only the button goes back. */
+		assert(settings_hit_test(&l, settings_header_title_x(
+		                             settings_header_rect_at(0)) + 4,
+		                         50, 0) == SETTINGS_HIT_NONE);
+		assert(settings_hit_test(&l, 10, 72, 0) == 0);
+		/* The back button is at the top: the page scrolls to it. */
+		assert(settings_scroll_to(&l, SETTINGS_FOCUS_BACK, 0) == 0);
+	}
+	settings_layout picker = settings_layout_of(SETTINGS_PAGE_PICKER,
+	                                            SETTINGS_ID_SOUND);
+	assert(picker.header && picker.count == 2 &&
+	       picker.kind[0] == SETTINGS_KIND_RADIO &&
+	       picker.kind[1] == SETTINGS_KIND_RADIO);
+
+	/* Six rows scroll by as much as the last one needs, and the focus
+	 * comes whole into view, SP_1 clear of the bars. */
+	settings_layout six = settings_test_layout(true, 6, NULL);
+	assert(settings_row_rect(&six, 5).y == 252);
+	assert(settings_max_scroll(&six) == 72);
+	assert(settings_clamp_scroll(&six, -5) == 0);
+	assert(settings_clamp_scroll(&six, 500) == 72);
+	assert(settings_scroll_to(&six, 5, 0) == 72);
+	assert(settings_scroll_to(&six, 4, 0) == 36);
+	assert(settings_scroll_to(&six, 1, 72) == 72);
+	assert(settings_scroll_to(&six, 2, 72) == 72);
+	/* The first row brings the header back. */
+	assert(settings_scroll_to(&six, 0, 72) == 0);
+	assert(settings_scroll_to(&six, -1, 30) == 30);
+	for (int i = 0; i < six.count; i++) {
+		for (int from = 0; from <= 72; from += 36) {
+			int scroll = settings_scroll_to(&six, i, from);
+			ui_rect r = settings_row_rect_at(&six, i, scroll);
+			assert(r.y - SP_1 >= settings_view_top());
+			assert(r.y + r.h + SP_1 <= hints.y);
+			assert(settings_hit_test(&six, r.x, r.y, scroll) == i);
+			assert(settings_hit_test(&six, r.x + r.w - 1, r.y + r.h - 1,
+			                         scroll) == i);
+		}
+	}
+	assert(settings_row_rect_at(&six, 5, 72).y == 180);
+
+	/* Not targets: the tab bar, the button bar, the gaps, the margins,
+	 * and a row or the header scrolled under a bar. */
+	assert(settings_hit_test(&six, 10, 10, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 230, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 105, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 4, 80, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 20, 72) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&six, 10, 40, 72) == 1);
+	assert(settings_hit_test(&six, 10, 40, 0) == SETTINGS_HIT_BACK);
+	assert(settings_hit_test(&six, 10, 215, 0) == SETTINGS_HIT_NONE);
+
+	/* The indicator: between the bars, the thumb from top to bottom. */
+	ui_rect track = settings_scroll_track();
+	assert(track.y == TAB_H && track.y + track.h == hints.y &&
+	       track.x + track.w == SCREEN_BOTTOM_W && track.w == SCROLL_W);
+	ui_rect top = settings_scroll_thumb(&six, 0);
+	ui_rect end = settings_scroll_thumb(&six, 72);
+	assert(top.y == track.y && top.h == 132);
+	assert(end.y + end.h == track.y + track.h && end.h == top.h);
+
+	/* A section's title: SP_6 high, never a target, and it comes along
+	 * with the row under it. */
+	static const settings_kind sectioned[] = {
+		SETTINGS_KIND_HEADER, SETTINGS_KIND_TOGGLE, SETTINGS_KIND_HEADER,
+		SETTINGS_KIND_TOGGLE, SETTINGS_KIND_TOGGLE, SETTINGS_KIND_TOGGLE,
+		SETTINGS_KIND_TOGGLE
+	};
+	settings_layout sec = settings_test_layout(true, 7, sectioned);
+	assert(settings_row_rect(&sec, 0).h == SP_6);
+	assert(settings_row_rect(&sec, 1).y == 72 + SP_6 + SP_1);
+	assert(settings_hit_test(&sec, 10, 80, 0) == SETTINGS_HIT_NONE);
+	assert(settings_hit_test(&sec, 10, 100, 0) == 1);
+	int max = settings_max_scroll(&sec);
+	assert(max > 0);
+	assert(max == 92);
+	assert(settings_scroll_to(&sec, 1, max) == 0);
+	for (int from = 0; from <= max; from += 46)
+		for (int i = 1; i < sec.count; i++) {
+			if (sec.kind[i] == SETTINGS_KIND_HEADER)
+				continue;
+			int scroll = settings_scroll_to(&sec, i, from);
+			if (sec.kind[i - 1] == SETTINGS_KIND_HEADER)
+				assert(settings_row_rect_at(&sec, i - 1, scroll).y -
+				       SP_1 >= settings_view_top());
+		}
+}
+
+static void test_settings_focus_and_stack(void)
+{
+	/* Up and down skip titles and disabled rows, and stop at the ends. */
+	static const settings_kind kinds[] = {
+		SETTINGS_KIND_HEADER, SETTINGS_KIND_ACTION, SETTINGS_KIND_ACTION,
+		SETTINGS_KIND_ACTION
+	};
+	settings_layout l = settings_test_layout(true, 4, kinds);
+	bool bumped;
+	assert(settings_first_focus(&l, 0) == 1);
+	assert(settings_first_focus(&l, 1u << 1) == 2);
+	assert(settings_focus_move(&l, 1, 1, 0, &bumped) == 2 && !bumped);
+	assert(settings_focus_move(&l, 1, 1, 1u << 2, &bumped) == 3 && !bumped);
+	assert(settings_focus_move(&l, 3, 1, 0, &bumped) == 3 && bumped);
+	assert(settings_focus_move(&l, 3, -1, 1u << 2, &bumped) == 1 &&
+	       !bumped);
+	/* Up from the first row: the header's back button, the top end. */
+	assert(settings_focus_move(&l, 1, -1, 0, &bumped) ==
+	       SETTINGS_FOCUS_BACK && !bumped);
+	assert(settings_focus_move(&l, 3, -1, (1u << 1) | (1u << 2), &bumped) ==
+	       SETTINGS_FOCUS_BACK && !bumped);
+	assert(settings_focus_move(&l, SETTINGS_FOCUS_BACK, -1, 0, &bumped) ==
+	       SETTINGS_FOCUS_BACK && bumped);
+	assert(settings_focus_move(&l, SETTINGS_FOCUS_BACK, 1, 0, &bumped) ==
+	       1 && !bumped);
+	assert(settings_focus_move(&l, SETTINGS_FOCUS_BACK, 1, 1u << 1,
+	                           &bumped) == 2 && !bumped);
+	/* No header, no button: the first row is the top end. */
+	settings_layout bare = settings_test_layout(false, 4, kinds);
+	assert(settings_focus_move(&bare, 1, -1, 0, &bumped) == 1 && bumped);
+	assert(settings_focus_move(&bare, SETTINGS_FOCUS_BACK, 1, 0, &bumped) ==
+	       1 && !bumped);
+	/* Off a row that takes it: the first one. */
+	assert(settings_focus_move(&l, 0, 1, 0, &bumped) == 1 && !bumped);
+	assert(settings_focus_move(&l, -1, 1, 0, &bumped) == 1 && !bumped);
+	assert(settings_focus_move(&l, 9, -1, 0, &bumped) == 1 && !bumped);
+	assert(settings_focus_move(&l, 2, 1, 1u << 2, &bumped) == 1);
+	settings_layout none = settings_test_layout(true, 1, kinds);
+	assert(settings_first_focus(&none, 0) == -1);
+
+	/* Left and right on a choice: no wrapping, a bump at the ends. */
+	assert(settings_choice_step(0, -1, 2, &bumped) == 0 && bumped);
+	assert(settings_choice_step(0, 1, 2, &bumped) == 1 && !bumped);
+	assert(settings_choice_step(1, 1, 2, &bumped) == 1 && bumped);
+	assert(settings_choice_step(1, -1, 2, &bumped) == 0 && !bumped);
+	assert(settings_choice_step(3, 0, 0, &bumped) == 0 && !bumped);
+
+	/* The stack: each level keeps its focus and scroll. */
+	settings_nav n;
+	settings_nav_reset(&n);
+	assert(n.depth == 0 && settings_nav_page(&n) == SETTINGS_PAGE_ROOT);
+	assert(!settings_nav_pop(&n));
+	n.focus[0] = 1;
+	assert(settings_nav_push(&n, SETTINGS_PAGE_PLAYBACK, 0));
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PLAYBACK &&
+	       n.focus[1] == 0 && n.scroll[1] == 0);
+	assert(settings_nav_open_picker(&n, SETTINGS_ID_SOUND, 1));
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PICKER &&
+	       n.choice == SETTINGS_ID_SOUND && n.focus[2] == 1);
+	settings_layout open = settings_nav_layout(&n);
+	assert(open.count == SETTINGS_SOUND_COUNT);
+	/* Three levels at most. */
+	assert(!settings_nav_push(&n, SETTINGS_PAGE_MANAGER, 0));
+	assert(!settings_nav_open_picker(&n, SETTINGS_ID_LANGUAGE, 0));
+	assert(n.choice == SETTINGS_ID_SOUND);
+	/* Leaving the tab closes the picker, and only that. */
+	settings_nav_leave_tab(&n);
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PLAYBACK &&
+	       n.choice == SETTINGS_ID_NONE && n.focus[1] == 0);
+	settings_nav_leave_tab(&n);
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_PLAYBACK);
+	assert(settings_nav_pop(&n));
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_ROOT && n.focus[0] == 1);
+	/* The manager is a level like any page, and stays when leaving. */
+	n.focus[0] = 2;
+	assert(settings_nav_push(&n, SETTINGS_PAGE_DOWNLOADS, 0));
+	assert(settings_nav_push(&n, SETTINGS_PAGE_MANAGER, 0));
+	settings_nav_leave_tab(&n);
+	assert(settings_nav_page(&n) == SETTINGS_PAGE_MANAGER);
+	assert(settings_nav_pop(&n) &&
+	       settings_nav_page(&n) == SETTINGS_PAGE_DOWNLOADS &&
+	       n.focus[1] == 0);
+	assert(settings_nav_pop(&n) && n.focus[0] == 2);
 }
 
 static void test_player_layout(void)
@@ -3374,7 +3947,7 @@ static void test_now_layout(void)
 
 		/* 7.5: 160x160 cover, e3 from the top and left edges, its 3 px
 		 * shadow included on screen. */
-		ui_rect art = now_art_rect();
+		ui_rect art = now_art_rect(false);
 		assert(art.x == SP_3 && art.y == SP_3);
 		assert(art.w == ART_SIZE && art.h == ART_SIZE);
 		ui_rect shadow = ui_rect_offset(art, ART_SHADOW_OFF,
@@ -3384,27 +3957,27 @@ static void test_now_layout(void)
 		/* The text column: right of the cover and its shadow, up to
 		 * e3 from the right edge. */
 		ui_rect text = { now_text_x(), SP_3, now_text_w(),
-		                 now_album_cy(title_h, body_h) + body_h / 2 + 1 -
+		                 now_album_cy(false, title_h, body_h) + body_h / 2 + 1 -
 		                 SP_3 };
 		assert(text.x == SP_3 + ART_SIZE + SP_4);
 		assert(text.x + text.w == SCREEN_TOP_W - SP_3);
 		assert(!overlaps(text, shadow) && on_top_screen(text, SP_3));
-		int title_bottom = now_title_cy(title_h) + (title_h + 1) / 2;
-		int artist_top = now_artist_cy(title_h, body_h) - body_h / 2;
+		int title_bottom = now_title_cy(false, title_h) + (title_h + 1) / 2;
+		int artist_top = now_artist_cy(false, title_h, body_h) - body_h / 2;
 		assert(artist_top - title_bottom >= SP_1 - 1);
-		assert(now_album_cy(title_h, body_h) -
-		       now_artist_cy(title_h, body_h) == body_h);
+		assert(now_album_cy(false, title_h, body_h) -
+		       now_artist_cy(false, title_h, body_h) == body_h);
 		assert(text.y + text.h <= art.y + art.h);
 		/* The detail card's lines follow on, one t_cuerpo line each, and
 		 * all NOW_LINES of them still end beside the cover. */
-		assert(now_line_cy(title_h, body_h, 0) ==
-		       now_artist_cy(title_h, body_h));
-		assert(now_line_cy(title_h, body_h, 1) ==
-		       now_album_cy(title_h, body_h));
+		assert(now_line_cy(false, title_h, body_h, 0) ==
+		       now_artist_cy(false, title_h, body_h));
+		assert(now_line_cy(false, title_h, body_h, 1) ==
+		       now_album_cy(false, title_h, body_h));
 		for (int n = 1; n < NOW_LINES; n++)
-			assert(now_line_cy(title_h, body_h, n) -
-			       now_line_cy(title_h, body_h, n - 1) == body_h);
-		assert(now_line_cy(title_h, body_h, NOW_LINES - 1) + body_h / 2 + 1 <=
+			assert(now_line_cy(false, title_h, body_h, n) -
+			       now_line_cy(false, title_h, body_h, n - 1) == body_h);
+		assert(now_line_cy(false, title_h, body_h, NOW_LINES - 1) + body_h / 2 + 1 <=
 		       art.y + art.h);
 
 		/* The detail card: the cover centred on the screen's height,
@@ -3416,8 +3989,8 @@ static void test_now_layout(void)
 		                                    ART_SHADOW_OFF), SP_3));
 		for (int count = 0; count <= NOW_LINES; count++) {
 			int dy = now_detail_text_dy(title_h, body_h, count);
-			int top = now_title_cy(title_h) + dy - title_h / 2;
-			int bottom = count ? now_line_cy(title_h, body_h, count - 1) +
+			int top = now_title_cy(false, title_h) + dy - title_h / 2;
+			int bottom = count ? now_line_cy(false, title_h, body_h, count - 1) +
 			                     dy + body_h / 2
 			                   : top + title_h;
 			int above = top - dart.y, below = dart.y + dart.h - bottom;
@@ -3427,10 +4000,10 @@ static void test_now_layout(void)
 
 		/* Times e4 under the cover, the bar below with its handle
 		 * clear of their line, everything inside e3. */
-		int times_top = now_times_cy(meta_h) - meta_h / 2;
+		int times_top = now_times_cy(false, meta_h) - meta_h / 2;
 		assert(times_top == art.y + art.h + SP_4);
 		assert(times_top > shadow.y + shadow.h);
-		ui_rect bar = now_progress_rect(meta_h);
+		ui_rect bar = now_progress_rect(false, meta_h);
 		assert(bar.h == PROGRESS_H);
 		assert(bar.x == SP_3 && bar.x + bar.w == SCREEN_TOP_W - SP_3);
 		ui_rect handle = { bar.x, bar.y + bar.h / 2 - HANDLE_H / 2,
@@ -3440,13 +4013,172 @@ static void test_now_layout(void)
 	}
 
 	/* The big cover: centred, e3 above and below. */
-	ui_rect big = now_big_art_rect();
+	ui_rect big = now_big_art_rect(false);
 	assert(big.w == ART_BIG && big.h == ART_BIG);
 	assert(big.x == 92 && big.y == SP_3);
 	assert(big.x * 2 + big.w == SCREEN_TOP_W);
 	assert(big.y + big.h == SCREEN_H - SP_3);
 	ui_rect big_shadow = ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF);
 	assert(on_top_screen(big_shadow, 0));
+}
+
+/* The lowest pixel of a detail card's text block whose cover's top is
+ * `art_y`: it hangs from the cover's top edge (7.12). */
+static int detail_block_bottom(int art_y, int title_h, int body_h, int count,
+                               int meta_h, int meta)
+{
+	return art_y + now_detail_block_h(title_h, body_h, count, meta_h, meta);
+}
+
+/* The parts of a mini player in `panel`, checked against the guide's
+ * table relative to its corner (5.18). */
+static void check_mini_panel(ui_rect panel)
+{
+	assert(panel.w == 200 && panel.h == 40);
+	ui_rect cover = now_mini_cover_rect(panel);
+	assert(cover.x == panel.x + 4 && cover.y == panel.y + 4);
+	assert(cover.w == 32 && cover.h == 32);
+	assert(now_mini_text_x(panel) == panel.x + 44);
+	assert(now_mini_text_w() == 124);
+	ui_rect icon = now_mini_icon_rect(panel);
+	assert(icon.x == panel.x + 176 && icon.y == panel.y + 12);
+	assert(icon.w == ICON_S && icon.h == ICON_S);
+	ui_rect band = now_mini_band_rect(panel);
+	assert(band.x == panel.x + 1 && band.y == panel.y + 37);
+	assert(band.w == 198 && band.h == 2);
+	assert(now_mini_title_cy(panel, 15, 14) == panel.y + 12);
+	assert(now_mini_line_cy(panel, 15, 14) == panel.y + 27);
+	assert(now_mini_clear_bottom(panel) == panel.y - SP_2);
+	assert(on_top_screen(panel, SP_3));
+
+	/* Everything inside the panel's outline, nothing overlapping. */
+	ui_rect inner = ui_rect_inset(panel, OUTLINE_W);
+	ui_rect text = { now_mini_text_x(panel), cover.y, now_mini_text_w(),
+	                 cover.h };
+	ui_rect parts[] = { cover, text, icon, band };
+	for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+		ui_rect r = parts[i];
+		assert(r.w >= 1 && r.h >= 1);
+		assert(r.x >= inner.x && r.y >= inner.y);
+		assert(r.x + r.w <= inner.x + inner.w);
+		assert(r.y + r.h <= inner.y + inner.h);
+		for (size_t j = i + 1; j < sizeof(parts) / sizeof(parts[0]); j++)
+			assert(!overlaps(r, parts[j]));
+	}
+	/* A free row between the cover and the band. */
+	assert(band.y - (cover.y + cover.h) >= 1);
+
+	/* With either font the two lines sit on the cover's height. */
+	static const int heights[][2] = { { 15, 14 }, { 16, 15 } };
+	for (size_t k = 0; k < sizeof(heights) / sizeof(heights[0]); k++) {
+		int body_h = heights[k][0], meta_h = heights[k][1];
+		int top = now_mini_title_cy(panel, body_h, meta_h) - body_h / 2;
+		int bottom = now_mini_line_cy(panel, body_h, meta_h) +
+		             (meta_h + 1) / 2;
+		assert(top >= cover.y && bottom <= cover.y + cover.h);
+	}
+
+	/* The spinner's veil never cuts it. */
+	assert(!overlaps(spinner_backdrop_rect(SCREEN_TOP_W / 2, SCREEN_H / 2),
+	                 panel));
+}
+
+static void test_mini_player_layout(void)
+{
+	/* 5.18: its corner on what it sits by. Over the card, the cover's
+	 * bottom, in the text column: alone and under the strip of kinds. */
+	int art_y = now_detail_art_rect().y;
+	ui_rect card = now_mini_card_rect(art_y);
+	assert(card.x == 188 && card.y == 160);
+	assert(card.x == now_text_x());
+	assert(card.x + card.w == SCREEN_TOP_W - SP_3);
+	assert(card.y + card.h == art_y + ART_SIZE);
+	ui_rect strip = now_mini_card_rect(RESULTS_CARD_Y);
+	assert(strip.x == 188 && strip.y == 176);
+	assert(strip.y + strip.h == RESULTS_CARD_Y + ART_SIZE);
+	/* Under the manager's card, on its panel's edges. */
+	ui_rect panel = now_mini_panel_rect();
+	assert(panel.x == 184 && panel.y == 184);
+	ui_rect mgr = dlv_top_panel_rect(false, false);
+	assert(panel.x + panel.w == mgr.x + mgr.w);
+	assert(panel.y + panel.h == mgr.y + mgr.h);
+	ui_rect places[] = { card, strip, panel };
+	for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); i++)
+		check_mini_panel(places[i]);
+
+	/* Over it, the card's text hangs from the cover's top: the title's
+	 * line starts on it, with or without the strip. */
+	assert(now_title_cy(false, 23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
+	       art_y);
+	assert(now_detail_text_dy_top_at(RESULTS_CARD_Y) -
+	       now_detail_text_dy_top_at(art_y) == RESULTS_CARD_Y - art_y);
+	/* Clear of the mini player, e2 above it, with the nominal 23/15/14:
+	 * four lines, alone and under the strip; the artist with listeners
+	 * and the shorter biography. Without the mini player, five lines of
+	 * biography still end beside the cover. */
+	assert(detail_block_bottom(art_y, 23, 15, NOW_LINES, 14, 0) <=
+	       now_mini_clear_bottom(card));
+	assert(detail_block_bottom(RESULTS_CARD_Y, 23, 15, NOW_LINES, 14, 0) <=
+	       now_mini_clear_bottom(strip));
+	assert(now_detail_bio_lines(true) == ARTIST_BIO_LINES - 1);
+	assert(now_detail_bio_lines(false) == ARTIST_BIO_LINES);
+	assert(detail_block_bottom(art_y, 23, 15, 1, 14,
+	                           now_detail_bio_lines(true)) <=
+	       now_mini_clear_bottom(card));
+	assert(detail_block_bottom(art_y, 23, 15, 1, 14,
+	                           now_detail_bio_lines(false)) <=
+	       art_y + ART_SIZE);
+	assert(SP_3 + ART_SIZE + ART_SHADOW_OFF < card.x);
+
+	/* The download spinner in place of the state icon: the ring at an
+	 * icon's size, its blocks inside the icon's box, apart, around an
+	 * empty centre. */
+	assert((int)SPINNER_MINI_SIZE == (int)ICON_S);
+	ui_rect box = now_mini_icon_rect(card);
+	ui_rect centre = { box.x + SPINNER_MINI_CELL + SPINNER_MINI_GAP,
+	                   box.y + SPINNER_MINI_CELL + SPINNER_MINI_GAP,
+	                   SPINNER_MINI_CELL, SPINNER_MINI_CELL };
+	for (int i = 0; i < SPINNER_CELLS; i++) {
+		ui_rect a = spinner_mini_cell_rect(box, i);
+		assert(a.w == SPINNER_MINI_CELL && a.h == SPINNER_MINI_CELL);
+		assert(a.x >= box.x && a.y >= box.y);
+		assert(a.x + a.w <= box.x + box.w && a.y + a.h <= box.y + box.h);
+		assert(!overlaps(a, centre));
+		for (int j = i + 1; j < SPINNER_CELLS; j++)
+			assert(!overlaps(a, spinner_mini_cell_rect(box, j)));
+	}
+	assert(spinner_mini_cell_rect(box, 0).x == box.x);
+	assert(spinner_mini_cell_rect(box, 4).x + SPINNER_MINI_CELL ==
+	       box.x + box.w);
+
+	/* The downloads manager's card (7.13): as ever with nothing playing;
+	 * with the mini player, its bottom edge e2 above it and its content
+	 * still e3 inside, laid out as view_downloads_draw_top does with the
+	 * nominal 23/15 and t_cabeza's 18. */
+	assert(mgr.x == 16 && mgr.y == 16 && mgr.w == 368 && mgr.h == 208);
+	ui_rect short_mgr = dlv_top_panel_rect(true, false);
+	assert(short_mgr.x == mgr.x && short_mgr.y == mgr.y &&
+	       short_mgr.w == mgr.w);
+	assert(short_mgr.y + short_mgr.h == now_mini_clear_bottom(panel));
+	assert(!overlaps(short_mgr, panel));
+	int y = short_mgr.y + SP_4 + 23 / 2;
+	y += 23 / 2 + SP_4;
+	for (int i = 0; i < 3; i++)
+		y += 15 / 2 + 15 / 2 + SP_2;
+	y += SP_2 + 18 / 2;
+	int content_bottom = y + (18 + 1) / 2;
+	assert(content_bottom == 162);
+	assert(content_bottom + SP_3 <= short_mgr.y + short_mgr.h);
+
+	/* The band: empty at the start, full once finished, never past its
+	 * width, no division by an unknown length. */
+	int band_w = now_mini_band_rect(card).w;
+	assert(now_mini_band_px(false, 0, 240) == 0);
+	assert(now_mini_band_px(true, 0, 240) == band_w);
+	assert(now_mini_band_px(true, 0, 0) == band_w);
+	assert(now_mini_band_px(false, 10, 0) == 0);
+	assert(now_mini_band_px(false, 120, 240) == band_w / 2);
+	assert(now_mini_band_px(false, 999, 240) == band_w);
 }
 
 static void test_list_bubbles(void)
@@ -3544,6 +4276,85 @@ static void test_top_mode(void)
 			else
 				assert(mode == TOP_NOW_CARD);
 		}
+
+	/* The mini player (5.18): over a detail's card and the downloads
+	 * manager while music is on; never where the top screen already shows
+	 * the track, or nothing plays, on Settings' account, or over an
+	 * artist's whole biography. */
+	static const top_mode modes[] = {
+		TOP_LOGO, TOP_NOW_CARD, TOP_ART_BIG, TOP_DETAIL, TOP_ABOUT,
+		TOP_DOWNLOADS, TOP_SETTINGS
+	};
+	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
+		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++)
+			for (int page = 0; page < 2; page++) {
+				bool expect = ((modes[m] == TOP_DETAIL && !page) ||
+				               modes[m] == TOP_DOWNLOADS ||
+				               modes[m] == TOP_SETTINGS) &&
+				              top_music_on(phases[i]);
+				assert(top_shows_mini(modes[m], phases[i], page) ==
+				       expect);
+			}
+	assert(!top_shows_mini(TOP_DETAIL, PLAYER_PHASE_IDLE, false));
+	assert(!top_shows_mini(TOP_DETAIL, PLAYER_PHASE_FAILED, false));
+	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_LOADING, false));
+	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, false));
+	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_FINISHED, false));
+	assert(!top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, true));
+	assert(top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_PLAYING, false));
+	assert(!top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_IDLE, false));
+	assert(!top_shows_mini(TOP_ABOUT, PLAYER_PHASE_PLAYING, false));
+	assert(top_shows_mini(TOP_SETTINGS, PLAYER_PHASE_PLAYING, false));
+	assert(!top_shows_mini(TOP_SETTINGS, PLAYER_PHASE_IDLE, false));
+}
+
+static void test_settings_top_layout(void)
+{
+	/* The manager's panel, mini player and all. */
+	for (int mini = 0; mini < 2; mini++) {
+		ui_rect a = settings_top_panel_rect(mini, false);
+		ui_rect b = dlv_top_panel_rect(mini, false);
+		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+	}
+	ui_rect panel = settings_top_panel_rect(false, false);
+	ui_rect short_panel = settings_top_panel_rect(true, false);
+	ui_rect mini = now_mini_panel_rect();
+	assert(panel.x == SP_4 && panel.y == SP_4 &&
+	       panel.x + panel.w == SCREEN_TOP_W - SP_4 &&
+	       panel.y + panel.h == SCREEN_H - SP_4);
+	assert(short_panel.y + short_panel.h == 176 && mini.y == 184);
+	assert(short_panel.y + short_panel.h + SP_2 <= mini.y);
+	assert(settings_top_text_x() == panel.x + SP_4 &&
+	       settings_top_text_x() + settings_top_text_w() ==
+	       panel.x + panel.w - SP_4);
+
+	/* From the top: title, rule, label, value, description. */
+	assert(settings_top_title_cy(false) == 44);
+	assert(settings_top_rule_rect(false).y == 64 &&
+	       settings_top_rule_rect(false).h == 1);
+	assert(settings_top_label_cy(false) == 83);
+	assert(settings_top_value_cy(false) == 102);
+	assert(settings_top_desc_y(false, true) == 115);
+	assert(settings_top_desc_y(false, false) == 97);
+
+	/* Four lines alone, three over the mini player, and none of them
+	 * under its panel's bottom margin or over the mini player. */
+	assert(settings_top_desc_lines(false, false, true) == 4);
+	assert(settings_top_desc_lines(false, false, false) == 4);
+	assert(settings_top_desc_lines(true, false, true) == 3);
+	assert(settings_top_desc_lines(true, false, false) == 3);
+	for (int m = 0; m < 2; m++)
+		for (int v = 0; v < 2; v++) {
+			ui_rect p = settings_top_panel_rect(m, false);
+			int n = settings_top_desc_lines(m, false, v);
+			int last = settings_top_desc_cy(false, v, n - 1) +
+			           SETTINGS_TOP_LINE_H / 2;
+			assert(last <= p.y + p.h - SP_4);
+			if (m)
+				assert(last < mini.y);
+		}
+	/* Anchored to the top: the mini player moves no text. */
+	assert(settings_top_desc_cy(false, true, 0) == 115 + SETTINGS_TOP_LINE_H / 2);
 }
 
 static void test_http_redirects(void)
@@ -4029,8 +4840,8 @@ static void test_text_compose(void)
 static void test_about_layout(void)
 {
 	/* The card: inside the margins, the picture inside it. */
-	ui_rect card = about_card_rect();
-	ui_rect avatar = about_avatar_rect();
+	ui_rect card = about_card_rect(false);
+	ui_rect avatar = about_avatar_rect(false);
 	assert(card.x == ABOUT_MARGIN && card.y == ABOUT_MARGIN);
 	assert(card.x * 2 + card.w == SCREEN_TOP_W);
 	assert(avatar.x > card.x && avatar.y > card.y);
@@ -4041,20 +4852,333 @@ static void test_about_layout(void)
 
 	/* The credits: under the card, evenly spaced, in two columns that
 	 * end at the right margin. */
-	assert(about_row_cy(0) - ABOUT_ROW_PITCH / 2 >= card.y + card.h + SP_2);
+	assert(about_row_cy(false, 0) - ABOUT_ROW_PITCH / 2 >= card.y + card.h + SP_2);
 	for (int i = 1; i < ABOUT_ROWS; i++)
-		assert(about_row_cy(i) - about_row_cy(i - 1) == ABOUT_ROW_PITCH);
+		assert(about_row_cy(false, i) - about_row_cy(false, i - 1) == ABOUT_ROW_PITCH);
 	assert(about_value_x() > about_label_x());
 	assert(about_value_x() + about_value_w() ==
 	       SCREEN_TOP_W - ABOUT_MARGIN);
 
 	/* The rule under the last row, and room for three lines of notice
 	 * (t_meta, 14 px) above the bottom edge. */
-	ui_rect rule = about_rule_rect();
-	assert(rule.y > about_row_cy(ABOUT_ROWS - 1) + ABOUT_ROW_PITCH / 2 - 1);
-	assert(about_notice_y() > rule.y);
-	assert(about_notice_y() + 3 * 14 <= SCREEN_H);
+	ui_rect rule = about_rule_rect(false);
+	assert(rule.y > about_row_cy(false, ABOUT_ROWS - 1) + ABOUT_ROW_PITCH / 2 - 1);
+	assert(about_notice_y(false) > rule.y);
+	assert(about_notice_y(false) + 3 * 14 <= SCREEN_H);
 	assert(about_notice_w() == card.w);
+}
+
+/* The top screen with the status bar hidden and shown (STYLES.md 5.22):
+ * hidden, every measure as before the bar, written as numbers; shown,
+ * nothing above y 24 and the plan's column. */
+static void test_status_layout(void)
+{
+	const int title_h = 23, body_h = 15, meta_h = 14;
+
+	/* Hidden: exactly as before. */
+	assert(top_card_y(false) == 12 && top_panel_y(false) == 16);
+	assert(top_panel_pad_bottom(false) == 16 && top_art_big(false) == 216);
+	assert(about_row_pitch(false) == ABOUT_ROW_PITCH);
+	ui_rect art = now_art_rect(false);
+	assert(art.x == 12 && art.y == 12 && art.w == 160 && art.h == 160);
+	assert(now_title_cy(false, title_h) == 12 + title_h / 2);
+	assert(now_times_top(false) == 188);
+	assert(now_times_cy(false, meta_h) == 195);
+	ui_rect prog = now_progress_rect(false, meta_h);
+	assert(prog.y == 205 && prog.y + prog.h == 213);
+	ui_rect big = now_big_art_rect(false);
+	assert(big.x == 92 && big.y == 12 && big.w == 216 && big.h == 216);
+	ui_rect card = about_card_rect(false);
+	assert(card.y == 16 && card.y + card.h == 80);
+	assert(about_row_cy(false, 0) - ABOUT_ROW_PITCH / 2 + SP_1 / 2 == 96);
+	assert(about_rule_rect(false).y == 180 && about_notice_y(false) == 188);
+	ui_rect panel = settings_top_panel_rect(false, false);
+	assert(panel.y == 16 && panel.y + panel.h == 224);
+	panel = settings_top_panel_rect(true, false);
+	assert(panel.y == 16 && panel.y + panel.h == 176);
+
+	/* Shown: the card 12 px lower and ending at 228 with its handle. */
+	assert(top_card_y(true) == STATUS_H + SP_1 && top_card_y(true) == 24);
+	art = now_art_rect(true);
+	assert(art.x == 12 && art.y == 24 && art.y + art.h == 184);
+	assert(now_times_top(true) == 200);
+	prog = now_progress_rect(true, meta_h);
+	assert(prog.y == 217 && prog.y + prog.h == 225);
+	int handle_top = prog.y + prog.h / 2 - HANDLE_H / 2;
+	assert(handle_top == 214 && handle_top + HANDLE_H == 228);
+	assert(handle_top >= now_times_top(true) + meta_h);
+	assert(now_title_cy(true, title_h) - title_h / 2 >= 24);
+	assert(now_artist_cy(true, title_h, body_h) -
+	       now_artist_cy(false, title_h, body_h) == 12);
+
+	/* The big cover: 200 px, e2 under the bar and e3 above the bottom. */
+	big = now_big_art_rect(true);
+	assert(big.w == ART_BIG_BAR && big.h == ART_BIG_BAR);
+	assert(big.x == 100 && big.y == 28);
+	assert(big.y == STATUS_H + SP_2 && big.y + big.h == SCREEN_H - SP_3);
+	assert(on_top_screen(ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF),
+	                     0));
+
+	/* The account: card 24..88, credits 104..176 in rows of 18, the rule
+	 * and the notice where they were. */
+	card = about_card_rect(true);
+	assert(card.y == 24 && card.y + card.h == 88);
+	assert(about_avatar_rect(true).y == 32);
+	assert(about_row_cy(true, 0) - about_row_pitch(true) / 2 + SP_1 / 2 ==
+	       104);
+	for (int i = 1; i < ABOUT_ROWS; i++)
+		assert(about_row_cy(true, i) - about_row_cy(true, i - 1) == 18);
+	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 176);
+	assert(about_rule_rect(true).y == about_rule_rect(false).y);
+	assert(about_notice_y(true) == about_notice_y(false));
+
+	/* Settings and the manager: from 36, as far under the bar as their
+	 * bottom is above the screen's, the description keeping its four lines
+	 * (three over the mini player), with and without a value. */
+	for (int m = 0; m < 2; m++) {
+		ui_rect a = settings_top_panel_rect(m, true);
+		ui_rect b = dlv_top_panel_rect(m, true);
+		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+		assert(a.y == 36);
+		assert(a.y + a.h == (m ? 176 : 224));
+		assert(settings_top_panel_rect(m, false).y == top_page_y(false));
+		for (int v = 0; v < 2; v++) {
+			int n = settings_top_desc_lines(m, true, v);
+			assert(n == (m ? 3 : 4));
+			int last = settings_top_desc_cy(true, v, n - 1) +
+			           SETTINGS_TOP_LINE_H / 2;
+			assert(last <= a.y + a.h - SP_2);
+		}
+	}
+	ui_rect page = settings_top_panel_rect(false, true);
+	assert(page.y - STATUS_H == SCREEN_H - (page.y + page.h));
+	page = settings_top_panel_rect(false, false);
+	assert(page.y == SCREEN_H - (page.y + page.h));
+	assert(settings_top_title_cy(true) == 60);
+	assert(settings_top_rule_rect(true).y == 76);
+	assert(settings_top_label_cy(true) - settings_top_label_cy(false) == 8);
+	assert(settings_top_value_cy(true) - settings_top_value_cy(false) == 8);
+	/* The manager's lines come 8 px lower too: the card starts 20 lower
+	 * and loses 12 over them. */
+	assert(top_page_pad(false) + dlv_top_title_gap(false) -
+	       top_page_pad(true) - dlv_top_title_gap(true) == 12);
+
+	/* The bar's own row: icons and text centred on it, inside it. */
+	assert(STATUS_CY == 10 && STATUS_ICON_Y == 2);
+	assert(STATUS_ICON_Y + ICON_S <= STATUS_H);
+	assert(STATUS_RIGHT == 388 && STATUS_LEFT == 12);
+}
+
+/* What the status bar shows (status_logic.h, STYLES.md 5.22). */
+static void test_status_logic(void)
+{
+	/* The clock: the wall clock's hour and minute from time(NULL). */
+	status_sample a = status_sample_none(), b;
+	assert(a.hour == -1 && a.minute == -1);
+	/* 2026-12-05 21:47:00 */
+	const long long t = 1796507220LL;
+	status_set_clock(&a, t);
+	assert(a.hour == 21 && a.minute == 47);
+	status_set_clock(&a, 0);
+	assert(a.hour == 0 && a.minute == 0);
+	status_set_clock(&a, 86399);
+	assert(a.hour == 23 && a.minute == 59);
+	status_set_clock(&a, -1);
+	assert(a.hour == -1 && a.minute == -1);
+
+	/* A frame for a new minute, none for a new second. */
+	status_set_clock(&a, t);
+	b = a;
+	status_set_clock(&b, t + 59);
+	assert(status_same(&a, &b));
+	status_set_clock(&b, t + 60);
+	assert(!status_same(&a, &b));
+	status_set_clock(&b, t + 3600);
+	assert(!status_same(&a, &b));
+	b = status_sample_none();
+	assert(!status_same(&a, &b));
+
+	/* Placing: right to left from 388, e2 apart; nothing for a 0 wide
+	 * element. */
+	int w[3] = { 30, 0, 16 }, x[3];
+	int left = status_place_right(w, 3, STATUS_RIGHT, x);
+	assert(x[0] == 358 && x[0] + w[0] == 388);
+	assert(x[1] == -1);
+	assert(x[2] == 358 - SP_2 - 16 && left == x[2]);
+	int right = status_place_left(w, 3, STATUS_LEFT, x);
+	assert(x[0] == 12 && x[1] == -1 && x[2] == 12 + 30 + SP_2);
+	assert(right == x[2] + 16);
+	int none[2] = { 0, 0 };
+	assert(status_place_right(none, 2, STATUS_RIGHT, x) == STATUS_RIGHT);
+	/* Centred on 200: 30 + e2 + 16 = 54 wide, x 173..227. */
+	assert(status_group_w(w, 3) == 54 && status_group_w(none, 2) == 0);
+	int centre_left;
+	right = status_place_center(w, 3, SCREEN_TOP_W / 2, x, &centre_left);
+	assert(centre_left == 173 && x[0] == 173 && x[1] == -1);
+	assert(x[2] == 173 + 30 + SP_2 && right == 227);
+	assert(status_place_center(none, 2, 200, x, &centre_left) == 200 &&
+	       centre_left == 200);
+
+	/* The battery: unknown draws nothing. */
+	status_sample s = status_sample_none();
+	assert(status_battery_class(&s) == STATUS_BATTERY_NONE);
+	assert(status_battery_fill(&s) == -1);
+	assert(status_battery_pct_shown(&s) == -1);
+	/* By level alone (no mcu::HWC): the fill at both ends and the
+	 * classes. */
+	static const int level_fill[] = { 0, 1, 2, 4, 5, 6 };
+	for (int l = 0; l <= STATUS_LEVEL_MAX; l++) {
+		s.battery_level = l;
+		assert(status_battery_fill(&s) == level_fill[l]);
+		assert(status_battery_class(&s) ==
+		       (l == 0 ? STATUS_BATTERY_CRITICAL
+		        : l == 1 ? STATUS_BATTERY_LOW : STATUS_BATTERY_NORMAL));
+	}
+	/* With the percentage, it rules: the level does not count. */
+	s.battery_level = 5;
+	static const struct { int pct, fill; status_battery cls; } pcts[] = {
+		{ 0, 0, STATUS_BATTERY_CRITICAL }, { 10, 1, STATUS_BATTERY_CRITICAL },
+		{ 11, 1, STATUS_BATTERY_LOW }, { 20, 1, STATUS_BATTERY_LOW },
+		{ 21, 1, STATUS_BATTERY_NORMAL }, { 100, 6, STATUS_BATTERY_NORMAL },
+	};
+	for (size_t i = 0; i < sizeof(pcts) / sizeof(pcts[0]); i++) {
+		s.battery_pct = pcts[i].pct;
+		assert(status_battery_fill(&s) == pcts[i].fill);
+		assert(status_battery_class(&s) == pcts[i].cls);
+		assert(status_battery_pct_shown(&s) == pcts[i].pct);
+	}
+	/* With the charger, never a chip, however low. */
+	s.adapter = true;
+	s.battery_pct = 3;
+	assert(status_battery_class(&s) == STATUS_BATTERY_NORMAL);
+	s.battery_pct = -1;
+	s.battery_level = 0;
+	assert(status_battery_class(&s) == STATUS_BATTERY_NORMAL);
+
+	/* A frame only for what is drawn: the level behind a shown percentage
+	 * asks for none; a new percentage, the charger or a new pixel of the
+	 * level do. */
+	a = status_sample_none();
+	a.battery_pct = 87;
+	a.battery_level = 5;
+	b = a;
+	b.battery_level = 4;
+	assert(status_same(&a, &b));
+	b.battery_pct = 86;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.adapter = true;
+	assert(!status_same(&a, &b));
+	a.battery_pct = b.battery_pct = -1;
+	a.adapter = b.adapter = false;
+	a.battery_level = 3;
+	b.battery_level = 3;
+	assert(status_same(&a, &b));
+	b.battery_level = 2;
+	assert(!status_same(&a, &b));
+
+	/* The battery element: icon, bolt e1 before it, percentage e1 after,
+	 * chip padding; worst case well inside half the screen. */
+	assert(status_battery_w(false, 0, false) == ICON_S);
+	assert(status_battery_w(true, 0, false) == ICON_S + STATUS_BOLT_W + 1);
+	assert(STATUS_BOLT_X + STATUS_BOLT_W <= ICON_S);
+	assert(status_battery_w(false, 24, false) == ICON_S + SP_1 + 24);
+	assert(status_battery_w(false, 24, true) == ICON_S + SP_1 + 24 + 2 * SP_1);
+	assert(STATUS_BATTERY_FILL_X + STATUS_BATTERY_FILL_W <= ICON_S - 2 - 2);
+	assert(STATUS_ICON_Y + STATUS_BATTERY_FILL_Y + STATUS_BATTERY_FILL_H <=
+	       STATUS_H);
+	assert(STATUS_CHIP_Y + STATUS_CHIP_H <= STATUS_H);
+	/* The band: its line at its foot, the chip and the icons a row clear
+	 * of it, and the view e1 below. */
+	assert(STATUS_LINE_Y == 19);
+	assert(STATUS_CHIP_Y + STATUS_CHIP_H < STATUS_LINE_Y);
+	assert(STATUS_ICON_Y + 16 < STATUS_LINE_Y);
+	/* The bar's icons draw within rows 3..12 of their box: y 5..14, 5 px
+	 * under the top and 4 over the line (gen_icons.py). */
+	assert(STATUS_ICON_Y + 3 == 5 && STATUS_LINE_Y - (STATUS_ICON_Y + 13) == 4);
+	assert(STATUS_LINE_Y + OUTLINE_W + SP_1 == top_card_y(true));
+
+	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
+	 * through whatever the strength; connected, its arcs, one at least
+	 * even when the strength reads 0. */
+	s = status_sample_none();
+	assert(status_wifi_icon(&s) == STATUS_WIFI_NONE);
+	for (int bars = 0; bars <= 3; bars++) {
+		s.wifi_bars = bars;
+		s.wifi_on = false;
+		assert(status_wifi_icon(&s) == STATUS_WIFI_OFF);
+		s.wifi_on = true;
+		assert(status_wifi_icon(&s) ==
+		       (bars <= 1 ? STATUS_WIFI_1
+		        : bars == 2 ? STATUS_WIFI_2 : STATUS_WIFI_3));
+	}
+	/* A frame when the icon changes, not when the strength goes from 0
+	 * to 1 under it. */
+	a = status_sample_none();
+	a.wifi_on = true;
+	a.wifi_bars = 0;
+	b = a;
+	b.wifi_bars = 1;
+	assert(status_same(&a, &b));
+	b.wifi_bars = 2;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.wifi_on = false;
+	assert(!status_same(&a, &b));
+
+	/* The sleep timer: whole minutes, rounded up, as its row says them;
+	 * 0 once due. */
+	assert(status_minutes_left(60000, 0) == 1);
+	assert(status_minutes_left(60001, 0) == 2);
+	assert(status_minutes_left(15 * 60000ULL, 1) == 15);
+	assert(status_minutes_left(15 * 60000ULL, 0) == 15);
+	assert(status_minutes_left(1000, 999) == 1);
+	assert(status_minutes_left(1000, 1000) == 0);
+	assert(status_minutes_left(1000, 5000) == 0);
+	/* The app's state and the headphones ask for a frame when they
+	 * change; no downloads is no downloads, whatever the number. */
+	a = status_sample_none();
+	assert(a.sleep == STATUS_SLEEP_OFF && a.downloads == 0 && !a.headset);
+	b = a;
+	b.sleep = 12;
+	assert(!status_same(&a, &b));
+	a.sleep = 12;
+	assert(status_same(&a, &b));
+	b.sleep = STATUS_SLEEP_TRACK;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.downloads = 3;
+	assert(!status_same(&a, &b));
+	b.downloads = -1;
+	assert(status_same(&a, &b));
+	b = a;
+	b.headset = true;
+	assert(!status_same(&a, &b));
+
+	/* The three groups in the worst case, with generous text widths
+	 * (t_meta about 7 px a character): the centre (moon + "60 min",
+	 * downloads + "999") stays e2 clear of the left ("23:59", Wi-Fi,
+	 * headphones) and of the right (bolt, battery, "100 %"; wider than a
+	 * low battery's chip, which never has the bolt). */
+	assert(status_battery_w(true, 5 * 7, false) >
+	       status_battery_w(false, 5 * 7, true));
+	int lw[3] = { 5 * 8, ICON_S, ICON_S }, lx[3];
+	int cw[2] = { status_icon_text_w(6 * 7), status_icon_text_w(3 * 7) };
+	int cx[2], centre_start;
+	int battery_w = status_battery_w(true, 5 * 7, false), battery_x;
+	int left_end = status_place_left(lw, 3, STATUS_LEFT, lx);
+	int centre_end = status_place_center(cw, 2, SCREEN_TOP_W / 2, cx,
+	                                     &centre_start);
+	int right_start = status_place_right(&battery_w, 1, STATUS_RIGHT,
+	                                     &battery_x);
+	assert(battery_x == right_start && battery_x + battery_w == 388);
+	assert(status_groups_clear(left_end, centre_start));
+	assert(status_groups_clear(centre_end, right_start));
+	assert(status_icon_text_w(0) == ICON_S);
+	assert(status_icon_text_w(20) == ICON_S + SP_1 + 20);
+	assert(!status_groups_clear(200, 205) && status_groups_clear(200, 208));
+	assert(settings_top_desc_y(true, true) - settings_top_desc_y(false, true) ==
+	       8);
 }
 
 /* The downloads index is big: one, static, for every test below. */
@@ -4291,6 +5415,426 @@ static void test_downloads_refs(void)
 	assert(idx->track_count == 1 &&
 	       strcmp(idx->tracks[0].uri, "spotify:track:3") == 0);
 	assert(dl_remove_collection(idx, 5, orphans, 4) == 0);
+}
+
+/* Track number `i` as a real track URI and gid: syncing reads gids. */
+static void sync_test_gid(int i, uint8_t gid[16])
+{
+	memset(gid, 0, 16);
+	gid[0] = 0x5a;
+	gid[14] = (uint8_t)(i >> 8);
+	gid[15] = (uint8_t)i;
+}
+
+static dl_track sync_test_track(int i)
+{
+	uint8_t gid[16];
+	char uri[SP_URI_MAX];
+	sync_test_gid(i, gid);
+	assert(sp_uri_from_gid(SP_KIND_TRACK, gid, uri, sizeof(uri)));
+	return dl_test_track(uri, "t");
+}
+
+/* Adds track `i` to collection `c` (and to the index when new). */
+static int sync_test_add(dl_index *idx, int c, int i)
+{
+	dl_track t = sync_test_track(i);
+	int at = dl_add_track(idx, &t, false, 1);
+	assert(at >= 0 && dl_add_ref(idx, c, at));
+	return at;
+}
+
+/* Collection `c`'s tracks as their numbers, in order. */
+static int sync_test_numbers(const dl_index *idx, int c, int *out, int max)
+{
+	static uint8_t gids[64][16];
+	int n = dl_collection_gids(idx, c, gids, 64);
+	for (int i = 0; i < n && i < max; i++)
+		out[i] = gids[i][14] << 8 | gids[i][15];
+	return n;
+}
+
+static void test_downloads_exclusions(void)
+{
+	static char text[64 * 1024], again[64 * 1024];
+	dl_index *idx = &dl_test_idx, *back = &dl_test_back;
+	dl_index_clear(idx);
+	dl_collection a = dl_test_coll("spotify:album:a", DL_COLL_ALBUM);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int ca = dl_add_collection(idx, &a, 1);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	sync_test_add(idx, cp, 1);
+	uint8_t g2[16], g3[16], g4[16], g9[16];
+	sync_test_gid(2, g2);
+	sync_test_gid(3, g3);
+	sync_test_gid(4, g4);
+	sync_test_gid(9, g9);
+
+	/* Once each; the user's word wins over the service's. */
+	assert(dl_add_excl(idx, cp, g2, DL_EXCL_UNAVAILABLE));
+	assert(dl_add_excl(idx, cp, g2, DL_EXCL_USER));
+	assert(dl_add_excl(idx, cp, g2, DL_EXCL_UNAVAILABLE));
+	assert(idx->excl_count == 1 && idx->excls[0].why == DL_EXCL_USER);
+	assert(dl_add_excl(idx, cp, g3, DL_EXCL_UNAVAILABLE));
+	assert(dl_add_excl(idx, ca, g4, DL_EXCL_USER));
+	assert(dl_add_excl(idx, cq, g9, DL_EXCL_USER));
+	assert(!dl_add_excl(idx, 7, g9, DL_EXCL_USER));
+	assert(dl_is_excluded(idx, cp, g2) && dl_is_excluded(idx, cp, g3));
+	assert(!dl_is_excluded(idx, cq, g2) && dl_is_excluded(idx, cq, g9));
+
+	/* They go to the file after the refs, and come back. */
+	size_t len = dl_test_serialize(idx, text, sizeof(text));
+	assert(strstr(text, "\nX\x1fspotify:playlist:p\x1fspotify:track:"));
+	assert(strstr(text, "\x1fu\n") && strstr(text, "\x1fn\n"));
+	assert(strstr(text, "\nR\x1f") < strstr(text, "\nX\x1f"));
+	bool whole = false;
+	assert(dl_index_parse(text, len, back, &whole) && whole);
+	assert(back->excl_count == 4);
+	assert(dl_is_excluded(back, 1, g2) && dl_is_excluded(back, 1, g3) &&
+	       dl_is_excluded(back, 0, g4) && dl_is_excluded(back, 2, g9));
+	assert(back->excls[dl_find_excl(back, 1, g2)].why == DL_EXCL_USER);
+	assert(back->excls[dl_find_excl(back, 1, g3)].why ==
+	       DL_EXCL_UNAVAILABLE);
+	size_t len2 = dl_test_serialize(back, again, sizeof(again));
+	assert(len2 == len && memcmp(text, again, len) == 0);
+
+	/* An X naming a collection the index does not hold, or no track, is
+	 * skipped; an index without X lines reads as before. */
+	char uri2[SP_URI_MAX];
+	sp_uri_from_gid(SP_KIND_TRACK, g2, uri2, sizeof(uri2));
+	snprintf(text, sizeof(text),
+	         "3dspotify-dl\x1f" "1\n"
+	         "C\x1fspotify:playlist:p\x1fp\x1fP\n"
+	         "X\x1fspotify:playlist:none\x1f%s\x1fu\n"
+	         "X\x1fspotify:playlist:p\x1fspotify:track:short\x1fu\n"
+	         "X\x1fspotify:playlist:p\x1f%s\n"
+	         "X\x1fspotify:playlist:p\x1f%s\x1fn\n"
+	         "E\n", uri2, uri2, uri2);
+	assert(dl_index_parse(text, strlen(text), back, &whole) && whole);
+	assert(back->coll_count == 1 && back->excl_count == 1 &&
+	       back->excls[0].why == DL_EXCL_UNAVAILABLE);
+
+	/* Removing a collection takes its exclusions and shifts the later
+	 * collections' down. */
+	char orphans[4][SP_URI_MAX];
+	dl_remove_collection(idx, ca, orphans, 4);
+	assert(idx->excl_count == 3);
+	assert(dl_is_excluded(idx, 0, g2) && dl_is_excluded(idx, 0, g3) &&
+	       dl_is_excluded(idx, 1, g9));
+	assert(!dl_is_excluded(idx, 0, g4) && !dl_is_excluded(idx, 1, g4));
+	dl_remove_collection(idx, 0, orphans, 4);
+	assert(idx->excl_count == 1 && idx->excls[0].coll == 0 &&
+	       dl_is_excluded(idx, 0, g9));
+
+	uint8_t gid[16];
+	assert(dl_uri_gid(uri2, gid) && memcmp(gid, g2, 16) == 0);
+	assert(!dl_uri_gid("spotify:episode:4rOoJ6Egrf8K2IrywzwOMk", gid));
+	assert(!dl_uri_gid("spotify:track:short", gid));
+	assert(!dl_uri_gid(NULL, gid));
+}
+
+static void test_downloads_set_order(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	/* p holds 1 2 3 4, q (interleaved in the refs) 9 3. */
+	sync_test_add(idx, cp, 1);
+	sync_test_add(idx, cq, 9);
+	sync_test_add(idx, cp, 2);
+	sync_test_add(idx, cp, 3);
+	sync_test_add(idx, cq, 3);
+	sync_test_add(idx, cp, 4);
+	/* The service now: 3 moved first, 7 and 8 new (not here yet), 4 and
+	 * 1; 2 is gone from it and goes last. */
+	uint8_t order[6][16];
+	int want[] = { 3, 7, 4, 8, 1, 3 };
+	for (int i = 0; i < 6; i++)
+		sync_test_gid(want[i], order[i]);
+	dl_collection_set_order(idx, cp, (const uint8_t (*)[16])order, 6);
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 4);
+	assert(got[0] == 3 && got[1] == 4 && got[2] == 1 && got[3] == 2);
+	assert(sync_test_numbers(idx, cq, got, 8) == 2);
+	assert(got[0] == 9 && got[1] == 3);
+	/* q's refs kept their places among p's. */
+	assert(idx->refs[1].coll == cq && idx->refs[4].coll == cq);
+
+	/* New tracks added at the end, then put in their place. */
+	sync_test_add(idx, cp, 7);
+	sync_test_add(idx, cp, 8);
+	dl_collection_set_order(idx, cp, (const uint8_t (*)[16])order, 6);
+	assert(sync_test_numbers(idx, cp, got, 8) == 6);
+	int expect[] = { 3, 7, 4, 8, 1, 2 };
+	for (int i = 0; i < 6; i++)
+		assert(got[i] == expect[i]);
+	/* Nothing to go by: the order stays. */
+	dl_collection_set_order(idx, cp, NULL, 0);
+	assert(sync_test_numbers(idx, cp, got, 8) == 6 && got[0] == 3 &&
+	       got[5] == 2);
+}
+
+static void test_downloads_prune(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	/* p: 1 (only here), 2 (also on its own), 3 (also in q), 4 (stays). */
+	sync_test_add(idx, cp, 1);
+	int t2 = sync_test_add(idx, cp, 2);
+	sync_test_add(idx, cp, 3);
+	sync_test_add(idx, cp, 4);
+	sync_test_add(idx, cq, 3);
+	idx->tracks[t2].standalone = true;
+	uint8_t g5[16], g6[16];
+	sync_test_gid(5, g5);
+	sync_test_gid(6, g6);
+	dl_add_excl(idx, cp, g5, DL_EXCL_USER);
+	dl_add_excl(idx, cp, g6, DL_EXCL_UNAVAILABLE);
+	dl_add_excl(idx, cq, g6, DL_EXCL_USER);
+
+	/* The service lists 4, 5 and 8 now. 1 was downloading: it goes all
+	 * the same (the engine stops its download). */
+	idx->tracks[0].state = DL_ACTIVE;
+	uint8_t keep[3][16];
+	sync_test_gid(4, keep[0]);
+	sync_test_gid(5, keep[1]);
+	sync_test_gid(8, keep[2]);
+	char orphans[4][SP_URI_MAX];
+	assert(dl_collection_prune(idx, cp, (const uint8_t (*)[16])keep, 3,
+	                           orphans, 4) == 1);
+	dl_track one = sync_test_track(1);
+	assert(strcmp(orphans[0], one.uri) == 0);
+	assert(idx->track_count == 3);
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 1 && got[0] == 4);
+	assert(sync_test_numbers(idx, cq, got, 8) == 1 && got[0] == 3);
+	dl_track two = sync_test_track(2);
+	assert(dl_find_track(idx, two.uri) >= 0);
+	/* 5 is still listed, so its exclusion stays; 6 is not. q's stays. */
+	assert(dl_is_excluded(idx, cp, g5) && !dl_is_excluded(idx, cp, g6));
+	assert(dl_is_excluded(idx, cq, g6));
+	assert(dl_collection_prune(idx, 9, NULL, 0, orphans, 4) == 0);
+}
+
+static void test_downloads_remove_from_collection(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	dl_collection q = dl_test_coll("spotify:playlist:q", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	int cq = dl_add_collection(idx, &q, 1);
+	int t1 = sync_test_add(idx, cp, 1);
+	int t2 = sync_test_add(idx, cp, 2);
+	int t3 = sync_test_add(idx, cp, 3);
+	sync_test_add(idx, cq, 3);
+	idx->tracks[t2].standalone = true;
+	uint8_t g[16];
+
+	/* Only in p: it leaves the index. */
+	assert(dl_remove_from_collection(idx, cp, t1));
+	sync_test_gid(1, g);
+	assert(dl_is_excluded(idx, cp, g) && idx->track_count == 2);
+	/* On its own too: it stays, out of p. */
+	t2 = dl_find_track(idx, sync_test_track(2).uri);
+	assert(!dl_remove_from_collection(idx, cp, t2));
+	sync_test_gid(2, g);
+	assert(dl_is_excluded(idx, cp, g) && idx->tracks[t2].standalone);
+	/* In q too: it stays for q. */
+	t3 = dl_find_track(idx, sync_test_track(3).uri);
+	assert(!dl_remove_from_collection(idx, cp, t3));
+	sync_test_gid(3, g);
+	assert(dl_is_excluded(idx, cp, g) && !dl_is_excluded(idx, cq, g));
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 0);
+	assert(sync_test_numbers(idx, cq, got, 8) == 1 && got[0] == 3);
+	assert(!dl_remove_from_collection(idx, 9, 0));
+
+	/* What waits: queued and downloading, not failed nor done. */
+	int t4 = sync_test_add(idx, cq, 4);
+	int t5 = sync_test_add(idx, cq, 5);
+	int t6 = sync_test_add(idx, cq, 6);
+	idx->tracks[dl_find_track(idx, sync_test_track(3).uri)].state = DL_DONE;
+	idx->tracks[t4].state = DL_ACTIVE;
+	idx->tracks[t5].state = DL_FAILED;
+	(void)t6;
+	assert(dl_collection_waiting(idx, cq) == 2);
+	assert(dl_collection_waiting(idx, cp) == 0);
+}
+
+static void test_downloads_apply_resolved(void)
+{
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	sync_test_add(idx, cp, 1);
+	sync_test_add(idx, cp, 2);
+	sync_test_add(idx, cp, 3);
+	uint8_t g[16];
+	sync_test_gid(5, g);
+	dl_add_excl(idx, cp, g, DL_EXCL_USER);          /* deleted by the user */
+	sync_test_gid(6, g);
+	dl_add_excl(idx, cp, g, DL_EXCL_UNAVAILABLE);   /* unnamed before */
+
+	/* What a sync need not name: its tracks and its exclusions, sorted. */
+	uint8_t known[8][16];
+	assert(dl_collection_known(idx, cp, known, 8) == 5);
+	for (int i = 1; i < 5; i++)
+		assert(memcmp(known[i - 1], known[i], 16) < 0);
+	sync_test_gid(2, g);
+	assert(sync_sorted_has((const uint8_t (*)[16])known, 5, g));
+	sync_test_gid(7, g);
+	assert(!sync_sorted_has((const uint8_t (*)[16])known, 5, g));
+	assert(dl_collection_known(idx, cp, known, 3) == 3);
+
+	/* The service now: 1 4 5 2 6 7 3 8. Named: 4, 5 (the user deleted
+	 * it: not back), 6 (named at last), 7; 8 left out. */
+	int list[] = { 1, 4, 5, 2, 6, 7, 3, 8 };
+	uint8_t order[8][16], omitted[1][16];
+	for (int i = 0; i < 8; i++)
+		sync_test_gid(list[i], order[i]);
+	sync_test_gid(8, omitted[0]);
+	dl_track named[4] = { sync_test_track(4), sync_test_track(5),
+	                      sync_test_track(6), sync_test_track(7) };
+	assert(dl_apply_resolved(idx, cp, named, 4,
+	                         (const uint8_t (*)[16])order, 8,
+	                         (const uint8_t (*)[16])omitted, 1, 9));
+	int got[8];
+	assert(sync_test_numbers(idx, cp, got, 8) == 6);
+	int expect[] = { 1, 4, 2, 6, 7, 3 };
+	for (int i = 0; i < 6; i++)
+		assert(got[i] == expect[i]);
+	assert(dl_find_track(idx, sync_test_track(5).uri) < 0);
+	sync_test_gid(5, g);
+	assert(idx->excls[dl_find_excl(idx, cp, g)].why == DL_EXCL_USER);
+	sync_test_gid(6, g);
+	assert(!dl_is_excluded(idx, cp, g));
+	sync_test_gid(8, g);
+	assert(idx->excls[dl_find_excl(idx, cp, g)].why == DL_EXCL_UNAVAILABLE);
+	/* New tracks wait their turn. */
+	assert(idx->tracks[dl_find_track(idx, sync_test_track(7).uri)].state ==
+	       DL_QUEUED);
+	/* Compared again, nothing is missing: 8 is left out. */
+	static uint8_t local[8][16], excl[8][16], scratch[32][16];
+	int nl = dl_collection_gids(idx, cp, local, 8);
+	int ne = dl_collection_excl_gids(idx, cp, excl, 8);
+	sync_diff d = sync_compare((const uint8_t (*)[16])order, 8,
+	                           (const uint8_t (*)[16])local, nl,
+	                           (const uint8_t (*)[16])excl, ne, scratch, 32);
+	assert(d.missing == 0 && d.extra == 0);
+	assert(!dl_apply_resolved(idx, 7, named, 4, NULL, 0, NULL, 0, 9));
+}
+
+static void test_sync_compare(void)
+{
+	static uint8_t remote[600][16], local[600][16], excl[8][16];
+	static uint8_t scratch[1300][16];
+	for (int i = 0; i < 500; i++) {
+		sync_test_gid(i, remote[i]);
+		sync_test_gid(499 - i, local[i]);   /* another order: no matter */
+	}
+	sync_diff d = sync_compare((const uint8_t (*)[16])remote, 500,
+	                           (const uint8_t (*)[16])local, 500, NULL, 0,
+	                           scratch, 1300);
+	assert(d.missing == 0 && d.extra == 0);
+	/* Three more on the service. */
+	sync_test_gid(700, remote[500]);
+	sync_test_gid(701, remote[501]);
+	sync_test_gid(702, remote[502]);
+	d = sync_compare((const uint8_t (*)[16])remote, 503,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 1300);
+	assert(d.missing == 3 && d.extra == 0);
+	/* Two fewer. */
+	d = sync_compare((const uint8_t (*)[16])remote, 498,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 1300);
+	assert(d.missing == 0 && d.extra == 2);
+	/* The same total, one changed. */
+	sync_test_gid(800, remote[0]);
+	d = sync_compare((const uint8_t (*)[16])remote, 500,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 1300);
+	assert(d.missing == 1 && d.extra == 1);
+	/* Left out on purpose: not missing. Duplicates on the service count
+	 * once. */
+	sync_test_gid(800, excl[0]);
+	sync_test_gid(701, excl[1]);
+	sync_test_gid(700, remote[503]);
+	d = sync_compare((const uint8_t (*)[16])remote, 504,
+	                 (const uint8_t (*)[16])local, 500,
+	                 (const uint8_t (*)[16])excl, 2, scratch, 1300);
+	assert(d.missing == 2 && d.extra == 1);   /* 700 once, 702 */
+	/* Empty either side. */
+	d = sync_compare((const uint8_t (*)[16])remote, 0,
+	                 (const uint8_t (*)[16])local, 3, NULL, 0, scratch, 1300);
+	assert(d.missing == 0 && d.extra == 3);
+	d = sync_compare((const uint8_t (*)[16])remote, 4, NULL, 0, NULL, 0,
+	                 scratch, 1300);
+	assert(d.missing == 4 && d.extra == 0);
+	/* Not enough room to sort in. */
+	d = sync_compare((const uint8_t (*)[16])remote, 500,
+	                 (const uint8_t (*)[16])local, 500, NULL, 0, scratch, 999);
+	assert(d.missing == -1 && d.extra == -1);
+
+	/* From the index: a collection's gids and its exclusions. */
+	dl_index *idx = &dl_test_idx;
+	dl_index_clear(idx);
+	dl_collection p = dl_test_coll("spotify:playlist:p", DL_COLL_PLAYLIST);
+	int cp = dl_add_collection(idx, &p, 1);
+	sync_test_add(idx, cp, 1);
+	sync_test_add(idx, cp, 2);
+	dl_add_excl(idx, cp, excl[0], DL_EXCL_USER);
+	uint8_t gids[4][16];
+	assert(dl_collection_gids(idx, cp, gids, 4) == 2);
+	assert(gids[1][15] == 2);
+	assert(dl_collection_gids(idx, cp, gids, 1) == 2);
+	assert(dl_collection_excl_gids(idx, cp, gids, 4) == 1 &&
+	       memcmp(gids[0], excl[0], 16) == 0);
+}
+
+static void test_autosync(void)
+{
+	/* The sweep takes the playlists, Liked Songs too, never an album, in
+	 * the index's order and up to the room it has. */
+	static dl_index idx;
+	memset(&idx, 0, sizeof(idx));
+	dl_collection c;
+	memset(&c, 0, sizeof(c));
+	snprintf(c.uri, sizeof(c.uri), "spotify:album:a");
+	c.kind = DL_COLL_ALBUM;
+	dl_add_collection(&idx, &c, 1);
+	snprintf(c.uri, sizeof(c.uri), "spotify:playlist:p");
+	c.kind = DL_COLL_PLAYLIST;
+	dl_add_collection(&idx, &c, 2);
+	snprintf(c.uri, sizeof(c.uri), "%s", "spotify:collection:tracks");
+	dl_add_collection(&idx, &c, 3);
+	char uris[4][SP_URI_MAX];
+	assert(autosync_list(&idx, uris, 4) == 2);
+	assert(strcmp(uris[0], "spotify:playlist:p") == 0);
+	assert(strcmp(uris[1], "spotify:collection:tracks") == 0);
+	assert(autosync_list(&idx, uris, 1) == 1);
+	assert(autosync_list(NULL, uris, 4) == 0);
+
+	/* Checked only when on the card with nothing going on. */
+	assert(autosync_checkable(true, false, 0));
+	assert(!autosync_checkable(false, false, 0));
+	assert(!autosync_checkable(true, true, 0));
+	assert(!autosync_checkable(true, false, 3));
+
+	/* Synced when something is new, gone or failed. */
+	assert(!autosync_needed((sync_diff){ 0, 0 }, 10, 10));
+	assert(autosync_needed((sync_diff){ 2, 0 }, 10, 10));
+	assert(autosync_needed((sync_diff){ 0, 1 }, 10, 10));
+	assert(autosync_needed((sync_diff){ 0, 0 }, 9, 10));
+	assert(!autosync_needed((sync_diff){ -1, -1 }, 10, 10));
 }
 
 static void test_downloads_queue_order(void)
@@ -5001,11 +6545,17 @@ int main(void)
 	test_login_steps();
 	test_login_notice_and_hints();
 	test_tabs();
+	test_settings_model();
 	test_settings_layout();
+	test_settings_focus_and_stack();
+	test_settings_top_layout();
+	test_status_layout();
+	test_status_logic();
 	test_player_layout();
 	test_stream_chunks();
 	test_player_shared_helpers();
 	test_now_layout();
+	test_mini_player_layout();
 	test_list_bubbles();
 	test_recent_searches();
 	test_art_cache();
@@ -5084,6 +6634,13 @@ int main(void)
 	test_downloads_index_round_trip();
 	test_downloads_index_damage();
 	test_downloads_refs();
+	test_downloads_exclusions();
+	test_downloads_set_order();
+	test_downloads_prune();
+	test_downloads_remove_from_collection();
+	test_downloads_apply_resolved();
+	test_sync_compare();
+	test_autosync();
 	test_downloads_queue_order();
 	test_downloads_owner();
 	test_downloads_engine_states();

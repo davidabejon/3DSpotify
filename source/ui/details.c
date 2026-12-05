@@ -1,6 +1,7 @@
 #include "details.h"
 
 #include "artist_logic.h"
+#include "autosync_logic.h"
 #include "detail_logic.h"
 #include "downloads.h"
 #include "http3ds.h"
@@ -50,11 +51,34 @@ typedef struct {
 	/* An artist's releases were named (and sorted) by this load. */
 	bool releases_named;
 	long listeners;               /* an artist's; -1 when unknown */
+	/* Not a document's load but a sync check (details_sync): the
+	 * playlist's track list as gids, for no document in particular. */
+	bool check;
+	bool sweep;                   /* ...for the sweep on start, not a level */
+	uint8_t gids[DETAIL_PLAYLIST_MAX][16];
+	int  gid_count;
+	uint64_t started;
 	int  result;                  /* 0 or -1 */
 	char error[192];
 	volatile bool cancel_requested;
 	volatile bool done;
 } detail_job;
+
+/* A downloaded playlist's check, one per stack: the list the service has
+ * now, and how it differs from the download. `slot` and `serial` are the
+ * opening it was made for, so the same level does not ask again. Global,
+ * never on a thread's stack. */
+typedef struct {
+	char       uri[SP_URI_MAX];
+	sync_state state;
+	int        slot;
+	unsigned   serial;
+	uint8_t    gids[DETAIL_PLAYLIST_MAX][16];
+	int        count;
+	uint64_t   checked_at;
+	unsigned   dl_generation;     /* the diff is made again when it moves */
+	sync_diff  diff;
+} sync_entry;
 
 static detail_doc docs[DETAIL_POOL];
 /* Liked Songs: the whole list of URIs, newest first, as its first load
@@ -63,9 +87,31 @@ static detail_doc docs[DETAIL_POOL];
  * time); a new first load replaces it. */
 static char liked_uris[DETAIL_PLAYLIST_MAX][SP_URI_MAX];
 static int liked_count, liked_total;
+/* The same list as gids, copied by the main thread when a first load of
+ * Liked Songs is reaped (its check needs no request of its own then), and
+ * when. */
+static uint8_t liked_gids[DETAIL_PLAYLIST_MAX][16];
+static int liked_gid_count;
+static uint64_t liked_read_at;
 static detail_stack stacks[DETAIL_STACKS];
 static detail_job job;
 static Thread worker;
+static sync_entry syncs[DETAIL_STACKS];
+
+/* The sweep of every downloaded playlist on start (details_autosync_start):
+ * the playlists of the index, taken once it has loaded, checked one at a
+ * time, and the last check that wants a sync until main.c applies it. */
+static struct {
+	bool armed;
+	bool listed;
+	char uris[DL_COLLS_MAX][SP_URI_MAX];
+	int  count, next;
+	bool ready;                   /* `uri`'s list waits in `gids` */
+	char uri[SP_URI_MAX];
+	uint8_t gids[DETAIL_PLAYLIST_MAX][16];
+	int  gid_count;
+	int  synced;                  /* how many wanted a sync */
+} sweep;
 
 static void secure_clear(void *data, size_t len)
 {
@@ -122,6 +168,29 @@ static void name_releases(http_session *sess)
 	job.releases_named = true;
 }
 
+/* A sync check: the playlist's track list, as gids. Liked Songs comes as
+ * URIs in a buffer of its own, not liked_uris: a Liked Songs open in a
+ * detail pages from that one. */
+static int check_list(http_session *sess)
+{
+	if (strcmp(job.uri, SP_LIKED_URI) != 0)
+		return sp_playlist_gids_s(sess, job.token, job.uri,
+		                          DETAIL_PLAYLIST_MAX, job.gids,
+		                          &job.gid_count, NULL, job.error,
+		                          sizeof(job.error));
+	char (*uris)[SP_URI_MAX] = malloc(DETAIL_PLAYLIST_MAX * SP_URI_MAX);
+	if (!uris)
+		return -1;   /* without the memory, no check: it says "failed" */
+	int n = sp_liked_s(sess, job.token, job.username, uris,
+	                   DETAIL_PLAYLIST_MAX, NULL, job.error,
+	                   sizeof(job.error));
+	for (int i = 0; i < n; i++)
+		if (dl_uri_gid(uris[i], job.gids[job.gid_count]))
+			job.gid_count++;
+	free(uris);
+	return n < 0 ? -1 : 0;
+}
+
 static void worker_main(void *arg)
 {
 	(void)arg;
@@ -132,6 +201,10 @@ static void worker_main(void *arg)
 		snprintf(job.error, sizeof(job.error),
 		         tr(STR_ERR_DETAIL_CONNECT_FMT), job.host);
 		goto done;
+	}
+	if (job.check) {
+		rc = check_list(sess);
+		goto close;
 	}
 	if (job.kind == DETAIL_ARTIST && job.page) {
 		/* The discography of an artist already shown: only names. */
@@ -404,6 +477,147 @@ static void apply(detail_doc *d)
 	d->state = DETAIL_READY;
 }
 
+/* ---------------------------------------------------------- sync checks */
+
+/* How many of a collection's tracks the diff takes from the index: a
+ * playlist downloads with up to DETAIL_PLAYLIST_MAX, and a sync that has
+ * not pruned yet may hold some more. */
+#define SYNC_LOCAL_MAX (2 * DETAIL_PLAYLIST_MAX)
+
+/* The list `gids` (`n`) of `uri` against its download as the index has it
+ * now; nothing to do when it is not in the index. */
+static sync_diff diff_with(const char *uri, const uint8_t (*gids)[16], int n)
+{
+	static uint8_t local[SYNC_LOCAL_MAX][16], excl[DL_EXCL_MAX][16];
+	static uint8_t scratch[DETAIL_PLAYLIST_MAX + SYNC_LOCAL_MAX +
+	                       DL_EXCL_MAX][16];
+	const dl_index *idx = downloads_index();
+	int c = idx ? dl_find_collection(idx, uri) : -1;
+	if (c < 0)
+		return (sync_diff){ 0, 0 };
+	int nl = dl_collection_gids(idx, c, local, SYNC_LOCAL_MAX);
+	int ne = dl_collection_excl_gids(idx, c, excl, DL_EXCL_MAX);
+	if (nl > SYNC_LOCAL_MAX)
+		nl = SYNC_LOCAL_MAX;
+	if (ne > DL_EXCL_MAX)
+		ne = DL_EXCL_MAX;
+	sync_diff d = sync_compare(gids, n, (const uint8_t (*)[16])local, nl,
+	                           (const uint8_t (*)[16])excl, ne, scratch,
+	                           (int)(sizeof(scratch) / sizeof(scratch[0])));
+	if (d.missing < 0)
+		d = (sync_diff){ 0, 0 };
+	return d;
+}
+
+/* `e`'s list against its download as the index has it now. */
+static void make_diff(sync_entry *e)
+{
+	e->dl_generation = downloads_generation();
+	e->diff = diff_with(e->uri, (const uint8_t (*)[16])e->gids, e->count);
+}
+
+/* `e` takes a list just read: `n` gids, read `ms` ago. */
+static void finish_check(sync_entry *e, const uint8_t (*gids)[16], int n,
+                         unsigned ms)
+{
+	if (n > DETAIL_PLAYLIST_MAX)
+		n = DETAIL_PLAYLIST_MAX;
+	memcpy(e->gids, gids, (size_t)n * 16);
+	e->count = n;
+	e->checked_at = osGetTime();
+	e->state = SYNC_DONE;
+	make_diff(e);
+	downloads_log("%s: sync check +%d -%d (%u ms)", e->uri, e->diff.missing,
+	              e->diff.extra, ms);
+}
+
+/* The check that has returned, into every level waiting for it. */
+static bool apply_check(void)
+{
+	unsigned ms = (unsigned)(osGetTime() - job.started);
+	bool any = false;
+	for (int i = 0; i < DETAIL_STACKS; i++) {
+		sync_entry *e = &syncs[i];
+		if (e->state != SYNC_RUNNING || strcmp(e->uri, job.uri) != 0)
+			continue;
+		any = true;
+		if (job.result == 0) {
+			finish_check(e, (const uint8_t (*)[16])job.gids, job.gid_count,
+			             ms);
+		} else {
+			e->state = SYNC_FAILED;
+			downloads_log("%s: sync check failed (%u ms): %s", e->uri, ms,
+			              job.error);
+		}
+	}
+	return any;
+}
+
+/* Liked Songs' first load read its whole list: kept as gids, so its check
+ * asks for nothing more. The worker has returned: liked_uris is still. */
+static void keep_liked_gids(void)
+{
+	liked_gid_count = 0;
+	for (int i = 0; i < liked_count && i < DETAIL_PLAYLIST_MAX; i++)
+		if (dl_uri_gid(liked_uris[i], liked_gids[liked_gid_count]))
+			liked_gid_count++;
+	liked_read_at = osGetTime();
+}
+
+/* The diffs follow the downloads. True when one changed. */
+static bool follow_syncs(void)
+{
+	unsigned now = downloads_generation();
+	bool changed = false;
+	for (int i = 0; i < DETAIL_STACKS; i++) {
+		sync_entry *e = &syncs[i];
+		if (e->state != SYNC_DONE || e->dl_generation == now)
+			continue;
+		sync_diff was = e->diff;
+		make_diff(e);
+		changed |= was.missing != e->diff.missing ||
+		           was.extra != e->diff.extra;
+	}
+	return changed;
+}
+
+/* The sweep read `uri`'s list (`n` gids, `ms` ago): kept for main.c when
+ * the download wants a sync (autosync_needed). */
+static void sweep_found(const char *uri, const uint8_t (*gids)[16], int n,
+                        unsigned ms)
+{
+	if (n > DETAIL_PLAYLIST_MAX)
+		n = DETAIL_PLAYLIST_MAX;
+	sync_diff d = diff_with(uri, gids, n);
+	bool pending = false;
+	int done = 0, count = 0, waiting = 0;
+	downloads_collection_state(uri, &pending, &done, &count, &waiting);
+	downloads_log("%s: sweep check +%d -%d, %d failed (%u ms)", uri,
+	              d.missing, d.extra, count - done, ms);
+	if (!autosync_needed(d, done, count))
+		return;
+	snprintf(sweep.uri, sizeof(sweep.uri), "%s", uri);
+	memcpy(sweep.gids, gids, (size_t)n * 16);
+	sweep.gid_count = n;
+	sweep.ready = true;
+	sweep.synced++;
+}
+
+/* The sweep's check that has returned. Never a document on screen. */
+static bool apply_sweep(void)
+{
+	unsigned ms = (unsigned)(osGetTime() - job.started);
+	if (!sweep.armed)
+		return false;   /* switched off meanwhile */
+	if (job.result == 0)
+		sweep_found(job.uri, (const uint8_t (*)[16])job.gids, job.gid_count,
+		            ms);
+	else
+		downloads_log("%s: sweep check failed (%u ms): %s", job.uri, ms,
+		              job.error);
+	return false;
+}
+
 /* Joins a load that has returned (it costs nothing then). True when it
  * changed a document on screen. */
 static bool reap(void)
@@ -416,6 +630,14 @@ static bool reap(void)
 	worker = NULL;
 	secure_clear(job.token, sizeof(job.token));
 	secure_clear(job.username, sizeof(job.username));
+
+	if (job.check && job.sweep)
+		return apply_sweep();
+	if (job.check)
+		return apply_check();
+	if (!job.page && job.kind == DETAIL_PLAYLIST && job.result == 0 &&
+	    strcmp(job.uri, SP_LIKED_URI) == 0)
+		keep_liked_gids();
 
 	detail_doc *d = &docs[job.doc];
 	if (job.page) {
@@ -493,6 +715,265 @@ static int waiting(app_tab active)
 			return top;
 	}
 	return -1;
+}
+
+/* Whether `d` is a downloaded playlist to check now: on screen with its
+ * first page in (a playlist's check waits for it), or its copy on the
+ * card; fully in the index, not waiting to be resolved; and online. */
+static bool checkable(const detail_doc *d)
+{
+	bool playlist = (d->kind == DETAIL_PLAYLIST && d->state == DETAIL_READY) ||
+	                (d->kind == DETAIL_OFFLINE_COLLECTION && !d->offline_album);
+	if (!playlist || !downloads_online())
+		return false;
+	bool pending;
+	int done, count, queued;
+	return downloads_collection_state(d->uri, &pending, &done, &count,
+	                                  &queued) && !pending;
+}
+
+/* An entry of `uri` in `state`, other than `not`, or NULL. */
+static sync_entry *other_entry(const char *uri, sync_state state,
+                               const sync_entry *not)
+{
+	for (int i = 0; i < DETAIL_STACKS; i++)
+		if (&syncs[i] != not && syncs[i].state == state &&
+		    strcmp(syncs[i].uri, uri) == 0)
+			return &syncs[i];
+	return NULL;
+}
+
+/* Each stack's top level, if it is a downloaded playlist opened anew,
+ * gets its check: a recent one of the same playlist, Liked Songs' own
+ * list, one already on its way, or else a request. Returns the stack whose
+ * check is to be asked for, active tab first, or -1. */
+static int plan_checks(app_tab active)
+{
+	/* What each stack's top was last judged as, so that a level that is
+	 * not one to check is not looked up again every frame: only once it,
+	 * its state or the downloads (online or not included) change. */
+	static struct {
+		int slot;
+		unsigned serial, dl_generation;
+		detail_state state;
+	} judged[DETAIL_STACKS];
+	uint64_t now = osGetTime();
+	unsigned generation = downloads_generation();
+	int first = detail_tab_stack(active);
+	int run = -1;
+	for (int k = 0; k < DETAIL_STACKS; k++) {
+		int i = first < 0 ? k : (first + k) % DETAIL_STACKS;
+		int top = detail_stack_top(&stacks[i]);
+		if (top < 0)
+			continue;
+		const detail_doc *d = &docs[top];
+		sync_entry *e = &syncs[i];
+		if (strcmp(e->uri, d->uri) == 0 && e->slot == top &&
+		    e->serial == d->serial) {
+			/* This opening's: once, unless asked again. */
+			if (e->state == SYNC_WAITING && run < 0 && downloads_online())
+				run = i;
+			continue;
+		}
+		if (judged[i].slot == top && judged[i].serial == d->serial &&
+		    judged[i].dl_generation == generation &&
+		    judged[i].state == d->state)
+			continue;
+		judged[i].slot = top;
+		judged[i].serial = d->serial;
+		judged[i].dl_generation = generation;
+		judged[i].state = d->state;
+		if (!checkable(d))
+			continue;
+		sync_entry *fresh = other_entry(d->uri, SYNC_DONE, NULL);
+		if (fresh && now - fresh->checked_at >= SYNC_FRESH_MS)
+			fresh = NULL;
+		sync_entry *going = other_entry(d->uri, SYNC_RUNNING, e);
+		if (fresh || going) {
+			if (fresh != e)
+				*e = fresh ? *fresh : *going;
+		} else {
+			memset(e, 0, sizeof(*e));
+			snprintf(e->uri, sizeof(e->uri), "%s", d->uri);
+			e->state = SYNC_WAITING;
+			if (strcmp(d->uri, SP_LIKED_URI) == 0 && liked_read_at &&
+			    now - liked_read_at < SYNC_FRESH_MS)
+				finish_check(e, (const uint8_t (*)[16])liked_gids,
+				             liked_gid_count, 0);
+			else if (run < 0)
+				run = i;
+		}
+		e->slot = top;
+		e->serial = d->serial;
+	}
+	return run;
+}
+
+/* Asks the worker for stack `i`'s check. */
+static void start_check(int i, const char *host, const char *token,
+                        const char *username)
+{
+	sync_entry *e = &syncs[i];
+	memset(&job, 0, sizeof(job));
+	job.check = true;
+	job.doc = -1;
+	job.started = osGetTime();
+	snprintf(job.uri, sizeof(job.uri), "%s", e->uri);
+	snprintf(job.host, sizeof(job.host), "%s", host);
+	snprintf(job.token, sizeof(job.token), "%s", token);
+	snprintf(job.username, sizeof(job.username), "%s",
+	         username ? username : "");
+	worker = threadCreate(worker_main, NULL, DETAIL_WORKER_STACK,
+	                      background_priority(), -2, false);
+	if (!worker) {
+		secure_clear(job.token, sizeof(job.token));
+		secure_clear(job.username, sizeof(job.username));
+		e->state = SYNC_FAILED;
+		return;
+	}
+	/* Every level waiting for the same list takes this one. */
+	for (int k = 0; k < DETAIL_STACKS; k++)
+		if (syncs[k].state == SYNC_WAITING &&
+		    strcmp(syncs[k].uri, e->uri) == 0)
+			syncs[k].state = SYNC_RUNNING;
+}
+
+sync_state details_sync(const char *uri, int *missing, int *extra)
+{
+	const sync_entry *found = NULL;
+	for (int i = 0; uri && i < DETAIL_STACKS && !found; i++)
+		if (syncs[i].state != SYNC_NONE && strcmp(syncs[i].uri, uri) == 0)
+			found = &syncs[i];
+	if (missing)
+		*missing = found && found->state == SYNC_DONE ? found->diff.missing
+		                                              : 0;
+	if (extra)
+		*extra = found && found->state == SYNC_DONE ? found->diff.extra : 0;
+	return found ? found->state : SYNC_NONE;
+}
+
+int details_sync_gids(const char *uri, const uint8_t (**gids)[16])
+{
+	const sync_entry *e = other_entry(uri ? uri : "", SYNC_DONE, NULL);
+	*gids = e ? (const uint8_t (*)[16])e->gids : NULL;
+	return e ? e->count : 0;
+}
+
+void details_sync_retry(const char *uri)
+{
+	for (int i = 0; uri && i < DETAIL_STACKS; i++)
+		if (syncs[i].state != SYNC_RUNNING && syncs[i].state != SYNC_NONE &&
+		    strcmp(syncs[i].uri, uri) == 0)
+			syncs[i].state = SYNC_WAITING;
+}
+
+/* ------------------------------------------------------ the sweep on start */
+
+/* The sweep's next playlist to ask the service for, or NULL. Those that
+ * cannot be checked now are passed over, and a recent list of the same
+ * playlist (a level's check, Liked Songs' own load) is taken with no
+ * request. Waits while a sync found is not taken yet. */
+static const char *sweep_next(void)
+{
+	if (!sweep.armed || sweep.ready || !downloads_online())
+		return NULL;
+	if (!sweep.listed) {
+		const dl_index *idx = downloads_index();
+		if (!idx)
+			return NULL;   /* the index is still loading */
+		sweep.count = autosync_list(idx, sweep.uris, DL_COLLS_MAX);
+		sweep.next = 0;
+		sweep.listed = true;
+		downloads_log("sweep: %d playlists to check", sweep.count);
+	}
+	uint64_t now = osGetTime();
+	while (sweep.next < sweep.count && !sweep.ready) {
+		const char *uri = sweep.uris[sweep.next++];
+		bool pending = false;
+		int done = 0, count = 0, waiting = 0;
+		bool known = downloads_collection_state(uri, &pending, &done, &count,
+		                                        &waiting);
+		if (!autosync_checkable(known, pending, waiting)) {
+			downloads_log("%s: sweep passes over it", uri);
+			continue;
+		}
+		const sync_entry *fresh = other_entry(uri, SYNC_DONE, NULL);
+		if (fresh && now - fresh->checked_at < SYNC_FRESH_MS) {
+			sweep_found(uri, (const uint8_t (*)[16])fresh->gids, fresh->count,
+			            0);
+			continue;
+		}
+		if (strcmp(uri, SP_LIKED_URI) == 0 && liked_read_at &&
+		    now - liked_read_at < SYNC_FRESH_MS) {
+			sweep_found(uri, (const uint8_t (*)[16])liked_gids,
+			            liked_gid_count, 0);
+			continue;
+		}
+		return uri;
+	}
+	return NULL;
+}
+
+/* Asks the worker for `uri`'s list, for the sweep. */
+static void start_sweep_check(const char *uri, const char *host,
+                              const char *token, const char *username)
+{
+	memset(&job, 0, sizeof(job));
+	job.check = true;
+	job.sweep = true;
+	job.doc = -1;
+	job.started = osGetTime();
+	snprintf(job.uri, sizeof(job.uri), "%s", uri);
+	snprintf(job.host, sizeof(job.host), "%s", host);
+	snprintf(job.token, sizeof(job.token), "%s", token);
+	snprintf(job.username, sizeof(job.username), "%s",
+	         username ? username : "");
+	worker = threadCreate(worker_main, NULL, DETAIL_WORKER_STACK,
+	                      background_priority(), -2, false);
+	if (!worker) {
+		secure_clear(job.token, sizeof(job.token));
+		secure_clear(job.username, sizeof(job.username));
+		downloads_log("%s: sweep check not started", uri);
+	}
+}
+
+void details_autosync_start(void)
+{
+	memset(&sweep, 0, sizeof(sweep));
+	sweep.armed = true;
+}
+
+void details_autosync_cancel(void)
+{
+	memset(&sweep, 0, sizeof(sweep));
+}
+
+bool details_autosync_peek(const char **uri, const uint8_t (**gids)[16],
+                           int *n)
+{
+	if (!sweep.armed || !sweep.ready)
+		return false;
+	*uri = sweep.uri;
+	*gids = (const uint8_t (*)[16])sweep.gids;
+	*n = sweep.gid_count;
+	return true;
+}
+
+void details_autosync_taken(void)
+{
+	sweep.ready = false;
+}
+
+bool details_autosync_finished(int *synced)
+{
+	if (!sweep.armed || !sweep.listed || sweep.ready ||
+	    sweep.next < sweep.count || (worker && job.sweep))
+		return false;
+	if (synced)
+		*synced = sweep.synced;
+	downloads_log("sweep: done, %d synced", sweep.synced);
+	memset(&sweep, 0, sizeof(sweep));
+	return true;
 }
 
 /* ----------------------------------------------------------- the stacks */
@@ -704,8 +1185,11 @@ static bool fill_offline(detail_doc *d)
 		}
 	int on = track_row_first_on(d->rows, n, selected);
 	d->selected = on < 0 ? 0 : on;
-	if (d->first > d->selected)
-		d->first = d->selected;
+	/* `first` counts the slot of the buttons that lead a collection's list
+	 * (list_frame_led): the focus may sit one slot under it. */
+	int lead = d->kind == DETAIL_DOWNLOADS ? 0 : list_frame_led().lead;
+	if (d->first > d->selected + lead)
+		d->first = d->selected + lead;
 	bool same = n == old_count &&
 	            memcmp(before, d->rows, (size_t)n * sizeof(before[0])) == 0;
 	if (!same)
@@ -809,11 +1293,22 @@ bool details_poll(app_tab active, const char *host, const char *token,
 {
 	bool changed = reap();
 	changed |= follow_downloads();
+	changed |= follow_syncs();
+	/* Liked Songs' list from its own load is taken without the worker. */
+	int check = plan_checks(active);
 	if (!worker && host && host[0] && token && token[0]) {
+		/* A load the list waits for goes before a check. */
 		int slot = waiting(active);
 		if (slot >= 0) {
 			start(slot, host, token, username);
 			changed |= docs[slot].state == DETAIL_FAILED;
+		} else if (check >= 0) {
+			start_check(check, host, token, username);
+		} else {
+			/* The sweep on start last, when nothing on screen waits. */
+			const char *uri = sweep_next();
+			if (uri)
+				start_sweep_check(uri, host, token, username);
 		}
 	}
 	return changed;
@@ -831,6 +1326,10 @@ void details_stop(void)
 	secure_clear(job.username, sizeof(job.username));
 	secure_clear(liked_uris, sizeof(liked_uris));
 	liked_count = liked_total = 0;
+	liked_gid_count = 0;
+	liked_read_at = 0;
+	memset(syncs, 0, sizeof(syncs));
+	memset(&sweep, 0, sizeof(sweep));
 	for (int i = 0; i < DETAIL_STACKS; i++)
 		detail_stack_clear(&stacks[i]);
 	/* Nothing shows them any more: the views re-set their lists on the

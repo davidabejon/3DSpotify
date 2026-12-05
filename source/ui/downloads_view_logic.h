@@ -10,20 +10,27 @@
  *   Failed        every track that failed, in queue order
  *   Downloaded    albums and playlists with nothing left waiting (whole,
  *                 or short of the tracks that failed), and the tracks on
- *                 the card that none of those holds, newest first
+ *                 the card that no album or playlist holds (not even one
+ *                 still downloading), newest first
  * A section with nothing in it is left out, header and all.
  *
  * Bottom screen, between the tab bar (32) and the button bar (216): the
  * entries one under the other, a header DLV_HEADER_H high, a row ROW_H
  * with SP_1 under it as in the results (5.3). The list scrolls by pixels:
  * the buttons keep the focused row in view, with its section's header when
- * the row is the first of it; the stylus drags it (6.9). */
+ * the row is the first of it; the stylus drags it (6.9).
+ *
+ * Top screen: the manager's card, a panel e4 from the edges (16, 16, 368,
+ * 208), whose bottom edge ends e2 above the mini player while it shows
+ * (5.18): 16..176, the mini player on the same right edge. Its texts hang
+ * from the top and do not move. */
 #ifndef DOWNLOADS_VIEW_LOGIC_H
 #define DOWNLOADS_VIEW_LOGIC_H
 
 #include "downloads_logic.h"
 #include "layout.h"
 #include "list_logic.h"
+#include "now_layout.h"
 #include "theme.h"
 
 #include <stdbool.h>
@@ -223,8 +230,10 @@ static inline void dlv_build(dlv_list *l, const dl_index *idx, int pending,
 		if (!waiting[c])
 			scratch[n++] = (dlv_done_item){ idx->colls[c].added_at,
 			                                DLV_COLL, (int16_t)c };
+	/* A collection's tracks are its row's, also while the rest of it is
+	 * still on its way: never loose rows of their own. */
 	for (int t = 0; t < idx->track_count; t++)
-		if (idx->tracks[t].state == DL_DONE && !in_done[t])
+		if (idx->tracks[t].state == DL_DONE && !in_done[t] && !in_waiting[t])
 			scratch[n++] = (dlv_done_item){ idx->tracks[t].added_at,
 			                                DLV_TRACK, (int16_t)t };
 	if (n > 0) {
@@ -445,6 +454,28 @@ static inline void dlv_format_size(uint64_t bytes, char decimal, char *out,
 	} else {
 		snprintf(out, len, "%u MB", (unsigned)((bytes + mb / 2) / mb));
 	}
+}
+
+/* The manager's card on the top screen (STYLES.md 7.13): e4 from the
+ * edges, or ending e2 above the mini player while it shows (5.18); under
+ * the status bar (5.22) from y 36, e4 under it as its bottom is above
+ * the screen's. */
+static inline ui_rect dlv_top_panel_rect(bool mini, bool bar)
+{
+	int bottom = mini ? now_mini_clear_bottom(now_mini_panel_rect())
+	                  : SCREEN_H - SP_4;
+	int top = top_page_y(bar);
+	ui_rect r = { SP_4, top, SCREEN_TOP_W - 2 * SP_4, bottom - top };
+	return r;
+}
+
+/* Inside the card, over its title (top_page_pad) and between the title and
+ * its lines: e4, or with the status bar e3 and e2, the 12 px the card
+ * loses at the top, so the queue's state still ends 6 px above the mini
+ * player. */
+static inline int dlv_top_title_gap(bool bar)
+{
+	return bar ? SP_2 : SP_4;
 }
 
 #endif

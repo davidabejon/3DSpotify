@@ -119,16 +119,18 @@ typedef struct {
 
 /* Metadata, storage-resolve and the audio key: everything that must happen
  * before the first byte is worth downloading. Same steps and order as
- * track_fetch. Returns 0, AP_KEY_REFUSED, or -1. */
+ * track_fetch, with the file in `prefer` (SP_FMT_OGG_*) when the track has
+ * one (sp_pick_file_pref). Returns 0, AP_KEY_REFUSED, or -1. */
 int  track_stream_begin(const char *sp_host, const char *token, ap_session *ap,
-                        const char *track_uri, void (*progress)(const char *),
+                        const char *track_uri, int prefer,
+                        void (*progress)(const char *),
                         track_stream *out, char *err, size_t errlen);
 
 /* Same preparation using metadata already loaded by search/queue. This avoids
  * another extended-metadata request before resolving storage and the key. */
 int  track_stream_begin_cached(const char *sp_host, const char *token,
                                ap_session *ap, const sp_track *metadata,
-                               void (*progress)(const char *),
+                               int prefer, void (*progress)(const char *),
                                track_stream *out, char *err, size_t errlen);
 
 /* Fills the reserved buffer, retrying across the CDN URLs and resuming each

@@ -89,11 +89,17 @@ static void offer_window(track_list *l, bool replace)
 		thumbs_client_set(&l->thumbs, urls, n);
 }
 
+/* The first row on screen: `first` counts the frame's lead. */
+static int first_row(const track_list *l)
+{
+	return list_first_row_in(l->frame, l->first);
+}
+
 /* The window follows the rows on screen; the fetch priority follows the
  * scroll. */
 static void follow_window(track_list *l)
 {
-	int base = list_window_base(l->base, l->first, l->count,
+	int base = list_window_base(l->base, first_row(l), l->count,
 	                            TRACK_LIST_WINDOW);
 	if (base != l->base) {
 		l->base = base;
@@ -102,7 +108,7 @@ static void follow_window(track_list *l)
 			offer_window(l, true);
 	}
 	if (l->style == TRACK_LIST_THUMBS)
-		thumbs_client_window(&l->thumbs, l->first - l->base);
+		thumbs_client_window(&l->thumbs, first_row(l) - l->base);
 }
 
 void track_list_set(track_list *l, const sp_track *tracks, int count,
@@ -114,12 +120,12 @@ void track_list_set(track_list *l, const sp_track *tracks, int count,
 	l->count = count < 0 ? 0 : count > TRACK_LIST_MAX ? TRACK_LIST_MAX
 	                                                  : count;
 	l->selected = list_clamp(selected, l->count);
-	l->first = list_scroll(0, l->selected, l->count, l->frame.rows);
+	l->first = list_align_in(l->frame, 0, l->selected, l->count);
 	l->scroll = l->first * LIST_PITCH;
-	l->base = list_window_base(0, l->first, l->count, TRACK_LIST_WINDOW);
+	l->base = list_window_base(0, first_row(l), l->count, TRACK_LIST_WINDOW);
 	/* New tracks: thumbs.c is handed their covers by the next claim. */
 	offer_window(l, false);
-	thumbs_client_window(&l->thumbs, l->first - l->base);
+	thumbs_client_window(&l->thumbs, first_row(l) - l->base);
 	l->rows = NULL;
 	l->stale = true;
 	track_list_reset_input(l);
@@ -355,8 +361,10 @@ void track_list_focus(track_list *l, int index)
 	l->selected = list_clamp(index, l->count);
 	l->first = list_align_in(l->frame, l->scroll, l->selected, l->count);
 	/* A section's first row brings its header along. */
-	l->first = track_row_show_header(l->rows, l->count, l->selected,
-	                                 l->first);
+	int row = l->first - l->frame.lead;
+	if (row >= 0)
+		l->first = track_row_show_header(l->rows, l->count, l->selected,
+		                                 row) + l->frame.lead;
 	l->scroll = l->first * LIST_PITCH;
 	follow_window(l);
 }
@@ -629,18 +637,19 @@ void track_list_draw(const track_list *l, const track_list_look *look)
 {
 	/* Mid-drag one more row peeks in at the bottom. The focused row goes
 	 * last, so its nudge draws over its neighbours. */
-	int last = look->first + l->frame.rows;
+	int from = list_first_row_in(l->frame, look->first);
+	int last = look->first + l->frame.rows - l->frame.lead;
 	if (last > l->count - 1)
 		last = l->count - 1;
-	for (int index = look->first; index <= last; index++)
+	for (int index = from; index <= last; index++)
 		if (index != look->selected)
 			draw_row(l, list_row_at_in(l->frame, index, look->scroll), index, look);
-	if (look->selected >= look->first && look->selected <= last)
+	if (look->selected >= from && look->selected <= last)
 		draw_row(l, list_row_at_in(l->frame, look->selected,
 		                        look->scroll),
 		         look->selected, look);
 	/* 5.11: only when the list does not fit. */
-	if (l->count > l->frame.rows) {
+	if (l->count + l->frame.lead > l->frame.rows) {
 		ui_fill(list_scroll_track_in(l->frame), COL_CAPA);
 		ui_fill(list_scroll_thumb_in(l->frame, look->scroll, l->count),
 		        COL_CLOROFILA);
@@ -650,6 +659,7 @@ void track_list_draw(const track_list *l, const track_list_look *look)
 void track_list_draw_skeleton(list_frame frame)
 {
 	track_list_look none = { .selected = -1, .pressed = -1 };
-	for (int slot = 0; slot < frame.rows; slot++)
+	/* The lead's slots stay for what leads the list. */
+	for (int slot = frame.lead; slot < frame.rows; slot++)
 		draw_row(NULL, list_row_rect_in(frame, slot), -1, &none);
 }

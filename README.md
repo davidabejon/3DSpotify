@@ -23,8 +23,9 @@ Spotify over HTTPS.
 > This is a Spotify-side restriction, not a bug in 3DSpotify or a problem with
 > your console or setup. It affects all librespot-based clients the same way;
 > see [librespot#1649](https://github.com/librespot-org/librespot/issues/1649).
-> No workaround is known yet. I am working on a fix, or at least an
-> alternative for affected accounts.
+> It can't be fixed from the app, since it depends on Spotify's service. In
+> the future, 3DSpotify will also work as a remote control for your Spotify
+> session on another device, and that will work with every account.
 
 <div style="display: flex; gap: 10px">
   <img src="assets/playing.png" alt="Now playing" width="350">
@@ -143,7 +144,7 @@ icon:
 | House | **Home** | Your recent playlists, your downloads, and a shortcut to search. |
 | Magnifying glass | **Search** | The latest results, the search in progress, or its error. |
 | Equalizer | **Playing** | The current track and its controls. |
-| Gear | **Settings** | Language, downloads, reconnect and pair another account. |
+| Gear | **Settings** | Four categories: General (language, tab on start, the status bar, what closing the lid does, clearing recent searches), Playback (stereo or mono sound, streaming quality, sleep timer), Downloads (the manager, syncing playlists on start and download quality) and Account (reconnect, pair another account). |
 
 - Tap a tab to open it (it switches when you lift the stylus inside it).
 - **L/R** move to the previous or next tab from any screen; **ZL/ZR** (New 3DS only) do the
@@ -154,11 +155,18 @@ icon:
 
 ### Top screen
 
+- A status bar across the top shows, on the left, the time, the Wi-Fi signal and
+  headphones when they are in; in the middle, the sleep timer's minutes left and how many
+  downloads are waiting; and on the right the battery (its level, the percentage when the
+  console gives it, a bolt while charging, amber then red when it runs low). Everything else moves down under it.
+  Turn it off in **Settings → General → Status bar** and the top screen is as it was.
 - With nothing playing, or after a playback error, every tab shows the logo.
-- While a track loads, plays (paused too) or has just finished, **Home**,
-  **Search** and **Settings** show the now-playing card: cover, title, artist,
-  album, the time and the progress bar with the download ahead of it. The
-  **Playing** tab shows the cover large instead.
+- While a track loads, plays (paused too) or has just finished, **Home** and
+  **Search** show the now-playing card: cover, title, artist, album, the time and
+  the progress bar with the download ahead of it. The **Playing** tab shows the
+  cover large instead.
+- **Settings** shows your account and the credits on its first page, whatever
+  plays; on its other pages, where you are and what the highlighted option does.
 - While a search runs, the **Search** tab adds a floating "Searching…" bubble
   with the loading indicator over the logo or the card.
 - With a detail open ([Details](#details)), the top screen shows its card instead:
@@ -169,6 +177,12 @@ icon:
   types with how many of each were found, the one on screen highlighted, and below it
   the card of the highlighted result (its cover or portrait arrives once you stop on it
   for a moment).
+- With a detail, a preview, a page of Settings or the downloads manager on the top
+  screen, if something is playing, a mini player in the bottom right corner shows the cover, the title, the
+  artist, whether it is paused and the progress; while a track loads, the loading
+  spinner turns in it instead of in the middle of the screen. An artist's whole
+  biography, a page to read, has none. It is not a control: pause and skip on the
+  **Playing** tab.
 
 ### Home
 
@@ -277,10 +291,21 @@ From a song you can open its detail, and from there its artist and album:
   from the search results, or from the radio playing, a radio from it. The download button
   shows where the song is: **Download**, **Queued**, **Downloading 42%**, **Retry
   download**, **Remove download** (press **A** twice) or **Downloaded** when it came with an
-  album or playlist (remove it with them).
+  album or playlist (remove it with them). Opened from that downloaded album or playlist, it
+  says **Delete from this download** (press **A** twice): the song leaves that download, and
+  the SD card unless something else keeps it, and syncing does not bring it back.
 - **Album and playlist:** a **Download album** / **Download playlist** button above the
-  list downloads them whole; up from the first song reaches it. It then shows the progress
-  ("Downloading 8 of 12") and **Downloaded**, which opens the downloaded copy.
+  list downloads them whole; up from the first song reaches it. Once downloaded, two
+  buttons take its place (left/right between them): on the left, the progress
+  ("Downloading 8 of 12") and then how the copy stands against Spotify, and **Delete** on
+  the right (press **A** twice), which deletes the whole download.
+  A downloaded playlist (Liked Songs too) is checked against Spotify in the background when
+  you open it with a connection: if songs were added or removed elsewhere, a bubble says so,
+  the left button reads **Sync (+3 -1)** (3 missing, 1 no longer in the playlist) and the
+  top screen gives the same numbers. **Sync** downloads only the missing songs, each in its
+  place, deletes the ones no longer there (asking for a second **A** when it deletes), and
+  retries any that failed; otherwise it reads **Up to date**. Albums show **Downloaded**.
+  Offline, **Sync** is disabled and **Delete** still works.
 - **Album:** its tracks, numbered. **Artist:** popular tracks, then their discography
   (albums, singles and EPs, compilations); A on a release opens the album. The button
   on the "Popular tracks" header shows the whole biography on the top screen, to scroll
@@ -321,11 +346,14 @@ without a connection.
   network use for its audio.
 - **Home → Downloads:** your downloaded albums and playlists, then the loose songs, most
   recent first. Open an album or playlist to play it; songs not yet downloaded are dimmed
-  and skipped. Its **Remove download** button (press **A** twice) deletes it.
-- **Settings → Downloads** (the manager): every download by state (downloading, queued,
+  and skipped. Online it has the same **Sync** and **Delete** buttons as its detail;
+  offline, a **Remove download** button (press **A** twice) deletes it.
+- **Settings → Downloads → Download manager**: every download by state (downloading, queued,
   failed, downloaded), with the space used and free on the SD card.
   - <span style="background-color: #FF4F45; color: white; padding: 2px 4px; border-radius: 2px;">A</span>
-    cancels a queued or running download, retries a failed one, or opens a downloaded one.
+    cancels a queued or running song, retries a failed one, or opens a downloaded one. An
+    album or playlist still downloading opens too: its songs not downloaded yet are dimmed
+    and fill in as they arrive.
   - <span style="background-color: #3FA2FF; color: black; padding: 2px 4px; border-radius: 2px;">X</span>
     removes the highlighted row.
   - Cancelling and removing ask for a second press of the same button.
@@ -352,13 +380,43 @@ Wi-Fi goes while you use it, without stopping what plays from the SD card.
 
 ### Settings
 
-- **Language** — shows the current language and switches it (so does **SELECT** from any tab).
-- **Downloads** — opens the downloads manager ([Downloads](#downloads)); it shows how many
-  are waiting.
-- **Reconnect** — opens the session again with the saved credential.
-- **Pair another account** — starts pairing with a new code.
+The first page lists four categories: General and Playback say what they hold, Downloads
+and Account how they are (what is queued, the account or "Offline"). Open one with **A** or a
+tap; each page says on the top screen what the highlighted option does.
 
-Choose with up/down and **A**, or by tapping the button. Reconnecting while online and pairing stop playback. **B** returns to the Home tab.
+- **General → Language** — the app's language (so does **SELECT** from any tab).
+- **General → Tab on start** — Home (the default), Search or Playing.
+- **General → Status bar** — a switch, on by default: the time, battery and Wi-Fi at the
+  top of the top screen. Off, nothing is read for it and the top screen is as before.
+- **General → When the lid closes** — with music on: keep playing with the screens off
+  (the default; with headphones only), or sleep like any game, which stops the music until
+  you open it.
+- **General → Clear recent searches** — empties the list the Search tab offers (press
+  **A** twice).
+- **Playback → Sound output** — stereo (the default) or mono, with both channels mixed
+  into each speaker; it switches at once and is remembered.
+- **Playback → Streaming quality** — Low (96 kbps), Standard (160, the default) or
+  High (320), from the next song.
+- **Playback → Sleep timer** — off, 15 or 30 minutes, 1 hour, or at the end of the track:
+  then the music pauses, and with the lid shut the console goes to sleep. The row counts
+  down the minutes left.
+- **Downloads → Download manager** — opens the downloads manager
+  ([Downloads](#downloads)); it shows how many are waiting, or how the queue is.
+- **Downloads → Sync playlists on start** — a switch, off by default. When on, the first
+  time the app has a connection it checks every downloaded playlist (Liked Songs too)
+  against Spotify in the background, one at a time, and syncs the ones that changed as
+  **Sync** would: new songs downloaded, removed ones deleted (without asking), failed ones
+  retried. A bubble says so when it synced any.
+- **Downloads → Download quality** — the same choices, for the downloads that start from
+  then on; what is already on the SD card stays as it is.
+- **Account → Reconnect** — opens the session again with the saved credential.
+- **Account → Pair another account** — starts pairing with a new code.
+
+Move with up/down and press **A**, or tap an option; **B**, or the **<** button by the page's name,
+goes back a level (from the first page, to Home). A choice (language, sound) opens its
+options; left/right on it switch to the previous or next one without opening them.
+Reconnecting while online and pairing stop playback: while music is on, they ask for a
+second **A**.
 
 ## Probes
 
@@ -379,6 +437,8 @@ problem.
 | `probe_play` | One track end to end: every audio file it offers, audio key, download, decryption and playback. Reads the track from `spotify-play-uri.txt` (a URI or share link) next to the `.3dsx` when present. |
 | `probe_search` | Search by type through the service Spotify's web player uses: finding its query hash on open.spotify.com, the headers it accepts, the shape and timing of every kind of result, a stale hash, and today's search for comparison. Writes `probe_search.log` and the replies (`probe_search_*.json`, with the username blotted out) beside the `.3dsx`. |
 | `probe_artist` | What an artist's metadata carries for its detail view: size and fields of the reply, the biography, the albums, singles and compilations with their names, dates and order, and two candidate sources of monthly listeners with their timings. Reads up to three more artists from `probe_artist.txt` (an id, URI or link per line). Writes `probe_artist.log` and the replies (`probe_artist_*.json`, `probe_artist_1_metadata.bin`, with the username blotted out) beside the `.3dsx`. |
+| `probe_sync` | What syncing a downloaded playlist relies on: the playlist's revision and whether it changes with its contents, the cost of its whole track list in one request and in pages, the list against the downloads index, and deleting a downloaded file while it is open (on a copy). Reads the playlist from `probe_sync.txt` (a URI or link, or `liked`); without it, the first playlist downloaded. Asks for an edit on another device and measures again. Writes `probe_sync.log` beside the `.3dsx`. |
+| `probe_status` | What the status bar reads, once a second and timed: the clock, ptm's battery level, charge and charger, the MCU's battery percentage (if `mcu::HWC` opens), the Wi-Fi strength and AC's status, and the headphones. **A** marks the log, **START** quits. Writes `sdmc:/3ds/3DSpotify/probe_status.log`. |
 
 Build one with `--app`, for example:
 

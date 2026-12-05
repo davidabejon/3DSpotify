@@ -1,6 +1,8 @@
 #include "draw.h"
 
 #include "icons.h"
+#include "list_logic.h"
+#include "settings_nav_logic.h"
 #include "marquee_logic.h"
 #include "player_logic.h"
 #include "spinner_logic.h"
@@ -341,15 +343,23 @@ void ui_spinner(int cx, int cy, int step)
 	ui_spinner_ring(cx, cy, step);
 }
 
+/* The lit block, the one behind it, and the rest. */
+static u32 spinner_fill(int i, int step)
+{
+	return i == spinner_lit(step) ? COL_CLOROFILA
+	     : i == spinner_lit(step - 1) ? COL_MUSGO : COL_CAPA_ALTA;
+}
+
 void ui_spinner_ring(int cx, int cy, int step)
 {
-	int lit = spinner_lit(step);
-	int trail = spinner_lit(step - 1);
-	for (int i = 0; i < SPINNER_CELLS; i++) {
-		u32 fill = i == lit ? COL_CLOROFILA
-		         : i == trail ? COL_MUSGO : COL_CAPA_ALTA;
-		outlined(spinner_cell_rect(cx, cy, i), fill);
-	}
+	for (int i = 0; i < SPINNER_CELLS; i++)
+		outlined(spinner_cell_rect(cx, cy, i), spinner_fill(i, step));
+}
+
+void ui_spinner_mini(ui_rect box, int step)
+{
+	for (int i = 0; i < SPINNER_CELLS; i++)
+		outlined(spinner_mini_cell_rect(box, i), spinner_fill(i, step));
 }
 
 void ui_notice(ui_rect r, bool error, const C2D_Image *icon,
@@ -459,4 +469,120 @@ void ui_parse_fitted(C2D_Text *text, C2D_TextBuf buf, C2D_TextBuf scratch,
 	         sizeof(fitted));
 	ui_parse(text, buf, fitted);
 	C2D_TextOptimize(text);
+}
+
+/* --- Settings (5.19, 5.20, 5.21) --------------------------------------- */
+
+void ui_page_header(ui_rect r, bool pressed, bool focused,
+                    const C2D_Text *title)
+{
+	/* The rule first: the button's shadow and focus border end above it. */
+	ui_fill(settings_header_rule_rect(r), COL_CAPA_LUZ);
+	ui_control_look look = { .pressed = pressed, .focused = focused };
+	C2D_Image back = icon_image(ICON_BACK);
+	ui_icon_button(settings_header_back_rect(r), UI_BUTTON_SECONDARY, look,
+	               &back);
+	if (title)
+		ui_text(title, settings_header_title_x(r), r.y + r.h / 2, TXT_TITULO,
+		        COL_TEXTO);
+}
+
+void ui_switch(ui_rect r, bool on)
+{
+	ui_rect inside = outlined(r, on ? COL_CLOROFILA : COL_SOMBRA);
+	int k = inside.h - 2 * OUTLINE_W;
+	ui_rect knob = { on ? inside.x + inside.w - OUTLINE_W - k
+	                    : inside.x + OUTLINE_W,
+	                 inside.y + OUTLINE_W, k, k };
+	ui_fill(knob, on ? COL_TINTA : COL_TEXTO_2);
+}
+
+static int setting_trailing_width(const ui_setting *s)
+{
+	switch (s->trailing) {
+	case UI_TRAIL_CHEVRON:
+		return s->chevron ? ui_px_ceil(ui_text_width(s->chevron, TXT_META))
+		                  : 0;
+	case UI_TRAIL_SWITCH:
+		return UI_SWITCH_W;
+	case UI_TRAIL_CHECK:
+		return ICON_S;
+	default:
+		return 0;
+	}
+}
+
+int ui_setting_value_room(int w, const ui_setting *s)
+{
+	int label = s->label ? ui_px_ceil(ui_text_width(s->label, TXT_CUERPO))
+	                     : 0;
+	int trailing = setting_trailing_width(s);
+	int room = w - 2 * SP_2 - label - SP_3;
+	if (trailing)
+		room -= trailing + SP_2;
+	return room > 0 ? room : 0;
+}
+
+void ui_setting_row(ui_rect r, ui_control_look look, const ui_setting *s)
+{
+	u32 ink, meta;
+	r = ui_item_frame(r, look.focused && !look.disabled, look.pressed, &ink,
+	                  &meta);
+	if (look.disabled)
+		ink = meta = COL_TEXTO_OFF;
+	int cy = r.y + r.h / 2;
+	if (s->label)
+		ui_text(s->label, r.x + SP_2, cy, TXT_CUERPO, ink);
+	int right = r.x + r.w - SP_2;
+	int trailing = setting_trailing_width(s);
+	switch (s->trailing) {
+	case UI_TRAIL_CHEVRON:
+		if (s->chevron)
+			ui_text(s->chevron, right - trailing, cy, TXT_META, meta);
+		break;
+	case UI_TRAIL_SWITCH:
+		ui_switch((ui_rect){ right - UI_SWITCH_W, cy - UI_SWITCH_H / 2,
+		                     UI_SWITCH_W, UI_SWITCH_H }, s->on);
+		break;
+	case UI_TRAIL_CHECK:
+		if (s->on) {
+			C2D_Image check = icon_image(ICON_DOWNLOADED);
+			ui_icon(&check, right - ICON_S, cy - ICON_S / 2, ink);
+		}
+		break;
+	default:
+		break;
+	}
+	if (trailing)
+		right -= trailing + SP_2;
+	if (s->value) {
+		int w = ui_px_ceil(ui_text_width(s->value, TXT_CUERPO));
+		ui_text(s->value, right - w, cy, TXT_CUERPO, meta);
+	}
+}
+
+void ui_category_row(ui_rect r, bool focused, bool pressed, int icon,
+                     const C2D_Text *name, const C2D_Text *summary,
+                     const C2D_Text *chevron)
+{
+	u32 ink, meta;
+	r = ui_item_frame(r, focused, pressed, &ink, &meta);
+	/* Where a thumbnail goes, as one without a cover (5.3); the square
+	 * stays `capa_alta` with the focus, as the numbered rows do. */
+	ui_rect box = list_thumb_rect(r);
+	outlined(box, COL_CAPA_ALTA);
+	C2D_Image image = icon_image((icon_id)icon);
+	ui_icon(&image, box.x + (box.w - ICON_S) / 2,
+	        box.y + (box.h - ICON_S) / 2, COL_TEXTO);
+	int x = list_text_x(r);
+	int title_cy = r.y + SP_1 + ui_line_height(TXT_CABEZA) / 2;
+	int sub_cy = r.y + r.h - SP_1 - ui_line_height(TXT_CUERPO) / 2;
+	if (name)
+		ui_text(name, x, title_cy, TXT_CABEZA, ink);
+	if (summary)
+		ui_text(summary, x, sub_cy, TXT_CUERPO, meta);
+	if (chevron) {
+		int w = ui_px_ceil(ui_text_width(chevron, TXT_META));
+		ui_text(chevron, r.x + r.w - SP_2 - w, title_cy, TXT_META, meta);
+	}
 }

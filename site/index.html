@@ -4,7 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>3DSpotify</title>
-	<meta name="description" content="Unofficial Spotify client for the Nintendo 3DS. Search for songs and play them on the console.">
+	<meta name="description" content="Unofficial Spotify client for the Nintendo 3DS. Search, play and download music on the console.">
 	<meta name="theme-color" content="#1A7049">
 	<link rel="icon" type="image/png" href="assets/icon.png">
 	<link rel="stylesheet" href="style.css">
@@ -22,14 +22,26 @@
 	<symbol id="i-play" viewBox="0 0 16 16"><path d="M3 2h2v1h-2zM3 3h4v1h-4zM3 4h6v1h-6zM3 5h8v1h-8zM3 6h10v1h-10zM3 7h12v1h-12zM3 8h12v1h-12zM3 9h10v1h-10zM3 10h8v1h-8zM3 11h6v1h-6zM3 12h4v1h-4zM3 13h2v1h-2z"/></symbol>
 	<symbol id="i-pause" viewBox="0 0 16 16"><path d="M2 2h4v1h-4zM10 2h4v1h-4zM2 3h4v1h-4zM10 3h4v1h-4zM2 4h4v1h-4zM10 4h4v1h-4zM2 5h4v1h-4zM10 5h4v1h-4zM2 6h4v1h-4zM10 6h4v1h-4zM2 7h4v1h-4zM10 7h4v1h-4zM2 8h4v1h-4zM10 8h4v1h-4zM2 9h4v1h-4zM10 9h4v1h-4zM2 10h4v1h-4zM10 10h4v1h-4zM2 11h4v1h-4zM10 11h4v1h-4zM2 12h4v1h-4zM10 12h4v1h-4zM2 13h4v1h-4zM10 13h4v1h-4z"/></symbol>
 	<symbol id="i-prev" viewBox="0 0 16 16"><path d="M2 2h2v1h-2zM12 2h2v1h-2zM2 3h2v1h-2zM10 3h4v1h-4zM2 4h2v1h-2zM8 4h6v1h-6zM2 5h2v1h-2zM6 5h8v1h-8zM2 6h12v1h-12zM2 7h12v1h-12zM2 8h12v1h-12zM2 9h12v1h-12zM2 10h2v1h-2zM6 10h8v1h-8zM2 11h2v1h-2zM8 11h6v1h-6zM2 12h2v1h-2zM10 12h4v1h-4zM2 13h2v1h-2zM12 13h2v1h-2z"/></symbol>
-	<symbol id="i-download" viewBox="0 0 16 16"><path d="M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM3 5h2v1h-2zM7 5h2v1h-2zM11 5h2v1h-2zM4 6h2v1h-2zM7 6h2v1h-2zM10 6h2v1h-2zM5 7h6v1h-6zM6 8h4v1h-4zM7 9h2v1h-2zM1 11h2v1h-2zM13 11h2v1h-2zM1 12h2v1h-2zM13 12h2v1h-2zM1 13h14v1h-14zM1 14h14v1h-14z"/></symbol>
+	<symbol id="i-next" viewBox="0 0 16 16"><path d="M2 2h2v1h-2zM12 2h2v1h-2zM2 3h4v1h-4zM12 3h2v1h-2zM2 4h6v1h-6zM12 4h2v1h-2zM2 5h8v1h-8zM12 5h2v1h-2zM2 6h12v1h-12zM2 7h12v1h-12zM2 8h12v1h-12zM2 9h12v1h-12zM2 10h8v1h-8zM12 10h2v1h-2zM2 11h6v1h-6zM12 11h2v1h-2zM2 12h4v1h-4zM12 12h2v1h-2zM2 13h2v1h-2zM12 13h2v1h-2z"/></symbol>
 	<symbol id="i-heart" viewBox="0 0 16 16"><path d="M2 1h4v1h-4zM10 1h4v1h-4zM1 2h6v1h-6zM9 2h6v1h-6zM0 3h2v1h-2zM6 3h4v1h-4zM14 3h2v1h-2zM0 4h2v1h-2zM7 4h2v1h-2zM14 4h2v1h-2zM0 5h2v1h-2zM14 5h2v1h-2zM0 6h2v1h-2zM14 6h2v1h-2zM1 7h2v1h-2zM13 7h2v1h-2zM2 8h2v1h-2zM12 8h2v1h-2zM3 9h2v1h-2zM11 9h2v1h-2zM4 10h2v1h-2zM10 10h2v1h-2zM5 11h2v1h-2zM9 11h2v1h-2zM6 12h4v1h-4zM7 13h2v1h-2z"/></symbol>
-	<symbol id="i-album" viewBox="0 0 16 16"><path d="M5 1h6v1h-6zM3 2h10v1h-10zM2 3h3v1h-3zM11 3h3v1h-3zM2 4h2v1h-2zM12 4h2v1h-2zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM6 7h4v1h-4zM13 7h2v1h-2zM1 8h2v1h-2zM6 8h4v1h-4zM13 8h2v1h-2zM1 9h2v1h-2zM7 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM2 11h2v1h-2zM12 11h2v1h-2zM2 12h3v1h-3zM11 12h3v1h-3zM3 13h10v1h-10zM5 14h6v1h-6z"/></symbol>
-	<symbol id="i-downloaded" viewBox="0 0 16 16"><path d="M13 3h2v1h-2zM12 4h3v1h-3zM11 5h3v1h-3zM10 6h3v1h-3zM1 7h2v1h-2zM9 7h3v1h-3zM1 8h3v1h-3zM8 8h3v1h-3zM2 9h3v1h-3zM7 9h3v1h-3zM3 10h6v1h-6zM4 11h4v1h-4zM5 12h2v1h-2z"/></symbol>
+	<symbol id="i-shuffle" viewBox="0 0 16 16"><path d="M12 2h1v1h-1zM0 3h4v1h-4zM12 3h2v1h-2zM0 4h5v1h-5zM10 4h5v1h-5zM4 5h2v1h-2zM9 5h6v1h-6zM5 6h2v1h-2zM8 6h2v1h-2zM12 6h2v1h-2zM6 7h3v1h-3zM12 7h1v1h-1zM6 8h3v1h-3zM12 8h1v1h-1zM5 9h2v1h-2zM8 9h2v1h-2zM12 9h2v1h-2zM4 10h2v1h-2zM9 10h6v1h-6zM0 11h5v1h-5zM10 11h5v1h-5zM0 12h4v1h-4zM12 12h2v1h-2zM12 13h1v1h-1z"/></symbol>
 	<symbol id="i-user" viewBox="0 0 16 16"><path d="M5 1h6v1h-6zM4 2h8v1h-8zM3 3h2v1h-2zM11 3h2v1h-2zM3 4h2v1h-2zM11 4h2v1h-2zM3 5h2v1h-2zM11 5h2v1h-2zM3 6h2v1h-2zM11 6h2v1h-2zM4 7h8v1h-8zM5 8h6v1h-6zM2 10h12v1h-12zM1 11h14v1h-14zM1 12h2v1h-2zM13 12h2v1h-2zM1 13h2v1h-2zM13 13h2v1h-2zM1 14h2v1h-2zM13 14h2v1h-2z"/></symbol>
+	<symbol id="i-download" viewBox="0 0 16 16"><path d="M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM3 5h2v1h-2zM7 5h2v1h-2zM11 5h2v1h-2zM4 6h2v1h-2zM7 6h2v1h-2zM10 6h2v1h-2zM5 7h6v1h-6zM6 8h4v1h-4zM7 9h2v1h-2zM1 11h2v1h-2zM13 11h2v1h-2zM1 12h2v1h-2zM13 12h2v1h-2zM1 13h14v1h-14zM1 14h14v1h-14z"/></symbol>
+	<symbol id="i-downloaded" viewBox="0 0 16 16"><path d="M13 3h2v1h-2zM12 4h3v1h-3zM11 5h3v1h-3zM10 6h3v1h-3zM1 7h2v1h-2zM9 7h3v1h-3zM1 8h3v1h-3zM8 8h3v1h-3zM2 9h3v1h-3zM7 9h3v1h-3zM3 10h6v1h-6zM4 11h4v1h-4zM5 12h2v1h-2z"/></symbol>
+	<symbol id="i-queued" viewBox="0 0 16 16"><path d="M5 1h6v1h-6zM3 2h10v1h-10zM2 3h3v1h-3zM11 3h3v1h-3zM2 4h2v1h-2zM7 4h2v1h-2zM12 4h2v1h-2zM1 5h2v1h-2zM7 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM7 7h5v1h-5zM13 7h2v1h-2zM1 8h2v1h-2zM7 8h5v1h-5zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM2 11h2v1h-2zM12 11h2v1h-2zM2 12h3v1h-3zM11 12h3v1h-3zM3 13h10v1h-10zM5 14h6v1h-6z"/></symbol>
+	<symbol id="i-album" viewBox="0 0 16 16"><path d="M5 1h6v1h-6zM3 2h10v1h-10zM2 3h3v1h-3zM11 3h3v1h-3zM2 4h2v1h-2zM12 4h2v1h-2zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM6 7h4v1h-4zM13 7h2v1h-2zM1 8h2v1h-2zM6 8h4v1h-4zM13 8h2v1h-2zM1 9h2v1h-2zM7 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM2 11h2v1h-2zM12 11h2v1h-2zM2 12h3v1h-3zM11 12h3v1h-3zM3 13h10v1h-10zM5 14h6v1h-6z"/></symbol>
 	<symbol id="i-playlist" viewBox="0 0 16 16"><path d="M2 1h12v1h-12zM2 2h12v1h-12zM2 5h12v1h-12zM2 6h12v1h-12zM2 9h12v1h-12zM2 10h12v1h-12zM2 13h7v1h-7zM2 14h7v1h-7z"/></symbol>
 	<symbol id="i-dpad-lr" viewBox="0 0 16 16"><path d="M6 5h1v1h-1zM9 5h1v1h-1zM5 6h2v1h-2zM9 6h2v1h-2zM4 7h3v1h-3zM9 7h3v1h-3zM3 8h4v1h-4zM9 8h4v1h-4zM4 9h3v1h-3zM9 9h3v1h-3zM5 10h2v1h-2zM9 10h2v1h-2zM6 11h1v1h-1zM9 11h1v1h-1z"/></symbol>
-	<symbol id="i-next" viewBox="0 0 16 16"><path d="M2 2h2v1h-2zM12 2h2v1h-2zM2 3h4v1h-4zM12 3h2v1h-2zM2 4h6v1h-6zM12 4h2v1h-2zM2 5h8v1h-8zM12 5h2v1h-2zM2 6h12v1h-12zM2 7h12v1h-12zM2 8h12v1h-12zM2 9h12v1h-12zM2 10h8v1h-8zM12 10h2v1h-2zM2 11h6v1h-6zM12 11h2v1h-2zM2 12h4v1h-4zM12 12h2v1h-2zM2 13h2v1h-2zM12 13h2v1h-2z"/></symbol>
+	<symbol id="i-delete" viewBox="0 0 16 16"><path d="M2 2h2v1h-2zM12 2h2v1h-2zM2 3h3v1h-3zM11 3h3v1h-3zM3 4h3v1h-3zM10 4h3v1h-3zM4 5h3v1h-3zM9 5h3v1h-3zM5 6h6v1h-6zM6 7h4v1h-4zM6 8h4v1h-4zM5 9h6v1h-6zM4 10h3v1h-3zM9 10h3v1h-3zM3 11h3v1h-3zM10 11h3v1h-3zM2 12h3v1h-3zM11 12h3v1h-3zM2 13h2v1h-2zM12 13h2v1h-2z"/></symbol>
+	<symbol id="i-sliders" viewBox="0 0 16 16"><path d="M10 1h2v1h-2zM1 2h14v1h-14zM1 3h14v1h-14zM10 4h2v1h-2zM4 6h2v1h-2zM1 7h14v1h-14zM1 8h14v1h-14zM4 9h2v1h-2zM8 11h2v1h-2zM1 12h14v1h-14zM1 13h14v1h-14zM8 14h2v1h-2z"/></symbol>
+	<symbol id="i-speaker" viewBox="0 0 16 16"><path d="M7 1h2v1h-2zM6 2h3v1h-3zM12 2h2v1h-2zM5 3h4v1h-4zM13 3h2v1h-2zM1 4h8v1h-8zM14 4h2v1h-2zM1 5h8v1h-8zM10 5h2v1h-2zM14 5h2v1h-2zM1 6h8v1h-8zM11 6h2v1h-2zM14 6h2v1h-2zM1 7h8v1h-8zM11 7h2v1h-2zM14 7h2v1h-2zM1 8h8v1h-8zM11 8h2v1h-2zM14 8h2v1h-2zM1 9h8v1h-8zM11 9h2v1h-2zM14 9h2v1h-2zM1 10h8v1h-8zM10 10h2v1h-2zM14 10h2v1h-2zM1 11h8v1h-8zM14 11h2v1h-2zM5 12h4v1h-4zM13 12h2v1h-2zM6 13h3v1h-3zM12 13h2v1h-2zM7 14h2v1h-2z"/></symbol>
+	<symbol id="i-back" viewBox="0 0 16 16"><path d="M10 2h2v1h-2zM9 3h3v1h-3zM8 4h3v1h-3zM7 5h3v1h-3zM6 6h3v1h-3zM5 7h3v1h-3zM5 8h3v1h-3zM6 9h3v1h-3zM7 10h3v1h-3zM8 11h3v1h-3zM9 12h3v1h-3zM10 13h2v1h-2z"/></symbol>
+	<symbol id="i-battery" viewBox="0 0 16 16"><path d="M1 3h12v1h-12zM1 4h12v1h-12zM1 5h2v1h-2zM11 5h2v1h-2zM1 6h2v1h-2zM11 6h4v1h-4zM1 7h2v1h-2zM11 7h4v1h-4zM1 8h2v1h-2zM11 8h4v1h-4zM1 9h2v1h-2zM11 9h4v1h-4zM1 10h2v1h-2zM11 10h2v1h-2zM1 11h12v1h-12zM1 12h12v1h-12z"/></symbol>
+	<symbol id="i-charging" viewBox="0 0 16 16"><path d="M8 3h2v1h-2zM7 4h2v1h-2zM6 5h2v1h-2zM5 6h7v1h-7zM4 7h7v1h-7zM8 8h2v1h-2zM7 9h2v1h-2zM6 10h2v1h-2zM5 11h2v1h-2zM5 12h1v1h-1z"/></symbol>
+	<symbol id="i-wifi-3" viewBox="0 0 16 16"><path d="M3 3h10v1h-10zM2 4h2v1h-2zM12 4h2v1h-2zM5 6h6v1h-6zM4 7h2v1h-2zM10 7h2v1h-2zM6 9h4v1h-4zM7 11h2v1h-2zM7 12h2v1h-2z"/></symbol>
+	<symbol id="i-headphones" viewBox="0 0 16 16"><path d="M4 3h8v1h-8zM3 4h2v1h-2zM11 4h2v1h-2zM2 5h2v1h-2zM12 5h2v1h-2zM2 6h2v1h-2zM12 6h2v1h-2zM2 7h2v1h-2zM12 7h2v1h-2zM2 8h3v1h-3zM11 8h3v1h-3zM2 9h4v1h-4zM10 9h4v1h-4zM2 10h4v1h-4zM10 10h4v1h-4zM2 11h4v1h-4zM10 11h4v1h-4zM2 12h3v1h-3zM11 12h3v1h-3z"/></symbol>
+	<symbol id="i-sleep" viewBox="0 0 16 16"><path d="M6 3h2v1h-2zM4 4h3v1h-3zM3 5h3v1h-3zM3 6h3v1h-3zM3 7h4v1h-4zM3 8h4v1h-4zM12 8h1v1h-1zM3 9h6v1h-6zM11 9h2v1h-2zM4 10h8v1h-8zM5 11h7v1h-7zM6 12h5v1h-5z"/></symbol>
+	<symbol id="i-bar-download" viewBox="0 0 16 16"><path d="M7 3h2v1h-2zM7 4h2v1h-2zM4 5h2v1h-2zM7 5h2v1h-2zM10 5h2v1h-2zM5 6h6v1h-6zM6 7h4v1h-4zM7 8h2v1h-2zM2 10h2v1h-2zM12 10h2v1h-2zM2 11h12v1h-12zM2 12h12v1h-12z"/></symbol>
 </svg>
 
 <a class="skip btn btn--secundario" href="#contenido" data-i18n="skip">Skip to content</a>
@@ -50,12 +62,12 @@
 <main id="contenido">
 
 	<!-- 0. Aviso: Spotify deniega la clave de audio a algunas cuentas -->
-	<section class="wrap" aria-labelledby="incidencia-titulo">
-		<div class="aviso aviso--rojo relieve incidencia" role="alert">
-			<svg class="icon icon--2x" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-error"/></svg>
+	<section class="wrap seccion-aviso" aria-labelledby="incidencia-titulo">
+		<div class="aviso aviso--suave relieve incidencia" role="alert">
+			<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-error"/></svg>
 			<div>
 				<h2 id="incidencia-titulo" data-i18n="issue_title">Known issue: some Premium accounts can’t play music</h2>
-				<p data-i18n-html="issue_text">Some Spotify Premium accounts get <code>Audio key refused (0x0001)</code> on every song. <strong>This is a Spotify problem, not a 3DSpotify bug:</strong> Spotify’s servers refuse the audio key for those accounts, and other unofficial clients hit the same error (<a href="https://github.com/librespot-org/librespot/issues/1649">librespot #1649</a>). There is no fix yet, but <strong>I am actively working on solving it, or at least on finding an alternative</strong>.</p>
+				<p data-i18n-html="issue_text">Some Spotify Premium accounts get <code>Audio key refused (0x0001)</code> on every song. <strong>This is a Spotify problem, not a 3DSpotify bug:</strong> Spotify’s servers refuse the audio key for those accounts, and other unofficial clients hit the same error (<a href="https://github.com/librespot-org/librespot/issues/1649">librespot #1649</a>). <strong>It can’t be fixed from the app</strong>, since it depends on Spotify’s service. In the future, 3DSpotify will also work as a remote control for your Spotify session on another device, and that will work with every account.</p>
 			</div>
 		</div>
 	</section>
@@ -66,7 +78,7 @@
 			<div class="hero__texto">
 				<h1 id="titulo"><img class="hero__logo" src="assets/logo.png" alt="3DSpotify" width="256" height="128"></h1>
 				<p class="hero__lema" data-i18n="hero_lema">Spotify on your Nintendo 3DS.</p>
-				<p class="hero__frase" data-i18n="hero_frase">Search for songs and play them on the console itself, with no PC in between, or download them to listen offline.</p>
+				<p class="hero__frase" data-i18n="hero_frase">Search, play and download music on the console itself, with no PC in between.</p>
 				<div class="acciones">
 					<a class="btn btn--primario btn--grande" href="https://github.com/davidabejon/3DSpotify/releases/latest">
 						<svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
@@ -91,16 +103,15 @@
 						<div class="pantalla pantalla--inf" id="m-inf"></div>
 					</div>
 				</div>
-				<p class="meta consola__pista" id="consola-pista" hidden data-i18n="console_hint">Try it: tap the tabs, the songs and the buttons.</p>
+				<!-- <p class="meta consola__pista" id="consola-pista" hidden data-i18n="console_hint">Try it: tap the tabs, the tiles, the rows and the buttons. The hints at the bottom work as the console’s buttons, and with the console focused so do the arrow keys and A, B, X, Y, L and R.</p> -->
 			</div>
 		</div>
 	</section>
 
-	<!-- 2. QR para FBI -->
+	<!-- 2. Instalación: QR para FBI, después los dos formatos y el primer arranque -->
 	<section class="wrap" id="qr" aria-labelledby="qr-titulo">
 		<div class="seccion-cabeza">
-			<h2 id="qr-titulo" data-i18n="qr_title">Install with FBI</h2>
-			<p data-i18n="qr_lead">Scan this code from the console to install the latest .cia straight from the release.</p>
+			<h2 id="qr-titulo" data-i18n="qr_title">Installation</h2>
 		</div>
 		<div class="qr panel">
 			<div class="qr__caja">
@@ -116,6 +127,41 @@
 					<a class="enlace-cia" href="https://github.com/davidabejon/3DSpotify/releases/latest/download/3DSpotify.cia">github.com/davidabejon/3DSpotify/releases/latest/download/3DSpotify.cia</a>
 				</p>
 			</div>
+		</div>
+		<div class="rejilla">
+			<article class="panel metodo">
+				<div class="metodo__cabeza">
+					<h3><code>.3dsx</code></h3>
+					<span class="etiqueta" data-i18n="m3dsx_tag">Homebrew Launcher</span>
+				</div>
+				<ol class="pasos">
+					<li data-i18n-html="m3dsx_1">Download <code>3DSpotify.3dsx</code>.</li>
+					<li data-i18n-html="m3dsx_2">Copy it to <code>SD:/3ds/3DSpotify/</code>.</li>
+					<li data-i18n-html="m3dsx_3">Open it from the <strong>Homebrew Launcher</strong>.</li>
+				</ol>
+				<a class="btn btn--secundario" href="https://github.com/davidabejon/3DSpotify/releases/latest/download/3DSpotify.3dsx">
+					<span data-i18n="get_3dsx">Download .3dsx</span>
+				</a>
+			</article>
+			<article class="panel metodo">
+				<div class="metodo__cabeza">
+					<h3><code>.cia</code></h3>
+					<span class="etiqueta" data-i18n="mcia_tag">FBI · HOME Menu</span>
+				</div>
+				<ol class="pasos">
+					<li data-i18n-html="mcia_1">Scan the <a href="#qr">QR code</a> from FBI, or download <code>3DSpotify.cia</code> and copy it to the SD card.</li>
+					<li data-i18n-html="mcia_2">Install it with <strong>FBI</strong> (requires custom firmware).</li>
+					<li data-i18n-html="mcia_3">Open it from the <strong>HOME Menu</strong>. Settings and downloads are kept in <code>SD:/3ds/3DSpotify/</code>.</li>
+				</ol>
+				<a class="btn btn--secundario" href="https://github.com/davidabejon/3DSpotify/releases/latest/download/3DSpotify.cia">
+					<span data-i18n="get_cia">Download .cia</span>
+				</a>
+			</article>
+		</div>
+		<div class="panel primer-arranque">
+			<h3 data-i18n="first_title">First launch</h3>
+			<p data-i18n-html="first_1">The console shows a code on the top screen. Open <strong>spotify.com/pair</strong> on your phone or computer, sign in, enter the code and accept, or scan the QR code on the bottom screen.</p>
+			<p data-i18n="first_2">The credential is saved to the SD card, so later launches connect on their own, and without a connection the app starts offline with your downloads.</p>
 		</div>
 	</section>
 
@@ -165,6 +211,23 @@
 			</div>
 		</div>
 
+		<!-- 4b. Capturas reales de la app en la consola -->
+		<section class="wrap" id="capturas" aria-labelledby="capturas-titulo">
+			<div class="seccion-cabeza">
+				<h2 id="capturas-titulo" data-i18n="shots_title">Screenshots</h2>
+			</div>
+			<div class="rejilla capturas">
+				<figure class="panel captura">
+					<img src="assets/playing.png" width="584" height="645" loading="lazy" alt="3DSpotify playing a song: album art on the top screen, player controls on the bottom screen" data-i18n-alt="shot_playing_alt">
+					<figcaption data-i18n="shot_playing">Playing a song.</figcaption>
+				</figure>
+				<figure class="panel captura">
+					<img src="assets/results.png" width="584" height="645" loading="lazy" alt="3DSpotify search results: the result types and a preview on the top screen, the song list on the bottom screen" data-i18n-alt="shot_results_alt">
+					<figcaption data-i18n="shot_results">Search results.</figcaption>
+				</figure>
+			</div>
+		</section>
+
 		<div class="controles">
 			<h3 data-i18n="controls_title">Controls</h3>
 			<table class="tabla">
@@ -213,49 +276,6 @@
 					</tr>
 				</tbody>
 			</table>
-		</div>
-	</section>
-
-	<!-- 5. Instalación -->
-	<section class="wrap" id="instalacion" aria-labelledby="inst-titulo">
-		<div class="seccion-cabeza">
-			<h2 id="inst-titulo" data-i18n="install_title">Installation</h2>
-			<p data-i18n="install_lead">Pick one of the two formats from the latest release.</p>
-		</div>
-		<div class="rejilla">
-			<article class="panel metodo">
-				<div class="metodo__cabeza">
-					<h3><code>.3dsx</code></h3>
-					<span class="etiqueta" data-i18n="m3dsx_tag">Homebrew Launcher</span>
-				</div>
-				<ol class="pasos">
-					<li data-i18n-html="m3dsx_1">Download <code>3DSpotify.3dsx</code>.</li>
-					<li data-i18n-html="m3dsx_2">Copy it to <code>SD:/3ds/3DSpotify/</code>.</li>
-					<li data-i18n-html="m3dsx_3">Open it from the <strong>Homebrew Launcher</strong>.</li>
-				</ol>
-				<a class="btn btn--secundario" href="https://github.com/davidabejon/3DSpotify/releases/latest/download/3DSpotify.3dsx">
-					<span data-i18n="get_3dsx">Download .3dsx</span>
-				</a>
-			</article>
-			<article class="panel metodo">
-				<div class="metodo__cabeza">
-					<h3><code>.cia</code></h3>
-					<span class="etiqueta" data-i18n="mcia_tag">FBI · HOME Menu</span>
-				</div>
-				<ol class="pasos">
-					<li data-i18n-html="mcia_1">Scan the <a href="#qr">QR code</a> from FBI, or download <code>3DSpotify.cia</code> and copy it to the SD card.</li>
-					<li data-i18n-html="mcia_2">Install it with <strong>FBI</strong> (requires custom firmware).</li>
-					<li data-i18n-html="mcia_3">Open it from the <strong>HOME Menu</strong>. Settings are kept in <code>SD:/3ds/3DSpotify/</code>.</li>
-				</ol>
-				<a class="btn btn--secundario" href="https://github.com/davidabejon/3DSpotify/releases/latest/download/3DSpotify.cia">
-					<span data-i18n="get_cia">Download .cia</span>
-				</a>
-			</article>
-		</div>
-		<div class="panel primer-arranque">
-			<h3 data-i18n="first_title">First launch</h3>
-			<p data-i18n-html="first_1">The console shows a code on the top screen. Open <strong>spotify.com/pair</strong> on your phone or computer, sign in, enter the code and accept, or scan the QR code on the bottom screen.</p>
-			<p data-i18n="first_2">The credential is saved to the SD card, so later launches connect on their own.</p>
 		</div>
 	</section>
 

@@ -29,6 +29,7 @@
 #include "detail_nav.h"
 #include "offline_logic.h"
 #include "spclient.h"
+#include "sync_logic.h"
 #include "tabs_logic.h"
 
 #include <stdbool.h>
@@ -95,6 +96,11 @@ typedef struct {
 	 * search result, or the radio playing): "Play" starts a radio from it
 	 * instead of queueing the list. */
 	bool single;
+	/* DETAIL_TRACK opened from a downloaded album or playlist (online, or
+	 * its copy on the card when `from_card`): its URI, so the download
+	 * button can take the track out of it. Empty otherwise. */
+	char from_coll[SP_URI_MAX];
+	bool from_card;
 	sp_track inline_tracks[DETAIL_MAX_TRACKS];
 	sp_track *owned;
 	/* DETAIL_PLAYLIST paging: the first item not read yet; whether items
@@ -181,5 +187,47 @@ bool details_poll(app_tab active, const char *host, const char *token,
 /* Leaving the tabs: stops the load and waits for it (call with the TLS
  * abort on, before thumbs_wait), then empties both stacks. */
 void details_stop(void);
+
+/* A downloaded playlist (Liked Songs too) against the service: when one is
+ * on top of a stack, as a playlist or as its copy on the card, with a
+ * connection, details_poll asks the worker for its track list once, after
+ * any load the list is waiting for, and compares it with the download
+ * (sync_logic.h). Once per opening, not in a loop: a check of the same
+ * playlist less than SYNC_FRESH_MS old is reused, and the diff is made
+ * again only when the downloads change. Albums are not checked.
+ *
+ * Where the check of `uri` is; `missing` and `extra` (either may be NULL)
+ * once SYNC_DONE. SYNC_NONE when none was asked for. */
+sync_state details_sync(const char *uri, int *missing, int *extra);
+/* The list the check read, in the playlist's order: how many, with
+ * `*gids` pointing at them (valid until the next details_poll). 0 unless
+ * SYNC_DONE. */
+int details_sync_gids(const char *uri, const uint8_t (**gids)[16]);
+/* Asks for the check of `uri` again (after SYNC_FAILED, or once the
+ * download changed it). */
+void details_sync_retry(const char *uri);
+
+/* The sweep on start (Settings, autosync_logic.h): every downloaded
+ * playlist, Liked Songs included, checked against the service in turn by
+ * details_poll, after any load or check of a level on screen, with a
+ * connection and once the index has loaded. A playlist being resolved or
+ * with tracks queued is passed over. One that wants a sync waits for the
+ * caller, and the sweep with it.
+ *
+ * Starts it again from the first playlist. */
+void details_autosync_start(void);
+/* Forgets it: a check on its way is dropped when it returns. */
+void details_autosync_cancel(void);
+/* A playlist the sweep found wanting a sync: its URI and the list as read
+ * (`n` gids, in its order), valid until details_autosync_taken or the next
+ * details_poll. False when none waits. */
+bool details_autosync_peek(const char **uri, const uint8_t (**gids)[16],
+                           int *n);
+/* The caller is done with what details_autosync_peek gave: the sweep goes
+ * on. */
+void details_autosync_taken(void);
+/* True once, when the sweep has checked every playlist: `synced` (may be
+ * NULL) gets how many wanted a sync. */
+bool details_autosync_finished(int *synced);
 
 #endif

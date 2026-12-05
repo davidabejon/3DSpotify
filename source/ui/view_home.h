@@ -57,8 +57,9 @@ home_action view_home_update(u32 down);
  * your downloads", and "Retry connection" where "Show more" goes; the
  * feed is not used. */
 void view_home_set_offline(bool on);
-/* A bubble (5.9) with `text`, as "Still offline" after a retry. */
-void view_home_notice(str_id text);
+/* A bubble (5.9) with `text`, as "Still offline" after a retry: the
+ * offline icon, or the note when `ok` (good news, as "Back online"). */
+void view_home_notice(str_id text, bool ok);
 
 /* The playlist to open after HOME_ACTION_OPEN. */
 const char *view_home_selected_uri(void);

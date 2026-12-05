@@ -1,9 +1,11 @@
 /* What the top screen shows with the tabs (STYLES.md 7.4, 7.5, 7.8,
  * 7.12): the logo while no music plays, else the "now playing" card, or
- * the big cover on the Playing tab; on Settings, always the account and
- * the credits; the card of a detail, or of a preview, over any of them;
- * and on Search's results, the strip of kinds above that card. Pure C
- * with no 3DS headers, tested in tests/native_logic_test.c. */
+ * the big cover on the Playing tab; on Settings' root, always the account
+ * and the credits, and on its pages what the focused row does; the card
+ * of a detail, or of a preview, over any of them; and on Search's results,
+ * the strip of kinds above that card; with music on and the top screen
+ * busy, the mini player in a corner (5.18). Pure C with no 3DS headers,
+ * tested in tests/native_logic_test.c. */
 #ifndef TOP_LOGIC_H
 #define TOP_LOGIC_H
 
@@ -24,8 +26,18 @@ typedef enum {
 	TOP_ABOUT,
 	/* Settings with the downloads manager open: its card
 	 * (view_downloads.h). */
-	TOP_DOWNLOADS
+	TOP_DOWNLOADS,
+	/* A page of Settings: where it is and what the focused row does
+	 * (top_settings.h). */
+	TOP_SETTINGS
 } top_mode;
+
+/* Where Settings is: its root, a page or a picker, or the manager. */
+typedef enum {
+	TOP_SETTINGS_ROOT,
+	TOP_SETTINGS_PAGE,
+	TOP_SETTINGS_MANAGER
+} top_settings_level;
 
 /* Music counts as playing while loading, playing (paused too) and once
  * finished, which keeps the last cover and a full bar (7.6). Idle and
@@ -51,11 +63,15 @@ static inline top_mode top_mode_for(app_tab tab, player_phase phase,
 	return tab == TAB_PLAYER ? TOP_ART_BIG : TOP_NOW_CARD;
 }
 
-/* The downloads manager is Settings in another mode: its top screen is
- * the manager's card instead of the account's. */
-static inline top_mode top_mode_with_manager(top_mode mode, bool manager)
+/* Settings' top screen by where it is: the account on the root, the
+ * manager's card with the manager, the page's panel anywhere else. */
+static inline top_mode top_mode_in_settings(top_mode mode,
+                                            top_settings_level level)
 {
-	return mode == TOP_ABOUT && manager ? TOP_DOWNLOADS : mode;
+	if (mode != TOP_ABOUT)
+		return mode;
+	return level == TOP_SETTINGS_MANAGER ? TOP_DOWNLOADS
+	     : level == TOP_SETTINGS_PAGE ? TOP_SETTINGS : TOP_ABOUT;
 }
 
 /* The strip of kinds (STYLES.md 5.17): on Search, with the list of
@@ -65,6 +81,19 @@ static inline bool top_shows_strip(app_tab tab, bool detail_open,
                                    bool results_list)
 {
 	return tab == TAB_SEARCH && !detail_open && results_list;
+}
+
+/* The mini player (STYLES.md 5.18): with music on, over a detail's card or
+ * a preview, the downloads manager and Settings' pages. The card and the
+ * big cover already show the track; the logo means nothing plays;
+ * Settings' account and credits leave no corner free; an artist's whole
+ * biography (`page`) is a page of text to read, left alone. */
+static inline bool top_shows_mini(top_mode mode, player_phase phase,
+                                  bool page)
+{
+	return top_music_on(phase) &&
+	       ((mode == TOP_DETAIL && !page) || mode == TOP_DOWNLOADS ||
+	        mode == TOP_SETTINGS);
 }
 
 /* The spinner, centred over whatever the top screen shows, on any tab:

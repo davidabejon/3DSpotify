@@ -2,6 +2,7 @@
 
 #include "detail_logic.h"
 #include "downloads.h"
+#include "sync_logic.h"
 #include "draw.h"
 #include "icons.h"
 #include "lang.h"
@@ -20,14 +21,15 @@
 #define TEXT_GLYPHS    1024
 #define SCRATCH_GLYPHS UI_FIELD_SIZE
 
-/* Touch control ids of the error state's retry button and of the button
- * over a list; the track buttons are their detail_button. */
+/* Touch control ids of the error state's retry button and of the buttons
+ * over a list (one per detail_header_slot from CONTROL_HEADER on); the
+ * track buttons are their detail_button. */
 #define CONTROL_RETRY  100
 #define CONTROL_HEADER 101
 
-/* The button over an album or playlist on the card: it removes it. Past
- * the dl_coll_button values. */
-#define DL_COLL_BUTTON_REMOVE 100
+/* The one button over an album or playlist on the card with no
+ * connection: it deletes it. A layout past the dl_head_layout values. */
+#define HEAD_REMOVE 100
 
 /* A download's share is read again once a second (STYLES.md 9). */
 #define DL_SAMPLE_FRAMES 60
@@ -57,12 +59,13 @@ static const u32 glyph_colors[GLYPH_COUNT] = {
  * replaces the last. */
 typedef enum { BUBBLE_LANGUAGE, BUBBLE_SHUFFLE, BUBBLE_NOTICE } bubble_kind;
 
-/* The download button's state: a dl_button (the track) or a
- * dl_coll_button (the button over an album or playlist), with its share,
- * or how many of how many. `doc_kind` is whose button it is: the same
- * `kind` says "Download" on a track and "Download playlist" on a list. */
+/* The download button's state: a dl_button (the track), with its share;
+ * or the buttons over an album or playlist, a dl_head_layout (or
+ * HEAD_REMOVE) and its left button's dl_head_left, with how many of how
+ * many or what a sync would bring and take. `doc_kind` is whose button it
+ * is: the same `layout` says "Download album" or "Download playlist". */
 typedef struct {
-	int doc_kind, kind, a, b;
+	int doc_kind, layout, kind, a, b;
 } dl_label;
 
 /* Parsed text, for `parsed_doc` as it was at `parsed_serial` and
@@ -92,21 +95,30 @@ static bool loading_more;
 /* The download of what is shown, and its text, in a buffer of its own:
  * the share changes while the rest stays. */
 static C2D_TextBuf dl_buf;
-static C2D_Text dl_text, notice_text;
-static dl_label dl_now = { -1, -1, 0, 0 }, dl_parsed = { -1, -1, 0, 0 };
+/* The download button's text, or the left one over a list; "Delete". */
+static C2D_Text dl_text, dl_right_text, notice_text;
+static dl_label dl_now = { -1, -1, -1, 0, 0 },
+                dl_parsed = { -1, -1, -1, 0, 0 };
 static unsigned dl_seen = ~0u;
+/* The check of the playlist shown, as last read (details_sync). */
+static sync_state sync_seen = SYNC_NONE;
+static int sync_missing, sync_extra;
 static int dl_frames;
 static lang_id dl_lang = LANG_COUNT;
 static str_id notice_id = STR_COUNT, notice_parsed = STR_COUNT;
+/* The number a notice's format takes (view_detail_notice_count), or -1. */
+static int notice_arg = -1, notice_arg_parsed = -1;
 static bool notice_ok;
-/* An album's or playlist's list has its download button over it; the
- * D-pad reaches it up from the first row (detail_header_focus). */
-static bool header, header_enabled, header_focus;
+/* An album's or playlist's list has its download buttons over it, which
+ * the D-pad reaches up from the first row (detail_header_focus). */
+static bool header;
+static bool header_enabled[HEADER_SLOTS];
+static detail_header_slot header_focus = HEADER_NONE;
 /* What the level on screen is (details.h). */
 static detail_kind shown_kind = DETAIL_TRACK;
 /* No connection: what needs one is disabled. */
 static bool offline;
-static press_state press_header;
+static press_state press_header[HEADER_SLOTS];
 
 static detail_mode mode = MODE_NONE;
 /* Which track buttons the track allows (6.1). */
@@ -144,7 +156,9 @@ typedef struct {
 	track_list_look list;
 	dl_label dl;
 	str_id notice;
-	bool header, header_focus, header_pressed, header_enabled;
+	bool header;
+	detail_header_slot header_focus;
+	bool header_pressed[HEADER_SLOTS], header_enabled[HEADER_SLOTS];
 	bool bio;
 } detail_look;
 static detail_look drawn;
@@ -156,7 +170,7 @@ bool view_detail_init(void)
 {
 	text_buf = C2D_TextBufNew(TEXT_GLYPHS);
 	scratch_buf = C2D_TextBufNew(SCRATCH_GLYPHS);
-	dl_buf = C2D_TextBufNew(2 * UI_FIELD_SIZE);
+	dl_buf = C2D_TextBufNew(3 * UI_FIELD_SIZE);
 	if (!text_buf || !scratch_buf || !dl_buf ||
 	    !track_list_init(&list, TRACK_LIST_NUMBERS)) {
 		view_detail_exit();
@@ -183,12 +197,13 @@ void view_detail_enter(void)
 	for (int i = 0; i < DETAIL_BUTTON_COUNT; i++)
 		press_reset(&press_button[i]);
 	press_reset(&press_retry);
-	press_reset(&press_header);
+	for (int i = 0; i < HEADER_SLOTS; i++)
+		press_reset(&press_header[i]);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_reset(&press_glyph[i]);
 	touch.target = -1;
 	bubble_frames = -1;
-	header_focus = false;
+	header_focus = HEADER_NONE;
 	dl_seen = ~0u;
 	loader_frames = 0;
 	pending = DETAIL_ACTION_NONE;
@@ -293,8 +308,22 @@ static void parse_text(const detail_doc *doc)
 
 static bool same_label(dl_label a, dl_label b)
 {
-	return a.doc_kind == b.doc_kind && a.kind == b.kind && a.a == b.a &&
-	       a.b == b.b;
+	return a.doc_kind == b.doc_kind && a.layout == b.layout &&
+	       a.kind == b.kind && a.a == b.a && a.b == b.b;
+}
+
+/* Two buttons over the list rather than one. */
+static bool header_two(void)
+{
+	return mode != MODE_TRACK && dl_now.layout == DL_HEAD_TWO;
+}
+
+/* An album, on the card or not: its button says "Download album". */
+static bool album_doc(const detail_doc *doc)
+{
+	return doc && (doc->kind == DETAIL_ALBUM ||
+	               (doc->kind == DETAIL_OFFLINE_COLLECTION &&
+	                doc->offline_album));
 }
 
 /* What the download button says now. */
@@ -315,60 +344,135 @@ static void label_string(const detail_doc *doc, char *out, size_t len)
 		case DL_BUTTON_REMOVE:
 			id = STR_DL_REMOVE;
 			break;
+		case DL_BUTTON_REMOVE_FROM:
+			id = STR_DL_REMOVE_FROM;
+			break;
 		case DL_BUTTON_HELD:
 			id = STR_DL_DONE;
 			break;
 		default:
 			break;
 		}
-	} else if (dl_now.kind == DL_COLL_BUTTON_REMOVE) {
+	} else if (dl_now.layout == HEAD_REMOVE) {
 		id = STR_DL_REMOVE;
+	} else if (dl_now.layout == DL_HEAD_WAITING) {
+		id = STR_DL_COLL_WAITING;
+	} else if (dl_now.layout == DL_HEAD_DOWNLOAD) {
+		id = album_doc(doc) ? STR_DL_ALL_ALBUM : STR_DL_ALL_PLAYLIST;
 	} else {
-		switch ((dl_coll_button)dl_now.kind) {
-		case DL_COLL_BUTTON_WAITING:
-			id = STR_DL_COLL_WAITING;
+		switch ((dl_head_left)dl_now.kind) {
+		case DL_LEFT_PREPARING:
+			id = STR_DL_COLL_PREPARING;
 			break;
-		case DL_COLL_BUTTON_PROGRESS:
+		case DL_LEFT_PROGRESS:
 			snprintf(out, len, tr(STR_DL_COLL_PROGRESS_FMT), dl_now.a,
 			         dl_now.b);
 			return;
-		case DL_COLL_BUTTON_DONE:
+		case DL_LEFT_CHECKING:
+			id = STR_DL_SYNC_CHECKING;
+			break;
+		case DL_LEFT_SYNC:
+			/* Failed tracks alone: nothing to count. */
+			if (dl_now.a > 0 || dl_now.b > 0) {
+				snprintf(out, len, tr(STR_DL_SYNC_FMT), dl_now.a, dl_now.b);
+				return;
+			}
+			id = STR_DL_SYNC;
+			break;
+		case DL_LEFT_SYNCED:
+			id = STR_DL_SYNCED;
+			break;
+		case DL_LEFT_DONE:
 			id = STR_DL_DONE;
 			break;
-		default:
-			id = doc && doc->kind == DETAIL_ALBUM ? STR_DL_ALL_ALBUM
-			                                      : STR_DL_ALL_PLAYLIST;
+		default:   /* RECHECK, OFFLINE */
+			id = STR_DL_SYNC;
 			break;
 		}
 	}
 	snprintf(out, len, "%s", tr(id));
 }
 
-/* The button's label and the notice, when either changed. */
+/* The width a download button's text has beside its icon. */
+static int label_width(ui_rect button)
+{
+	return button.w - 2 * SP_4 - ICON_S - SP_1;
+}
+
+/* The buttons' labels and the notice, when either changed. A label too
+ * long is cut with "..." (3.3): the top screen gives the numbers too. */
 static void parse_download(const detail_doc *doc)
 {
 	if (same_label(dl_parsed, dl_now) && dl_lang == lang_get() &&
-	    notice_parsed == notice_id)
+	    notice_parsed == notice_id && notice_arg_parsed == notice_arg)
 		return;
 	C2D_TextBufClear(dl_buf);
 	char label[96];
 	label_string(doc, label, sizeof(label));
+	bool two = header_two();
+	ui_rect left = mode == MODE_TRACK
+	               ? detail_button_rect(DETAIL_BUTTON_DOWNLOAD)
+	               : detail_header_rect(HEADER_LEFT, two, 0);
 	ui_parse_fitted(&dl_text, dl_buf, scratch_buf, label, TXT_CUERPO,
-	                detail_button_rect(DETAIL_BUTTON_DOWNLOAD).w - 2 * SP_4 -
-	                ICON_S - SP_1);
+	                label_width(left));
 	C2D_TextOptimize(&dl_text);
+	if (two) {
+		ui_parse_fitted(&dl_right_text, dl_buf, scratch_buf,
+		                tr(STR_DL_REMOVE_SHORT), TXT_CUERPO,
+		                label_width(detail_header_rect(HEADER_RIGHT, true, 0)));
+		C2D_TextOptimize(&dl_right_text);
+	}
 	if (notice_id != STR_COUNT) {
-		ui_parse(&notice_text, dl_buf, tr(notice_id));
+		char said[96];
+		if (notice_arg >= 0)
+			snprintf(said, sizeof(said), tr(notice_id), notice_arg);
+		else
+			snprintf(said, sizeof(said), "%s", tr(notice_id));
+		ui_parse(&notice_text, dl_buf, said);
 		C2D_TextOptimize(&notice_text);
 	}
 	dl_parsed = dl_now;
 	dl_lang = lang_get();
 	notice_parsed = notice_id;
+	notice_arg_parsed = notice_arg;
+}
+
+/* The buttons over a list after `next`'s state: which act, and the focus
+ * leaves one that no longer does. */
+static void header_buttons(const detail_doc *doc, dl_label *next)
+{
+	bool pending;
+	int done, count, waiting;
+	bool known = downloads_collection_state(doc->uri, &pending, &done,
+	                                        &count, &waiting);
+	header_enabled[HEADER_LEFT] = header_enabled[HEADER_RIGHT] = false;
+	if (doc->kind == DETAIL_OFFLINE_COLLECTION && offline) {
+		/* No connection, nothing to sync: "Delete download" alone. */
+		next->layout = HEAD_REMOVE;
+		header_enabled[HEADER_LEFT] = true;
+	} else {
+		dl_head h = dl_collection_head(pending, known, done, count, waiting,
+		                               !album_doc(doc), !offline, sync_seen,
+		                               sync_missing, sync_extra);
+		next->layout = h.layout;
+		next->kind = h.left;
+		next->a = h.a;
+		next->b = h.b;
+		if (h.layout == DL_HEAD_TWO) {
+			header_enabled[HEADER_LEFT] = dl_head_left_enabled(&h);
+			header_enabled[HEADER_RIGHT] = true;
+		} else {
+			header_enabled[HEADER_LEFT] = h.layout == DL_HEAD_DOWNLOAD &&
+			                              !offline;
+		}
+	}
+	header_focus = detail_header_focus(header_focus, list.selected, 0, 0,
+	                                   header_enabled);
 }
 
 /* Reads the download of what is shown again when the downloads changed,
- * once a second while a track's is under way (its share), or when
- * `force`d by a new document. */
+ * when the check of the playlist shown moved on, once a second while a
+ * track's is under way (its share), or when `force`d by a new document. */
 static void follow_download(const detail_doc *doc, bool force)
 {
 	if (!doc || (mode != MODE_TRACK && !header))
@@ -376,46 +480,63 @@ static void follow_download(const detail_doc *doc, bool force)
 	unsigned now = downloads_generation();
 	bool sample = mode == MODE_TRACK && dl_now.kind == DL_BUTTON_PROGRESS &&
 	              ++dl_frames >= DL_SAMPLE_FRAMES;
-	if (!force && now == dl_seen && !sample)
+	int missing = 0, extra = 0;
+	sync_state checked = mode == MODE_TRACK
+	                     ? SYNC_NONE
+	                     : details_sync(doc->uri, &missing, &extra);
+	bool moved = checked != sync_seen || missing != sync_missing ||
+	             extra != sync_extra;
+	if (!force && now == dl_seen && !sample && !moved)
 		return;
 	dl_frames = 0;
 	dl_seen = now;
-	dl_label next = { (int)doc->kind, 0, 0, 0 };
+	sync_seen = checked;
+	sync_missing = missing;
+	sync_extra = extra;
+	dl_label next = { (int)doc->kind, -1, 0, 0, 0 };
 	if (mode == MODE_TRACK) {
 		const sp_track *t = &doc->tracks[doc->selected];
 		dl_state state = DL_QUEUED;
 		bool alone = false;
 		int pct = 0;
 		bool known = downloads_track_state(t->uri, &state, &pct, &alone);
-		next.kind = dl_track_button(known, state, alone);
+		/* Opened from a downloaded album or playlist that holds it: it can
+		 * leave that download. */
+		bool in_coll = downloads_track_in_collection(doc->from_coll, t->uri);
+		next.kind = dl_track_button(known, state, alone, in_coll);
 		if (next.kind == DL_BUTTON_PROGRESS)
 			next.a = pct;
 		/* Removing needs no connection; downloading does. */
 		enabled[DETAIL_BUTTON_DOWNLOAD] = dl_button_enabled(next.kind) &&
 		                                  (!offline ||
-		                                   next.kind == DL_BUTTON_REMOVE);
+		                                   next.kind == DL_BUTTON_REMOVE ||
+		                                   next.kind == DL_BUTTON_REMOVE_FROM);
 		/* Queued by its own press: a disabled button holds no focus. */
 		focus = detail_focus_move(focus, 0, enabled);
-	} else if (doc->kind == DETAIL_OFFLINE_COLLECTION) {
-		next.kind = DL_COLL_BUTTON_REMOVE;
-		header_enabled = true;
 	} else {
-		bool pending;
-		int done, count;
-		bool known = downloads_collection_state(doc->uri, &pending, &done,
-		                                        &count);
-		next.kind = dl_collection_button(pending, known, done, count);
-		if (next.kind == DL_COLL_BUTTON_PROGRESS) {
-			next.a = done;
-			next.b = count;
-		}
-		/* "Downloaded" opens it from the card. */
-		header_enabled = next.kind == DL_COLL_BUTTON_DOWNLOAD ||
-		                 next.kind == DL_COLL_BUTTON_DONE;
-		header_focus = detail_header_focus(header_focus, list.selected, 0,
-		                                   header_enabled);
+		header_buttons(doc, &next);
 	}
 	dl_now = next;
+}
+
+/* The level whose playlist was said to have changed: once per opening. */
+static const detail_doc *changed_doc;
+static unsigned changed_serial;
+
+/* A downloaded playlist's check came back with differences: a bubble says
+ * so, once per opening (details_sync). */
+static void follow_sync(const detail_doc *doc)
+{
+	if (!doc || !header)
+		return;
+	int missing, extra;
+	if (details_sync(doc->uri, &missing, &extra) != SYNC_DONE ||
+	    (missing == 0 && extra == 0) ||
+	    (changed_doc == doc && changed_serial == doc->serial))
+		return;
+	changed_doc = doc;
+	changed_serial = doc->serial;
+	view_detail_notice(STR_DL_COLL_CHANGED, true);
 }
 
 static bool has_header(const detail_doc *doc)
@@ -424,27 +545,40 @@ static bool has_header(const detail_doc *doc)
 	               doc->kind == DETAIL_OFFLINE_COLLECTION);
 }
 
-/* An album's or playlist's list goes under its download button (one on
- * the card, under the button that removes it); an artist's (popular
- * tracks are no collection to keep) and the Downloads have the screen. */
+/* An album's or playlist's list is led by its download buttons, which
+ * scroll away with the rows (one on the card, the button that removes
+ * it); an artist's (popular tracks are no collection to keep) and the
+ * Downloads have the screen. */
 static void place_list(const detail_doc *doc)
 {
 	header = mode == MODE_LIST && has_header(doc);
 	if (!header)
-		header_focus = false;
-	track_list_set_frame(&list, header ? list_frame_under_button()
+		header_focus = HEADER_NONE;
+	track_list_set_frame(&list, header ? list_frame_led()
 	                                   : list_frame_full());
 }
 
 static list_frame skeleton_frame(const detail_doc *doc)
 {
-	return has_header(doc) ? list_frame_under_button() : list_frame_full();
+	return has_header(doc) ? list_frame_led() : list_frame_full();
+}
+
+/* "Press A again to ..." (`confirm`) shows: the next press acts. */
+static bool armed(str_id confirm)
+{
+	return bubble_frames >= 0 && bubble == BUBBLE_NOTICE &&
+	       notice_id == confirm;
 }
 
 static bool remove_armed(void)
 {
-	return bubble_frames >= 0 && bubble == BUBBLE_NOTICE &&
-	       notice_id == STR_DL_REMOVE_CONFIRM;
+	return armed(STR_DL_REMOVE_CONFIRM);
+}
+
+/* Either confirmation waits for its second press. */
+static bool any_armed(void)
+{
+	return remove_armed() || armed(STR_DL_SYNC_CONFIRM);
 }
 
 /* A or a tap on the track's download button. Removing asks first: the
@@ -452,7 +586,8 @@ static bool remove_armed(void)
  * removes. */
 static detail_action download_action(void)
 {
-	if (dl_now.kind != DL_BUTTON_REMOVE)
+	if (dl_now.kind != DL_BUTTON_REMOVE &&
+	    dl_now.kind != DL_BUTTON_REMOVE_FROM)
 		return DETAIL_ACTION_DOWNLOAD;
 	if (remove_armed()) {
 		bubble_frames = -1;
@@ -462,12 +597,23 @@ static detail_action download_action(void)
 	return DETAIL_ACTION_NONE;
 }
 
-/* A or a tap on the button over the list: download it all, open it from
- * the card, or (on the card) remove it after a second press. */
-static detail_action header_action(void)
+/* A or a tap on a button over the list: download it all; once on the
+ * card, sync it (the left one) or, after a second press, delete it. A
+ * sync that would delete songs asks for a second press too. */
+static detail_action header_action(detail_header_slot slot)
 {
-	if (shown_kind != DETAIL_OFFLINE_COLLECTION)
+	if (dl_now.layout == DL_HEAD_DOWNLOAD)
 		return DETAIL_ACTION_DOWNLOAD_ALL;
+	if (dl_now.layout == DL_HEAD_TWO && slot == HEADER_LEFT) {
+		if (dl_now.kind != DL_LEFT_SYNC || dl_now.b <= 0)
+			return DETAIL_ACTION_SYNC;
+		if (armed(STR_DL_SYNC_CONFIRM)) {
+			bubble_frames = -1;
+			return DETAIL_ACTION_SYNC;
+		}
+		view_detail_notice(STR_DL_SYNC_CONFIRM, true);
+		return DETAIL_ACTION_NONE;
+	}
 	if (remove_armed()) {
 		bubble_frames = -1;
 		return DETAIL_ACTION_REMOVE_ALL;
@@ -588,14 +734,16 @@ static detail_look current_look(void)
 		.notice = notice_id,
 		.header = header,
 		.header_focus = header_focus,
-		.header_pressed = press_down(&press_header),
-		.header_enabled = header_enabled,
 		.bio = bio_open,
 	};
 	for (int i = 0; i < DETAIL_BUTTON_COUNT; i++)
 		look.button[i] = press_down(&press_button[i]);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		look.glyph[i] = press_down(&press_glyph[i]);
+	for (int i = 0; i < HEADER_SLOTS; i++) {
+		look.header_pressed[i] = press_down(&press_header[i]);
+		look.header_enabled[i] = header_enabled[i];
+	}
 	return look;
 }
 
@@ -608,9 +756,12 @@ static bool same_look(const detail_look *a, const detail_look *b)
 	    !track_list_same_look(&a->list, &b->list) ||
 	    !same_label(a->dl, b->dl) || a->notice != b->notice ||
 	    a->header != b->header || a->header_focus != b->header_focus ||
-	    a->header_pressed != b->header_pressed ||
-	    a->header_enabled != b->header_enabled || a->bio != b->bio)
+	    a->bio != b->bio)
 		return false;
+	for (int i = 0; i < HEADER_SLOTS; i++)
+		if (a->header_pressed[i] != b->header_pressed[i] ||
+		    a->header_enabled[i] != b->header_enabled[i])
+			return false;
 	for (int i = 0; i < DETAIL_BUTTON_COUNT; i++)
 		if (a->button[i] != b->button[i])
 			return false;
@@ -626,11 +777,12 @@ static void tick(void)
 	for (int i = 0; i < DETAIL_BUTTON_COUNT; i++)
 		press_tick(&press_button[i]);
 	press_tick(&press_retry);
-	press_tick(&press_header);
+	for (int i = 0; i < HEADER_SLOTS; i++)
+		press_tick(&press_header[i]);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_tick(&press_glyph[i]);
 	/* "Press A again" waits for that press longer than a bubble shows. */
-	int shown = remove_armed() ? CONFIRM_FRAMES : BUBBLE_SHOW;
+	int shown = any_armed() ? CONFIRM_FRAMES : BUBBLE_SHOW;
 	if (bubble_frames >= 0 && ++bubble_frames >= shown)
 		bubble_frames = -1;
 	if (mode == MODE_LOADING || loading_more)
@@ -682,7 +834,8 @@ static void release_keys(u32 up)
 			for (int i = 0; i < DETAIL_BUTTON_COUNT; i++)
 				press_end(&press_button[i]);
 			press_end(&press_retry);
-			press_end(&press_header);
+			for (int i = 0; i < HEADER_SLOTS; i++)
+				press_end(&press_header[i]);
 		}
 	}
 	if (up & KEY_B)
@@ -708,22 +861,32 @@ static bool handle_button_touch(u32 down, u32 held, u32 up)
 		else if (mode == MODE_FAILED &&
 		         ui_rect_contains(retry_rect(), pos.px, pos.py))
 			hit = CONTROL_RETRY;
-		else if (header && header_enabled &&
-		         ui_rect_contains(list_header_button_rect(), pos.px, pos.py))
-			hit = CONTROL_HEADER;
+		else if (header) {
+			detail_header_slot slot = detail_header_hit(pos.px, pos.py,
+			                                            header_two(),
+			                                            list.scroll,
+			                                            header_enabled);
+			if (slot != HEADER_NONE)
+				hit = CONTROL_HEADER + slot;
+		}
 	}
 	int control;
 	touch_event event = touch_track_update(&touch, (down & KEY_TOUCH) != 0,
 	                                       (held & KEY_TOUCH) != 0,
 	                                       (up & KEY_TOUCH) != 0, hit,
 	                                       &control);
+	bool on_header = control >= CONTROL_HEADER &&
+	                 control < CONTROL_HEADER + HEADER_SLOTS;
+	detail_header_slot slot = on_header
+	                          ? (detail_header_slot)(control - CONTROL_HEADER)
+	                          : HEADER_NONE;
 	press_state *press = control == CONTROL_RETRY ? &press_retry
-	                     : control == CONTROL_HEADER ? &press_header
+	                     : on_header ? &press_header[slot]
 	                     : control >= 0 ? &press_button[control] : NULL;
 	switch (event) {
 	case TOUCH_PRESS:
-		if (control == CONTROL_HEADER)
-			header_focus = true;
+		if (on_header)
+			header_focus = slot;
 		else if (control != CONTROL_RETRY)
 			focus = (detail_button)control;
 		press_begin(press);
@@ -734,7 +897,7 @@ static bool handle_button_touch(u32 down, u32 held, u32 up)
 	case TOUCH_ACTIVATE:
 		press_end(press);
 		queue(control == CONTROL_RETRY ? DETAIL_ACTION_RETRY
-		      : control == CONTROL_HEADER ? header_action()
+		      : on_header ? header_action(slot)
 		      : button_action((detail_button)control),
 		      press);
 		break;
@@ -780,10 +943,17 @@ static detail_action update(u32 down)
 		                                                 up);
 		/* A row touched while the button over the list has the focus
 		 * takes the focus back first, without playing. */
-		if (event == TRACK_LIST_ACTIVATE && !header_focus)
+		if (event == TRACK_LIST_ACTIVATE && header_focus == HEADER_NONE)
 			queue(row_action(), &list.press);  /* the focused row */
 		if (event != TRACK_LIST_IDLE) {
-			header_focus = false;
+			/* A touch that began on a button over the list and became a
+			 * drag scrolls the buttons away with the rows: not a tap. */
+			if (touch.target >= CONTROL_HEADER &&
+			    touch.target < CONTROL_HEADER + HEADER_SLOTS) {
+				press_cancel(&press_header[touch.target - CONTROL_HEADER]);
+				touch.target = -1;
+			}
+			header_focus = HEADER_NONE;
 			return DETAIL_ACTION_NONE;
 		}
 		if (header && (handle_button_touch(down, held, up) ||
@@ -795,7 +965,7 @@ static detail_action update(u32 down)
 			return DETAIL_ACTION_NONE;
 	}
 
-	if (mode == MODE_LIST && !header_focus &&
+	if (mode == MODE_LIST && header_focus == HEADER_NONE &&
 	    track_list_realign(&list, down, KEY_A | KEY_X)) {
 		/* 6.6: with the focus dragged out of view, the first press only
 		 * brings the list back to it; A and X show their glyph pressed
@@ -807,15 +977,26 @@ static detail_action update(u32 down)
 		return DETAIL_ACTION_NONE;
 	}
 	if (mode == MODE_LIST) {
-		/* Up from the first row to the button over the list, and down
-		 * back; the list itself moves only while it has the focus. */
+		/* Up from the first row to the buttons over the list, left and
+		 * right between them, and down back; the list itself moves only
+		 * while it has the focus. */
 		u32 nav = down;
-		if (down & (KEY_UP | KEY_DOWN)) {
-			bool next = detail_header_focus(header_focus, list.selected,
-			                                (down & KEY_UP) ? -1 : 1,
-			                                header && header_enabled);
+		int dy = (down & KEY_UP) ? -1 : (down & KEY_DOWN) ? 1 : 0;
+		int dx = header_focus == HEADER_NONE ? 0
+		         : (down & KEY_LEFT) ? -1 : (down & KEY_RIGHT) ? 1 : 0;
+		if (dx || dy) {
+			static const bool none[HEADER_SLOTS] = { false, false };
+			detail_header_slot next = detail_header_focus(
+				header_focus, list.selected, dx, dy,
+				header ? header_enabled : none);
 			if (next != header_focus)
 				nav &= ~(u32)(KEY_UP | KEY_DOWN);
+			if (dx && next != header_focus)
+				press_begin(&press_glyph[GLYPH_DPAD]);
+			/* The buttons scroll with the rows: a drag may have left them
+			 * cut at the top. Taking the focus brings them whole. */
+			if (header_focus == HEADER_NONE && next != HEADER_NONE)
+				track_list_scroll_to(&list, 0);
 			header_focus = next;
 		}
 		if (bio_open && focused_bio_button()) {
@@ -832,7 +1013,7 @@ static detail_action update(u32 down)
 				if (bio_scroll < 0)
 					bio_scroll = 0;
 			}
-		} else if (!header_focus) {
+		} else if (header_focus == HEADER_NONE) {
 			track_list_navigate(&list, nav);
 		}
 	}
@@ -842,14 +1023,17 @@ static detail_action update(u32 down)
 
 	if ((down & KEY_A) && mode == MODE_TRACK) {
 		press_key(GLYPH_A, button_action(focus), &press_button[focus]);
-	} else if ((down & KEY_A) && mode == MODE_LIST && header_focus) {
-		press_key(GLYPH_A, header_action(), &press_header);
+	} else if ((down & KEY_A) && mode == MODE_LIST &&
+	           header_focus != HEADER_NONE) {
+		press_key(GLYPH_A, header_action(header_focus),
+		          &press_header[header_focus]);
 	} else if ((down & KEY_A) && mode == MODE_LIST) {
 		/* The album or artist from this row (STYLES.md 7.11). */
 		press_key(GLYPH_A, row_action(), track_list_focused_press(&list));
 	} else if ((down & KEY_A) && mode == MODE_FAILED) {
 		press_key(GLYPH_A, DETAIL_ACTION_RETRY, &press_retry);
-	} else if ((down & KEY_X) && mode == MODE_LIST && !header_focus &&
+	} else if ((down & KEY_X) && mode == MODE_LIST &&
+	           header_focus == HEADER_NONE &&
 	           !focused_collection() && list.count > 0) {
 		press_key(GLYPH_X, DETAIL_ACTION_OPEN_TRACK, NULL);
 	} else if ((down & KEY_Y) && mode == MODE_LIST) {
@@ -873,11 +1057,16 @@ detail_action view_detail_update(detail_doc *doc, u32 down)
 {
 	sync(doc);
 	follow_download(doc, false);
+	follow_sync(doc);
 	parse_download(doc);
 	/* The biography's state is the level's: back to it, it is as left. */
 	bio_open = doc && doc->bio_open;
 	bio_scroll = doc ? doc->bio_scroll : 0;
 	bio_max = bio_open ? top_detail_bio_max_scroll(doc) : 0;
+	/* The page holds a line fewer with the "English only" note, which
+	 * comes and goes with the language: the first step up must move it. */
+	if (bio_scroll > bio_max)
+		bio_scroll = bio_max;
 	bio_page = top_detail_bio_page_lines();
 	detail_action action = update(down);
 	/* Open only while its button has the focus: a tap elsewhere closes it. */
@@ -911,7 +1100,13 @@ void view_detail_set_offline(bool on)
 
 void view_detail_notice(str_id text, bool ok)
 {
-	notice_id = text;
+	view_detail_notice_count(text, -1, ok);
+}
+
+void view_detail_notice_count(str_id fmt, int n, bool ok)
+{
+	notice_id = fmt;
+	notice_arg = n;
 	notice_ok = ok;
 	bubble = BUBBLE_NOTICE;
 	bubble_frames = 0;
@@ -938,21 +1133,29 @@ static icon_id download_icon(const detail_look *look)
 		case DL_BUTTON_QUEUED:
 			return ICON_QUEUED;
 		case DL_BUTTON_REMOVE:
+		case DL_BUTTON_REMOVE_FROM:
 		case DL_BUTTON_HELD:
 			return ICON_DOWNLOADED;
 		default:
 			return ICON_DOWNLOAD;
 		}
 	}
-	if (look->dl.kind == DL_COLL_BUTTON_REMOVE)
+	if (look->dl.layout == HEAD_REMOVE)
 		return ICON_DOWNLOADED;
-	switch ((dl_coll_button)look->dl.kind) {
-	case DL_COLL_BUTTON_WAITING:
+	if (look->dl.layout == DL_HEAD_WAITING)
 		return ICON_QUEUED;
-	case DL_COLL_BUTTON_DONE:
+	if (look->dl.layout == DL_HEAD_DOWNLOAD)
+		return ICON_DOWNLOAD;
+	switch ((dl_head_left)look->dl.kind) {
+	case DL_LEFT_PREPARING:
+	case DL_LEFT_PROGRESS:
+	case DL_LEFT_CHECKING:
+		return ICON_QUEUED;
+	case DL_LEFT_SYNCED:
+	case DL_LEFT_DONE:
 		return ICON_DOWNLOADED;
 	default:
-		return ICON_DOWNLOAD;
+		return ICON_SYNC;
 	}
 }
 
@@ -975,17 +1178,26 @@ static void draw_track(const detail_look *look)
 	}
 }
 
-/* The button over an album's or playlist's list: its download. */
+/* The buttons leading an album's or playlist's list: its download, or, on
+ * the card, sync and delete. They scroll with the rows, and slide under
+ * the tab bar as they do. */
 static void draw_header(const detail_look *look)
 {
-	C2D_Image icon = icon_image(download_icon(look));
-	ui_control_look button = {
-		.pressed = look->header_pressed,
-		.focused = look->header_focus,
-		.disabled = !look->header_enabled,
-	};
-	ui_button(list_header_button_rect(), UI_BUTTON_SECONDARY, button,
-	          &dl_text, &icon);
+	bool two = look->dl.layout == DL_HEAD_TWO;
+	int scroll = look->list.scroll;
+	if (list_lead_button_rect(scroll).y + TOUCH_MIN <= TAB_H)
+		return;
+	for (int i = 0; i < (two ? HEADER_SLOTS : 1); i++) {
+		C2D_Image icon = icon_image(i == HEADER_RIGHT ? ICON_DELETE
+		                                              : download_icon(look));
+		ui_control_look button = {
+			.pressed = look->header_pressed[i],
+			.focused = look->header_focus == (detail_header_slot)i,
+			.disabled = !look->header_enabled[i],
+		};
+		ui_button(detail_header_rect(i, two, scroll), UI_BUTTON_SECONDARY, button,
+		          i == HEADER_RIGHT ? &dl_right_text : &dl_text, &icon);
+	}
 }
 
 static ui_hint hint(int glyph, const C2D_Text *label, const detail_look *look)
@@ -1004,7 +1216,7 @@ static void draw_bar(const detail_look *look)
 		break;
 	case MODE_LIST:
 		/* On the button over the list, A downloads, and X has no row. */
-		if (look->header_focus) {
+		if (look->header_focus != HEADER_NONE) {
 			hints[n++] = hint(GLYPH_A, &hint_choose, look);
 		} else {
 			/* A collection of the Downloads opens, and has no detail of
@@ -1071,14 +1283,11 @@ void view_detail_draw_bottom(const detail_doc *doc)
 		break;
 	case MODE_LIST:
 		if (look.header) {
-			/* No row shows the focus while the button has it. Rows
-			 * dragged up slide under the button, as under the bars. */
+			/* No row shows the focus while the button has it. */
 			track_list_look rows = look.list;
-			if (look.header_focus)
+			if (look.header_focus != HEADER_NONE)
 				rows.selected = -1;
 			track_list_draw(&list, &rows);
-			ui_background((ui_rect){ 0, TAB_H, SCREEN_BOTTOM_W,
-			                         list.frame.top - TAB_H });
 			draw_header(&look);
 		} else {
 			track_list_draw(&list, &look.list);

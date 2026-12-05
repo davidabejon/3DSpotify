@@ -94,6 +94,7 @@ static int free_frames;
 typedef struct {
 	dlv_summary s;
 	uint64_t free_bytes;
+	bool free_known;       /* the card has answered once */
 	str_id state;
 } top_card;
 static top_card card, parsed_card, drawn_card;
@@ -387,7 +388,7 @@ static bool same_look(const dlv_look *a, const dlv_look *b)
 	return true;
 }
 
-static str_id queue_state(void)
+str_id view_downloads_queue_state(void)
 {
 	if (downloads_sd_full())
 		return STR_DLV_STATE_SD_FULL;
@@ -419,10 +420,11 @@ static void tick(void)
 	}
 	if (++free_frames >= FREE_FRAMES) {
 		free_frames = 0;
-		free_bytes = dl_store_free_bytes();
+		downloads_refresh_free();
 	}
+	card.free_known = downloads_free_bytes(&free_bytes);
 	card.free_bytes = free_bytes;
-	card.state = queue_state();
+	card.state = view_downloads_queue_state();
 }
 
 void view_downloads_enter(void)
@@ -439,7 +441,10 @@ void view_downloads_enter(void)
 	bubble_frames = -1;
 	armed_key = 0;
 	share = downloads_active_share();
-	free_bytes = dl_store_free_bytes();
+	/* Asked in the background: meanwhile the last answer, if any. */
+	downloads_refresh_free();
+	card.free_known = downloads_free_bytes(&free_bytes);
+	card.free_bytes = free_bytes;
 	free_frames = share_frames = 0;
 	built = ~0u;
 	rebuild();
@@ -499,7 +504,11 @@ static dlv_action activate(void)
 	snprintf(uri, sizeof(uri), "%s", entry_uri(focus));
 	if (!uri[0])
 		return DLV_ACTION_NONE;
-	switch (e->section) {
+	/* An album or playlist on its way opens like a downloaded one: its
+	 * tracks, those not on the card yet dimmed, filling in as they come.
+	 * X cancels it. */
+	bool coll_on_its_way = e->section == DLV_SEC_QUEUED && e->kind == DLV_COLL;
+	switch (coll_on_its_way ? DLV_SEC_DONE : e->section) {
 	case DLV_SEC_ACTIVE:
 	case DLV_SEC_QUEUED:
 		if (!armed(KEY_A, uri)) {
@@ -791,7 +800,10 @@ static void draw_bar(const dlv_look *look)
 	int n = 0;
 	if (look->focus >= 0) {
 		const C2D_Text *a;
-		switch (list.entries[look->focus].section) {
+		const dlv_entry *e = &list.entries[look->focus];
+		/* An album or playlist on its way opens (activate). */
+		bool opens = e->section == DLV_SEC_QUEUED && e->kind == DLV_COLL;
+		switch (opens ? DLV_SEC_DONE : e->section) {
 		case DLV_SEC_ACTIVE:
 		case DLV_SEC_QUEUED:
 			a = &hint_cancel;
@@ -857,6 +869,7 @@ static bool same_card(const top_card *a, const top_card *b)
 	       a->s.playlists == b->s.playlists && a->s.used == b->s.used &&
 	       a->s.waiting == b->s.waiting &&
 	       a->free_bytes / (1024 * 1024) == b->free_bytes / (1024 * 1024) &&
+	       a->free_known == b->free_known &&
 	       a->state == b->state;
 }
 
@@ -874,7 +887,10 @@ static void parse_card(void)
 	dlv_format_size(card.s.used, decimal, size, sizeof(size));
 	snprintf(text, sizeof(text), tr(STR_DLV_USED_FMT), size);
 	parse(&top_used, top_buf, text);
-	dlv_format_size(card.free_bytes, decimal, size, sizeof(size));
+	if (card.free_known)
+		dlv_format_size(card.free_bytes, decimal, size, sizeof(size));
+	else
+		snprintf(size, sizeof(size), "...");
 	snprintf(text, sizeof(text), tr(STR_DLV_FREE_FMT), size);
 	parse(&top_free, top_buf, text);
 	parse(&top_state, top_buf, tr(card.state));
@@ -889,20 +905,20 @@ bool view_downloads_top_dirty(void)
 	       !same_card(&card, &drawn_card);
 }
 
-/* A `capa` panel with the title and four lines (STYLES.md 7.13). */
-void view_downloads_draw_top(void)
+/* A `capa` panel with the title and four lines (STYLES.md 7.13), shorter
+ * over the mini player (5.18). */
+void view_downloads_draw_top(bool mini, bool bar)
 {
 	if (!card_parsed || card_lang != lang_get() ||
 	    !same_card(&card, &parsed_card))
 		parse_card();
-	ui_rect panel = { SP_4, SP_4, SCREEN_TOP_W - 2 * SP_4,
-	                  SCREEN_H - 2 * SP_4 };
+	ui_rect panel = dlv_top_panel_rect(mini, bar);
 	ui_fill(panel, COL_TINTA);
 	ui_fill(ui_rect_inset(panel, OUTLINE_W), COL_CAPA);
 	int x = panel.x + SP_4;
-	int y = panel.y + SP_4 + ui_line_height(TXT_TITULO) / 2;
+	int y = panel.y + top_page_pad(bar) + ui_line_height(TXT_TITULO) / 2;
 	ui_text(&top_title, x, y, TXT_TITULO, COL_TEXTO);
-	y += ui_line_height(TXT_TITULO) / 2 + SP_4;
+	y += ui_line_height(TXT_TITULO) / 2 + dlv_top_title_gap(bar);
 	const C2D_Text *lines[] = { &top_summary, &top_used, &top_free };
 	for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) {
 		y += ui_line_height(TXT_CUERPO) / 2;

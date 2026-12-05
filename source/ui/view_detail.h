@@ -7,8 +7,11 @@
  * last two disabled when the track does not name them -- and
  * "[A] Choose [B] Back". The focus starts on Play. The download button
  * says where the track is (downloads.h): "Download", "Queued",
- * "Downloading 42%", "Retry download", "Remove download", the last asking
- * for a second A while "Press A again to remove" shows.
+ * "Downloading 42%", "Retry download", "Remove download", "Downloaded"
+ * (disabled: there for an album or playlist), or, opened from a downloaded
+ * album or playlist that holds it, "Delete from this download"
+ * (detail_doc's from_coll). Removing asks for a second A while "Press A
+ * again to remove" shows.
  *
  * Album and artist: while loading, skeleton rows under a "Loading..."
  * bubble, B cancelling; if it failed, the notice with the reason and a
@@ -21,8 +24,12 @@
  * "Discography", under headers the focus skips: A on a release opens its
  * album ("[A] Open", and nothing offline), the tracks play among
  * themselves. An album's or playlist's list has three rows under a button
- * that downloads it all, and then says how far that went; up from the
- * first row reaches it.
+ * that downloads it all. Once it is on the card, two buttons share that
+ * place (dl_collection_head): on the left, how far the download went or
+ * how it stands against the service -- "Sync (+3 -1)", "Up to date",
+ * "Downloaded" for an album -- and "Delete" on the right, which asks for a
+ * second A. Up from the first row reaches them; left and right move
+ * between the two.
  *
  * Every call takes the document on screen. A different level starts with
  * no press, focus or bubble left over; the same level that finished
@@ -64,11 +71,15 @@ typedef enum {
 	/* Track: its download button, confirmed when it removes. The caller
 	 * queues, retries or removes, then says so (view_detail_notice). */
 	DETAIL_ACTION_DOWNLOAD,
-	/* Album or playlist: the button over the list (download it, or once
-	 * downloaded open it from the card). */
+	/* Album or playlist not on the card: the button over the list,
+	 * "Download album" or "Download playlist". */
 	DETAIL_ACTION_DOWNLOAD_ALL,
-	/* An album or playlist on the card: its button, confirmed. */
+	/* An album or playlist on the card: "Delete" (or, offline on its copy,
+	 * "Delete download"), confirmed by a second A. */
 	DETAIL_ACTION_REMOVE_ALL,
+	/* A playlist on the card: the left button, "Sync" -- or, after its
+	 * check failed, the check again. Confirmed when it would delete. */
+	DETAIL_ACTION_SYNC,
 	/* The Downloads: A on an album or playlist, open it from the card. */
 	DETAIL_ACTION_OPEN_COLLECTION,
 	/* An artist: A on a release of its discography, open that album on the
@@ -103,6 +114,8 @@ void view_detail_set_offline(bool on);
 /* A bubble (5.9) with what a download action did; `ok` picks the note
  * icon, else the error one. */
 void view_detail_notice(str_id text, bool ok);
+/* The same with a format that takes one number, `n`. */
+void view_detail_notice_count(str_id fmt, int n, bool ok);
 
 bool view_detail_dirty(const detail_doc *doc);
 

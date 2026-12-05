@@ -79,6 +79,9 @@ Todos los colores son opacos (alfa 255).
 | `texto`: solo el código QR (§5.13)      | `tinta`                                 |
 | `texto_2`: solo los glifos START y SELECT (§5.6) | `tinta`                        |
 
+El mando del interruptor apagado (§5.21) es un cuadrado `texto_2` sin texto sobre la pista
+`sombra`; no es una combinación de texto.
+
 Todas las combinaciones de la tabla tienen un contraste ≥ 4.5:1, también en estado pulsado
 (`musgo`, `capa` y `coral_osc` con su texto). Cualquier otra combinación está prohibida.
 
@@ -90,13 +93,15 @@ Todas las combinaciones de la tabla tienen un contraste ≥ 4.5:1, también en e
   (`romfs/gfx/logo.png`) se dibuja con su propio canal alfa, y el spinner de descarga de la
   pantalla superior va sobre un velo gris `#404040` al ~70 % de opacidad (`SCRIM_*` en
   `theme.h`), 8 px más grande que el spinner por cada lado. En las pantallas de arranque
-  (§7.2) el spinner va sin velo, porque no hay nada debajo que tapar. La pantalla superior
+  (§7.2) el spinner va sin velo, porque no hay nada debajo que tapar; tampoco en el mini
+  reproductor (§5.18), donde va en pequeño sobre `capa`. La pantalla superior
   de Ajustes (§7.8) oscurece el fondo y el logotipo con un velo `sombra` al 80 % de opacidad
   (`ABOUT_VEIL_*` en `theme.h`); el resultado queda más oscuro que `capa`, así que el texto
   sobre él sigue las combinaciones de `capa` (§2.6).
 - `texto` no se usa como relleno, salvo en el código QR (§5.13): un QR necesita módulos
   oscuros sobre fondo claro para que lo lea una cámara, y es la única superficie blanca de la
-  aplicación.
+  aplicación. `texto_2` solo rellena los glifos START y SELECT (§5.6) y el mando del
+  interruptor apagado (§5.21).
 - No usar `#1DB954` ni `#1ED760`.
 
 ---
@@ -139,6 +144,11 @@ Fuente del sistema (`C2D_FontLoadSystem` o fuente por defecto de citro2d) para t
 |-----------|----------|--------------|
 | Superior  | 400×240  | Información  |
 | Inferior  | 320×240  | Interacción  |
+
+- Zona de estado: con la barra de estado visible (§5.22, por defecto), la banda y 0..20 de la
+  superior es suya y el contenido de cada vista empieza en y ≥ 24 (`STATUS_H + e1`). Oculta
+  desde Ajustes, la superior queda píxel a píxel como sin ella. Las medidas de cada vista con
+  barra van junto a las de siempre (§7.5, §7.8, §7.12, §7.13).
 
 ### 4.2 Espaciado (unidad 4 px)
 
@@ -333,12 +343,18 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   antialiasing.
 - Iconos sobre `clorofila`, `coral`, `ambar`: `tinta`. Sobre `capa`, `capa_alta` y fondo:
   `texto`.
-- Conjunto: reproducir, pausa, anterior, siguiente, volumen, buscar, cuenta, Wi-Fi, error,
-  aviso, idioma, nota musical, inicio (casa), reproducción (ecualizador), ajustes
-  (engranaje), aleatorio (dos flechas cruzadas) y, para las descargas, descargar (flecha a
-  una bandeja), descargada (check), en cola (reloj), álbum (disco), playlist (líneas),
-  sin conexión (Wi-Fi tachado) y cruceta izquierda/derecha (dos triángulos opuestos de
-  4×7 px, macizos, para el glifo de la barra de botones).
+- Conjunto: reproducir, pausa, anterior, siguiente, buscar, cuenta, error, información,
+  idioma, nota musical, corazón, inicio (casa), reproducción (ecualizador), ajustes
+  (engranaje), aleatorio (dos flechas cruzadas), altavoz (caja, cono y dos ondas: la
+  categoría «Reproducción» de Ajustes), deslizadores (tres líneas con su mando: la categoría
+  «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
+  en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
+  sincronizar (dos medios aros con punta de flecha), borrar (aspa), para la barra de estado
+  (§5.22) pila (contorno con su borne, que la app rellena), cargando (rayo), Wi-Fi (un
+  punto y de uno a tres arcos), auriculares (diadema y dos copas) y temporizador (luna), y
+  cruceta
+  izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
+  glifo de la barra de botones). La lista es la de `gen_icons.py`.
 - Embeberlos como arrays C generados (mismo patrón que `ca_bundle.c`).
 - El logotipo no es un icono: se carga en tiempo de ejecución desde `romfs:/gfx/logo.png`
   (directorio `romfs/` del repositorio, empaquetado en el `.3dsx` y el `.cia`). PNG RGBA de
@@ -498,7 +514,8 @@ La fila de lista (§5.3) en compacto, de una sola línea, para rejillas de 1, 2 
   ella, la ficha de §7.12 baja: franja, `e2` y portada (24 + 8 + 160 = 192 px) van
   centradas juntas en la altura, con 24 px arriba y abajo. Franja en y 24..48
   (`RESULTS_STRIP_Y`), portada en y 56..216 (`RESULTS_CARD_Y`), y el texto de la ficha
-  centrado junto a la portada, como siempre.
+  centrado junto a la portada, como siempre (alineado arriba con el mini reproductor,
+  §5.18).
 - **No es un control:** en la pantalla superior no hay táctil, y el tipo se cambia con
   izquierda/derecha en la inferior (§6.6). Por eso basta con 24 px de alto.
 - Un segmento por tipo que ofrece la búsqueda, separados 4 px (`GRID_GAP`); el resto de la
@@ -523,9 +540,251 @@ La fila de lista (§5.3) en compacto, de una sola línea, para rejillas de 1, 2 
   vuelve, por encima de su vecino.
 - Solo en «Búsqueda», con la lista de resultados en pantalla y sin detalle abierto.
   Buscando, con error, vacío o antes de buscar, la superior es la de siempre.
-- El spinner de descarga (centro de la pantalla) puede taparla: va encima de todo.
+- El spinner de descarga (centro de la pantalla) puede taparla: va encima de todo. Con
+  el mini reproductor en pantalla, el spinner va dentro de él (§5.18).
 - Lógica pura en `results_logic.h` (`results_strip_layout`) y `top_logic.h`
   (`top_shows_strip`); dibujo en `top_strip.[ch]`.
+
+### 5.18 Mini reproductor (pantalla superior)
+
+```
+ SUPERIOR (400×240), ficha sola
+ ┌──────────────────────────────────────────────┐
+ │                                              │ 0..40 margen
+ │ ┌──────────┐  Nombre (t_titulo)              │ 40 textos desde arriba
+ │ │          │  líneas t_cuerpo ...            │
+ │ │ portada  │                                 │ textos ≤ 152
+ │ │ 160×160  │  x 188                     388  │
+ │ │          │ ┌──────────────────────────────┐│ 160
+ │ │          │ │┌──┐ Título de la can...    ≡ ││ t_cuerpo · texto / icono 16
+ │ │          │ ││32│ Artista                 ││ t_meta · texto_2
+ │ │          │ │└──┘                          ││
+ │ └──────────┘ │▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░││ 200 = borde de la portada
+ │              └──────────────────────────────┘│
+ │                                              │ 200..240 margen
+ └──────────────────────────────────────────────┘
+```
+
+Lo que suena, en la esquina inferior derecha, mientras la pantalla superior muestra otra
+cosa: la ficha de un detalle o de una vista previa (§7.12), también bajo la franja de tipos
+(§5.17), el gestor de descargas (§7.13) y las páginas de Ajustes (§7.8). La biografía
+completa no lo lleva: es una página para leer.
+
+- **No es un control:** la pantalla superior no tiene táctil y no lleva ningún botón. Pausar
+  y saltar se hace en «Reproducción» (§7.5).
+- Siempre 200×40 y en la esquina inferior derecha, con esa esquina sobre lo que tiene al
+  lado; lo demás se aparta para dejarle sitio, y solo mientras se ve:
+
+  | Pantalla | Panel | Esquina |
+  |----------|-------|---------|
+  | Ficha sola (§7.12) | x 188, y 160 | Abajo, el de la portada (y 200); a la izquierda, la columna de textos (x 188); a la derecha, `e3` |
+  | Ficha bajo la franja (§5.17) | x 188, y 176 | Igual: la portada acaba en y 216 |
+  | Gestor de descargas (§7.13) | x 184, y 184 | Los bordes derecho e inferior de su panel (`e4`) |
+
+- En la ficha, texto arriba y mini abajo: mientras se ve el mini, el bloque de textos
+  cuelga del borde superior de la portada y el mini apoya en el inferior, así que los dos
+  márgenes de la ficha (40 px arriba y abajo) quedan iguales. Sin mini, el bloque vuelve a
+  centrarse en la altura de la portada.
+- Sin nada en reproducción (o tras un error) no hay mini y nada se aparta.
+
+Dentro del panel, en píxeles desde su esquina superior izquierda (en la ficha sola, sumar
+188 en x y 160 en y):
+
+| Elemento | Rect / posición | Nota |
+|----------|-----------------|------|
+| Panel | 0, 0, 200×40 | Panel no interactivo (§5.1): `capa`, contorno 1 px `tinta`, sin relieve ni sombra. Del ancho de la columna de textos de la ficha |
+| Carátula | 4, 4, 32×32 | A `e1` dentro del panel, contorno 1 px `tinta`; sin imagen, `capa_alta` con la nota (16 px) centrada |
+| Textos | x 44, 124 px de ancho | A `e2` de la carátula y hasta `e2` antes del icono |
+| Título | cy 12 | `t_cuerpo` · `texto`, recortado con «...» (§3.3, sin rodar) |
+| Segunda línea | cy 27 | `t_meta` · `texto_2`: el artista, recortado |
+| Icono de estado | 176, 12, 16×16 | Centrado en la altura de la carátula, a `e2` del borde derecho; `texto` sobre `capa` (§5.10). En su sitio, el spinner mientras carga |
+| Banda de progreso | 1, 37, 198×2 | Las dos filas interiores de abajo del panel (la de encima queda libre bajo la carátula): pista `capa_alta`, progreso `clorofila`, sin tirador ni capa de descarga |
+
+Las dos líneas se centran como bloque en la altura de la carátula con las alturas reales de
+línea (15 y 14 px con la fuente del sistema: cy 12 y 27).
+
+| Fase del reproductor | Segunda línea | Icono | Banda |
+|----------------------|---------------|-------|-------|
+| Cargando (descarga al 0 %) | artista | el spinner de descarga, en pequeño | vacía |
+| Sonando | artista | reproducción (ecualizador) | progreso |
+| En pausa | artista | pausa | progreso |
+| Terminada | «Pista terminada» | ninguno | llena |
+| Sin nada o con error | — no hay mini | | |
+
+- Sin título, «(sin título)»; sin artista, «(artista desconocido)».
+- Sale también si el detalle es la misma canción que suena: una sola regla, y la banda de
+  progreso es información que la ficha no da.
+- Imagen: la textura de la carátula de lo que suena, reducida a 32×32, sin descargas ni
+  texturas nuevas. Solo se dibuja: nunca pide otra imagen, porque el reproductor la espera
+  antes de preparar la pista.
+- Spinner: mientras la descarga de la pista está al 0 % (cargando, o sonando sin nada
+  descargado aún), el spinner de descarga gira en el sitio del icono en lugar de en el
+  centro de la pantalla: el mismo anillo de 8 bloques, con bloques de 4 px (`e1`)
+  separados 2 px (`SPINNER_MINI_*`), 16×16 justos; `clorofila` el encendido, `musgo` el de
+  detrás y `capa_alta` el resto, con contorno 1 px `tinta`, sin velo (está sobre `capa`).
+  Avanza cada `LOADER_STEP` frames, como el grande. En las pantallas sin mini, el spinner
+  sigue en el centro, como siempre (§2.7).
+- La franja de tipos no lo toca.
+- La raíz de Ajustes no lo lleva (§7.8); sus páginas sí, en la misma esquina que el gestor.
+- Nada más se anima en él (§8): ni marquesina ni indicador de carga.
+- Lógica pura en `now_layout.h` (`now_mini_*`, un rectángulo por pantalla) y `top_logic.h`
+  (`top_shows_mini`); dibujo en `top_mini.[ch]`.
+
+### 5.19 Cabecera de página
+
+La primera línea de una página de Ajustes (§7.8): dice dónde se está, con un tamaño que la
+pone por encima de las opciones, y vuelve un nivel.
+
+```
+ │ ┌─┐                      │
+ │ │<│ Descargas            │ 36..68: botón 24×24 (40..64) y el nombre en t_titulo
+ │ └─┘                      │
+ │──────────────────────────│ 70: regla 1 px `capa_luz` a lo ancho del contenido
+ │[Gestor de descargas    >]│ 72..: las filas, en t_cuerpo
+```
+
+- `{e2, 36, 304, 32}`. A la izquierda, un botón secundario cuadrado de 24×24 (`e6`, §5.2)
+  con el icono de atrás (chevron a la izquierda, `texto`), centrado en el alto: más pequeño
+  que una fila, para que mande el nombre. A `e3` de él, el nombre de la página en
+  `t_titulo` · `texto`, centrado en el alto y recortado con «...» si no cabe (los selectores
+  llevan el nombre de su elección, que puede ser largo).
+- Debajo, a 2 px de la cabecera (bajo la sombra y el borde de foco del botón), una regla de
+  1 px `capa_luz` a lo ancho del contenido: separa la cabecera de las filas.
+- Jerarquía: el título va en `t_titulo`; las etiquetas de las filas, en `t_cuerpo` (§5.20),
+  y los valores, en `t_cuerpo` · `texto_2`. Nada en la página es tan grande como su nombre.
+- Solo el botón vuelve atrás: su zona táctil es un cuadrado de 32×32 (§4.4) desde el borde
+  izquierdo de la cabecera, que acaba antes del nombre. Tocar el nombre no hace nada.
+- Toma el foco como cualquier botón (§6.2): ▲ desde la primera fila llega a él, y es el
+  extremo de arriba (▲ otra vez da el empujón de §6.6); ▼ vuelve a la primera fila. Con
+  el foco en él, A sube un nivel y la barra dice `[A] Volver`; la pantalla superior muestra
+  «Volver» como fila en foco. Al entrar en una página el foco va a su primera fila, no al
+  botón. B sube desde cualquier fila y muestra el botón pulsado (§6.5).
+- Se desplaza con la página, regla incluida: es su primer elemento.
+
+### 5.20 Fila de ajuste
+
+Una opción de Ajustes (§7.8), con su tipo a la vista.
+
+```
+ ┌──────────────────────────────────────────┐ 32 px
+ │ Salida de sonido               Estéreo > │  t_cuerpo · texto / texto_2, `>` t_meta
+ └──────────────────────────────────────────┘
+```
+
+- 32 px de alto (`TOUCH_MIN`), a lo ancho del contenido, `e1` entre filas.
+- Reposo, foco y pulsada como la fila de lista (§5.3) y la tesela (§5.16): `capa` con
+  contorno `tinta`; en foco `clorofila` con banda inferior 2 px `musgo` y todo en `tinta`;
+  pulsada, desplazada 2 px y `musgo`.
+- Etiqueta en `t_cuerpo` · `texto` a `e2` del borde izquierdo; nunca se recorta. A la
+  derecha, a `e2` del borde, lo que dice el tipo:
+
+  | Tipo | Derecha | A / toque |
+  |------|---------|-----------|
+  | navegación | su resumen (si lo hay) y `>` | abre la página o la vista |
+  | elección | el valor y `>` | abre el selector |
+  | interruptor | el interruptor (§5.21) | lo cambia al momento |
+  | acción | nada | la ejecuta |
+  | opción de un selector | el check (icono de descargada) si es la elegida | la elige y vuelve |
+
+- Valor y resumen en `t_cuerpo` · `texto_2`, alineados a la derecha a `e2` del `>`
+  (`t_meta` · `texto_2`), recortados con «...» si no caben.
+- El tipo no se distingue por el color: lo dicen el `>`, el interruptor o su ausencia.
+- Deshabilitada (§6.1): texto `texto_off`; la cruceta la salta y el toque no hace nada.
+- Cabecera de sección dentro de una página: 24 px (`e6`) sin superficie, en `t_meta` ·
+  `texto_2`; no toma el foco y acompaña a la fila de debajo al desplazar.
+
+### 5.21 Interruptor
+
+```
+ ┌────────────┐
+ │▪▪          │  apagado: pista `sombra`, mando `texto_2` a la izquierda
+ └────────────┘
+ ┌────────────┐
+ │          ▪▪│  encendido: pista `clorofila`, mando `tinta` a la derecha
+ └────────────┘
+```
+
+- Pista de 28×16 px con contorno 1 px `tinta`, centrada en la fila y a `e2` de su borde
+  derecho. Mando de 12×12 a 1 px del contorno.
+- La posición del mando dice el estado sin depender del color: en la fila en foco
+  (`clorofila`) la pista encendida es del mismo color y solo la separa su contorno.
+- No es un control por sí mismo: lo cambia su fila (A o toque).
+
+### 5.22 Barra de estado
+
+```
+ SUPERIOR (400×240), barra visible
+ ┌──────────────────────────────────────────────────────────┐
+ │▓21:47  ◠◠◠  🎧▓▓▓▓▓▓☾ 12 min  ↓ 3▓▓▓▓▓▓▓▓▓▓⚡▮▮▮▯ 87 %▓│ 0..19  banda `capa` (cy 10)
+ │██████████████████████████████████████████████████████████│ 19     línea 1 px `tinta`
+ │                                                          │ 20..24 e1
+ │ ┌──────────┐  Título (t_titulo)                          │ 24..   contenido
+```
+
+En las páginas de Ajustes y el gestor, el panel empieza en y 36: `e4` bajo la línea, el
+mismo hueco que deja abajo con el borde de la pantalla (§7.8, §7.13).
+
+- Banda a todo el ancho, y 0..20 (`STATUS_H`): un panel no interactivo (§5.1), relleno
+  `capa` en y 0..19 y su borde de 1 px `tinta` en y 19, el lado que toca la vista. Sin
+  relieve ni sombra: no es un control. Es el reflejo de la barra de pestañas de la inferior
+  (§5.12) y de la barra de botones (§5.6), con la línea del lado contrario. Opaca: tapa el
+  fondo y el velo de la raíz de Ajustes (§7.8), y sobre ella valen las combinaciones de
+  `capa` (§2.6). Todo centrado en y 10. Los iconos de la barra son propios: caja de 16×16
+  en y 2..18, pero dibujados solo en sus filas 3..12 (10 px de alto, y 5..14), así quedan
+  5 px libres arriba y 4 sobre la línea. Sin escalar: la rejilla de píxeles no se emborrona.
+  El Wi-Fi tachado y la flecha de descargar tienen aquí su versión pequeña (`BAR_OFFLINE`,
+  `BAR_DOWNLOAD`); las de la barra de pestañas y las listas no cambian.
+- Tres grupos; `e2` entre elementos y `e1` entre un icono y su texto (`status_layout.h`):
+  - A la izquierda, desde x 12 (`e3`): hora, Wi-Fi y auriculares.
+  - En el centro, centrado en x 200: temporizador y descargas.
+  - A la derecha, alineado en x 388: todo lo de la batería (rayo, pila, porcentaje).
+- Hora: `HH:MM` en 24 h, `t_cuerpo` · `texto`. Sale del reloj de la consola, que guarda la
+  hora local: es la del menú HOME.
+- Batería, sola a la derecha: el icono de la pila (contorno, `texto`) con un
+  relleno de 6 px como mucho (x 4..9, y 6..9 del icono) proporcional a la carga, `texto`
+  o `clorofila` con el cargador puesto (como se llena la barra de progreso: el único acento
+  de la barra); a `e1` a su derecha el porcentaje en `t_meta` · `texto` («87 %» en
+  español, «87%» en inglés), y con el cargador puesto el rayo pegado a su izquierda, a
+  2 px del contorno (se coloca por las columnas que dibuja, no por su caja).
+  - El porcentaje sale del MCU (`mcu::HWC`), leído cada 10 s; si la consola no deja abrir
+    ese servicio, solo la pila, con el nivel de `ptm` (0..5, cada segundo).
+  - Estados:
+
+    | Estado | Con porcentaje / solo nivel | Aspecto |
+    |--------|-----------------------------|---------|
+    | Normal | > 20 % / nivel ≥ 2 | Pila y porcentaje sobre el fondo |
+    | Baja | ≤ 20 % / nivel 1, sin cargador | Pila y porcentaje en un chip plano `ambar` (y 1..18, una fila libre sobre la línea; `e1` a cada lado) con contorno 1 px `tinta` y contenido `tinta`, como un segmento de §5.17 |
+    | Crítica | ≤ 10 % / nivel 0, sin cargador | Igual, en `coral` |
+    | Con cargador | cargando o llena | Rayo; nunca chip |
+- Wi-Fi, a la derecha de la hora: el abanico entero (punto y tres arcos) en `texto_off` y,
+  encima, los arcos encendidos según la intensidad (`osGetWifiStrength`) en `texto`, como
+  se lee la señal en cualquier teléfono. Sin conexión (AC lo dice, una vez por
+  segundo), el icono de Wi-Fi tachado. Con conexión y la intensidad a 0, un arco: la
+  intensidad puede leerse 0 con la conexión arriba.
+- La barra dice si hay **radio**; la marca de la pestaña «Búsqueda» (§7.15), si hay
+  **sesión** con Spotify. Pueden no coincidir (Wi-Fi bueno y Spotify sin responder), y por
+  eso se mantienen las dos.
+- Auriculares, tras el Wi-Fi: su icono en `texto` mientras
+  están puestos.
+- Grupo del centro, colocado de izquierda a derecha y centrado en x 200:
+  - Temporizador de apagado (§7.8): la luna y los minutos que quedan, `t_meta` · `texto`
+    («12 min»), los mismos que dice su fila; con «Al acabar la canción», la luna sola.
+  - Descargas: la flecha de descargar y el número de las que esperan (en cola o en curso),
+    `t_meta` · `texto`. Sin ninguna, nada.
+  - En el peor caso ocupa x 145..256; la izquierda llega a x 100 y la batería empieza en
+    x 313: no se tocan. Si algún día quedara a menos de `e2` de un lado, el grupo del
+    centro no se dibuja.
+- No se muestran la fecha, el volumen físico (es el deslizador de la consola), el espacio
+  libre en la SD (está en el gestor, §7.13, y leerlo es lento) ni la sesión con Spotify (la
+  marca de §7.15).
+- Se muestra en todas las vistas de las pestañas, encima de lo que dibujen y debajo del
+  spinner de descarga. No en el arranque ni en el emparejamiento (§7.2, §7.3).
+- Se muestra u oculta en Ajustes › General › Barra de estado (§7.8); visible por defecto.
+  Oculta, la superior es exactamente la de siempre y el estado de la consola no se lee.
+- Nada se anima. Con la barra visible y las pantallas encendidas, el estado se lee una vez
+  por segundo (`STATUS_POLL_MS`); la superior solo marca `dirty` cuando cambia lo que se
+  dibuja (§9). Sus textos se parsean solo al cambiar.
+- Tras despertar, la hora puede ir hasta 1 s atrasada: se lee en la siguiente vuelta.
 
 ---
 
@@ -580,7 +839,9 @@ Duración:
   y §7.11). No tiene control en pantalla: solo se invierte su glifo en la barra de botones.
 - Si la acción no tiene control en pantalla (SELECT idioma, START salir, cambio de volumen
   fuera del reproductor), mostrar una burbuja (§5.9) con el resultado: «English», «Volumen 60 %».
-  En Ajustes, SELECT tiene control en pantalla: el botón de idioma muestra el estado pulsado.
+  En Ajustes, si la fila Idioma o su selector están en pantalla, SELECT los usa como control:
+  la fila (o la opción del idioma nuevo) muestra el estado pulsado y el valor nuevo; en las
+  demás páginas, la burbuja.
 - L/R y ZL/ZR cambian de pestaña: la pestaña nueva se activa y muestra el estado pulsado
   (§5.12) con la misma duración. No tienen glifo en la barra de botones.
 
@@ -607,6 +868,10 @@ Duración:
   6 frames.
 - En una lista con secciones (artista, §7.11), la cruceta salta las cabeceras; la primera
   fila de una sección trae su cabecera a la vista.
+- En Ajustes (§7.8), izquierda/derecha solo actúan sobre una elección: pasan a la opción
+  anterior o siguiente sin abrir el selector y sin dar la vuelta; en el extremo, la fila se
+  desplaza 3 px hacia ese lado y el glifo de la cruceta se invierte mientras se pulsa. En
+  el resto de filas no hacen nada: las páginas son cortas.
 
 ### 6.7 Volumen
 
@@ -765,7 +1030,8 @@ Error:
   como vista previa, igual que hace «Inicio» con sus teselas; las dos juntas, centradas en
   la altura (§5.17). La ficha cambia con el foco; su
   imagen grande se pide cuando el foco lleva `PREVIEW_DELAY` (18) frames quieto (antes, si ya
-  está en la caché), y mientras llega se ve la miniatura escalada.
+  está en la caché), y mientras llega se ve la miniatura escalada. Si suena algo, el mini
+  reproductor (§5.18) va en la esquina inferior derecha.
 - Superior en los demás estados (buscando, vacío, error, antes de buscar): la de cualquier
   pestaña (el logotipo, o la ficha de lo que suena). Con un detalle abierto, su ficha, sin
   franja.
@@ -835,7 +1101,12 @@ Error:
   `t_cuerpo` · `texto_2`.
 - Superior: esta ficha (carátula 160×160, título, artista, álbum, tiempos y barra de
   progreso) en las demás pestañas; en «Reproducción», solo la carátula grande de 216×216
-  centrada, a `e3` arriba y abajo.
+  centrada, a `e3` arriba y abajo. Con la superior ocupada por otra cosa (un detalle, una
+  vista previa), el mini reproductor (§5.18) sigue diciendo qué suena.
+- Con la barra de estado (§5.22) la ficha baja 12 px: carátula 24..184, tiempos 200..214,
+  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo. La carátula grande pasa
+  a 200×200 en (100, 28) (`ART_BIG_BAR`): `e2` bajo la barra y `e3` abajo. Sin barra, lo
+  de siempre.
 - Inferior, bajo la barra de pestañas: título `t_cabeza` · `texto` con la posición en la cola
   («3 de 24») en `t_meta` · `texto_2` a la derecha; debajo, artista y álbum en `t_cuerpo` ·
   `texto_2`, cada uno en su mitad (132 px, separadas 4 px) y recortado a ella, y a su
@@ -941,37 +1212,155 @@ Error:
 - Superior: con una tesela en foco, su ficha (§7.12) como vista previa: portada, nombre,
   «N canciones» y «Lo ultimo: <canción - artista>» si la hay. La portada se pide cuando
   el foco lleva `PREVIEW_DELAY` (18 frames, 300 ms) quieto, para no descargar al recorrer
-  la rejilla. Con
+  la rejilla. Si suena algo, el mini reproductor (§5.18) va en la esquina inferior
+  derecha. Con
   el foco en «Mostrar más» o mientras carga, logotipo o la ficha de lo que suena; con un
   detalle abierto, su ficha.
   Volver a conectar y emparejar están en «Ajustes».
 
 ### 7.8 Ajustes
 
+Una pila de páginas, propia de Ajustes: la raíz con las categorías, la página de cada una
+con sus filas, y encima un selector o el gestor de descargas (§7.13). Tres niveles como
+mucho. B sube uno; en la raíz, vuelve a «Inicio».
+
 ```
- INFERIOR
- ┌──────────────────────────┐
- │ [⌂] [⌕] [▮▮▮] [▓⚙▓]      │ 32 px
- │                          │
- │ [ (o) Idioma: Español  ] │ 44..76
- │ [ (↓) Descargas (3)    ] │ 88..120
- │ [  Volver a conectar   ] │ 132..164
- │ [Emparejar otra cuenta ] │ 176..208
- │──────────────────────────│
- │ [A] Elegir  [B] Volver   │
- └──────────────────────────┘
+ Raíz (categorías)
+ ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Barra de estado ◐ · Al cerrar la tapa ▸ · Borrar búsquedas
+ ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Temporizador ▸
+ ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐ · Calidad ▸
+ └── Cuenta ............. Volver a conectar · Emparejar otra cuenta
 ```
 
-- Botones secundarios a todo el ancho útil, 32 px de alto y `e3` (12 px) de separación, el
-  primero a `e3` de la barra de pestañas: caben cuatro con su anillo de foco y su sombra
-  separados ≥ 4 px (§4.4) y sin tocar la barra de botones. Foco con la cruceta (§6.2) y
-  toque (§6.4).
-- Idioma: el botón muestra el idioma actual y lo cambia al pulsarlo, sin burbuja.
-- Descargas: abre el gestor (§7.13). Mientras algo espera (canciones en cola o
-  descargándose, y álbumes o playlists por preparar) lo cuenta: «Descargas (3 en cola)».
-- Volver a conectar y emparejar detienen la reproducción y vuelven a la pantalla de sesión.
-- Superior: el logotipo en su sitio, oscurecido junto con el fondo por el velo de §2.7, y
-  encima, con márgenes de 16 px (`about_layout.h`):
+```
+ INFERIOR (raíz)                      INFERIOR (Descargas)
+ ┌──────────────────────────┐         ┌──────────────────────────┐
+ │ [⌂] [⌕] [▮▮▮] [▓⚙▓]      │ 0..32   │ [⌂] [⌕] [▮▮▮] [▓⚙▓]      │
+ │┌──┐ General           >  │ 36..77  │[<]  Descargas            │ 36..68
+ ││≡ │ Español              │         │──────────────────────────│ 70
+ │┌──┐ Reproducción      >  │ 81..122 │[Gestor de descargas  3 >]│ 72..104
+ ││◖)│ Estéreo              │         │[Sincronizar al iniciar ▢▪]│ 108..140
+ │┌──┐ Descargas         >  │ 126..167│                          │
+ ││↓ │ 3 en cola            │         │                          │
+ │┌──┐ Cuenta            >  │ 171..212│                          │
+ ││☺ │                      │         │                          │
+ │──────────────────────────│         │──────────────────────────│
+ │ [A] Abrir    [B] Volver  │         │ [A] Abrir    [B] Volver  │
+ └──────────────────────────┘         └──────────────────────────┘
+```
+
+- Raíz: una fila de lista por categoría (§5.3, 41 px, `list_row_rect`): en lugar de la
+  miniatura, un cuadrado 33×33 `capa_alta` con el icono de la categoría (16 px, `texto`),
+  que sigue `capa_alta` en foco; el nombre en `t_cabeza`, debajo un resumen de su estado en
+  `t_cuerpo` · `texto_2` recortado con «...», y el chevron `>` a la derecha. Las cuatro
+  caben siempre; con más, la lista se desplaza como cualquier otra.
+- Resumen de cada categoría: su estado cuando hay algo vivo que contar; si no, lo que
+  contiene (sus opciones se eligen una vez y casi no se miran, y enseñar el valor de una
+  sola sería arbitrario):
+
+  | Categoría | Resumen |
+  |-----------|---------|
+  | General | lo que contiene: «Idioma, inicio, barra, tapa y búsquedas» |
+  | Reproducción | lo que contiene: «Sonido, calidad y temporizador» |
+  | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
+  | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
+
+  Se actualizan solos: la cola mientras descarga, la cuenta al perder o recuperar la
+  conexión.
+- Página de categoría: su cabecera (§5.19) y sus filas de ajuste (§5.20). Entre las barras
+  caben la cabecera y cuatro filas enteras (36 + 32 + 4 + 4 × 36 = 216); con más, la página
+  se desplaza por píxeles con la cabecera, sigue al foco y se arrastra (§6.9), con el
+  indicador de §5.11.
+  - General: Idioma y Pestaña al abrir (elecciones), Barra de estado (interruptor), Al
+    cerrar la tapa (elección) y Borrar búsquedas recientes (acción), que va la última por
+    ser destructiva. Son cinco: la página se desplaza para llegar a la última.
+    - Pestaña al abrir: Inicio (por defecto), Búsqueda o Reproducción. Solo cuenta al
+      abrir la app: al volver de reconectar o emparejar, y al arrancar sin conexión (donde
+      Inicio explica por qué), se entra en Inicio.
+    - Barra de estado: muestra u oculta la barra de §5.22. Visible por defecto y guardada
+      en la configuración (`statusbar`). Cambia al momento, sin parar la música: el panel
+      de la superior se encoge o crece por arriba y la barra aparece o se va, que sirve de vista previa. Al
+      cambiar, toda la superior se recoloca una vez (la biografía completa abierta incluida,
+      con su desplazamiento recortado si se pasa).
+    - Al cerrar la tapa: Seguir sonando (por defecto: con auriculares, las pantallas se
+      apagan y la música sigue; sin ellos, reposo) o Reposo (la consola duerme como con cualquier juego y la música se para hasta
+      abrirla).
+    - Borrar búsquedas recientes: vacía la lista de la pestaña Búsqueda y la configuración.
+      Si hay alguna, pide una segunda A («Pulsa A otra vez para borrarlas»); al acabar, la
+      burbuja «Búsquedas recientes borradas». Sin ninguna, la burbuja lo dice y no pide
+      nada.
+  - Reproducción: Salida de sonido, Calidad del streaming y Temporizador de apagado
+    (elecciones).
+    - Salida de sonido: estéreo o mono. En mono el DSP mezcla los dos canales en cada
+      altavoz; si no suena nada, se aplica al empezar la siguiente canción.
+    - Calidad del streaming: Baja (96 kbps), Normal (160, por defecto) o Alta (320). Se
+      pide ese archivo si la canción lo tiene; si no, el orden de siempre (160, 96, 320).
+      Cuenta desde la siguiente canción.
+    - Temporizador de apagado: No (al abrir la app, siempre), 15 minutos, 30 minutos,
+      1 hora o Al acabar la canción. No se guarda. Mientras corre, la fila dice «Quedan
+      12 min» en lugar de la opción, y la barra de estado (§5.22) lo mismo junto a la
+      luna. Al cumplirse pausa lo que suena (si aún carga, en
+      cuanto empiece) o, al acabar la canción, deja la cola parada ahí; vuelve a No y sale
+      la burbuja «Temporizador: música en pausa». Con la tapa cerrada, la consola entra
+      entonces en reposo.
+  - Descargas: Gestor de descargas (navegación, con lo que hay en cola), Sincronizar al
+    iniciar (interruptor) y Calidad de las descargas (elección).
+    - Calidad de las descargas: las mismas opciones que la del streaming, para las
+      descargas que empiecen desde entonces; lo que ya está en la SD no cambia.
+  - Cuenta: Volver a conectar y Emparejar otra cuenta (acciones). Detienen la reproducción
+    y vuelven a la pantalla de sesión; sin conexión, volver a conectar lo intenta sin salir
+    de las pestañas ni parar lo que suena (§7.15).
+- Confirmación: si algo suena (o carga, o está en pausa) una acción que pararía la música
+  pide una segunda A sobre la misma fila mientras se ve la burbuja (2 s), el mismo patrón
+  que borrar una descarga (§7.10, §7.13): «Pulsa A otra vez para volver a conectar», «Pulsa
+  A otra vez para emparejar». Por toque, el segundo toque sobre la misma fila confirma.
+  Con nada sonando, o «Volver a conectar» sin conexión, actúan a la primera. Sin diálogos
+  modales: sería un segundo patrón de confirmación.
+- Un interruptor cambia con A (o un toque) al momento.
+- Una elección abre con A (o un toque) su selector: una página más de la pila, no un panel
+  encima (§2.7), con la cabecera con el nombre de la elección y una fila por opción (§5.20,
+  con el check en la elegida). El foco entra en la opción actual. A (o tocarla) la aplica
+  al momento y sube a la página de la elección, con el foco en ella y el valor nuevo; B sube
+  sin cambiar nada. Los idiomas salen de la tabla de idiomas, cada uno con su propio nombre
+  («English», «Español»): uno nuevo aparece solo.
+- ◀▶ sobre una elección cambia de opción sin abrir el selector, sin dar la vuelta (§6.6):
+  el atajo para quien conoce las opciones.
+- Sincronizar al iniciar: apagado por defecto y guardado en la configuración. Encendido, la
+  primera vez que la app tiene conexión en cada arranque (al entrar online o al
+  reconectar) recorre en segundo plano las playlists descargadas (también «Canciones que te
+  gustan»; los álbumes no), una a una y por detrás de cualquier carga o comprobación de lo
+  que está en pantalla, con la misma comprobación que al abrir una (§7.11). Se salta las que
+  se están preparando o tienen canciones en cola. Las que cambiaron (o tienen pistas con
+  error) se sincronizan como con «Sincronizar», borrados incluidos y sin segunda pulsación,
+  y salen en el gestor como cualquier sincronización (§7.13). Al acabar, si sincronizó
+  alguna, la burbuja «Playlists descargadas sincronizadas»; si todo estaba al día, nada.
+  Apagarlo a medias lo detiene.
+- Cruceta ▲▼ por las filas que toman el foco (salta cabeceras y deshabilitadas), sin dar
+  la vuelta, con el desplazamiento de borde de §6.6. Toque: pulsa al tocar y actúa al
+  levantar dentro (§6.4); arrastrar desplaza. Cada nivel recuerda su foco y su
+  desplazamiento: al subir, el foco vuelve a la fila desde la que se entró. Cambiar de
+  pestaña y volver deja la página donde estaba, salvo un selector, que se cierra al salir:
+  encontrarse días después una lista de idiomas abierta desorienta.
+- Barra de botones según la fila en foco: `[A] Abrir` en una categoría o una navegación,
+  `[A] Activar` o `[A] Desactivar` en un interruptor, `[A] Elegir  [◀▶] Cambiar` en una
+  elección, `[A] Elegir` en el resto; siempre `[B] Volver`.
+- SELECT cambia de idioma desde cualquier sitio; con la fila Idioma en pantalla (o su
+  selector), se ve pulsada con el idioma nuevo; en las demás páginas sale la burbuja con el
+  nombre del idioma (§6.5).
+- Implementación: las páginas y sus filas son tablas en `settings_model.h`; el layout, el
+  foco y la pila, `settings_nav_logic.h`; la vista (`view_settings.c`) dibuja por tipo de
+  fila y no guarda ningún valor: `main.c` se los pasa (`view_settings_set_value`,
+  `view_settings_set_summary`) y aplica lo que piden sus eventos. Una opción nueva:
+  1. Un `SETTINGS_ID_*` y una fila en la tabla de su página (o una página nueva y su
+     categoría en la raíz). Si es una elección, sus opciones en `settings_choice_*`.
+  2. Su etiqueta y su descripción (y sus opciones) en `lang_en.c` y `lang_es.c`.
+  3. Su `case` en `apply_setting` de `main.c`: aplicarla, `cfg_set_async(clave, ...)` y
+     `view_settings_set_value(...)`; y leerla al arrancar, como `sound_init`.
+  4. Los tests de invariantes del modelo (`native_logic_test.c`) la cubren sin tocarlos.
+
+  Ni la vista ni el layout cambian.
+- Superior en la raíz: el logotipo en su sitio, oscurecido junto con el fondo por el velo de
+  §2.7, y encima, con márgenes de 16 px (`about_layout.h`):
 
 ```
  SUPERIOR
@@ -1001,8 +1390,46 @@ Error:
   - Créditos: etiqueta en `t_meta` · `clorofila` y valor en `t_cuerpo` · `texto`, recortado
     con «...». El autor y lo que nombra `NOTICE`; los nombres propios no se traducen.
   - Aviso de marca de `NOTICE` en `t_meta` · `texto_2`, en varias líneas.
-  - Se muestra en Ajustes siempre, suene música o no; el spinner de descarga va encima.
-- B vuelve a «Inicio».
+  - Se muestra en la raíz siempre, suene música o no; el spinner de descarga va encima.
+  - Sin mini reproductor (§5.18), suene algo o no: los créditos llegan hasta x 384 y el
+    aviso de marca, que `NOTICE` exige mantener visible, ocupa todo el ancho desde y 188;
+    no queda una esquina libre de 40 px sin rehacerlos.
+  - Con la barra de estado (§5.22): cuenta 24..88 y créditos 104..176 en filas de 18 px; la
+    regla (180) y el aviso de marca (188..) no se mueven.
+- Superior en una página o un selector: un panel que dice dónde se está y qué hace la fila
+  en foco, sobre el fondo y con las medidas de la ficha del gestor (§7.13), mini
+  reproductor incluido (`settings_top_layout.h`). En el gestor, su propia ficha.
+
+```
+ SUPERIOR (página)
+ ┌──────────────────────────────────────┐
+ │ ┌──────────────────────────────────┐ │ panel `capa` a `e4` (16..384)
+ │ │ Reproducción                     │ │ 32..56 t_titulo · texto: la página
+ │ │ ──────────────────────────────── │ │ 64, regla 1 px `capa_luz`
+ │ │ Salida de sonido                 │ │ 73..93 t_cabeza · texto: la fila en foco
+ │ │ Estéreo                          │ │ 93..111 t_cuerpo · clorofila: su valor
+ │ │ Cómo suena por los altavoces y   │ │ 115.. t_cuerpo · texto_2, por palabras,
+ │ │ los auriculares.                 │ │ líneas de 15 px: 4, o 3 con el mini
+ │ └──────────────────────────────────┘ │ 16..224, o 16..176 con música
+ │                      ┌─────────────┐ │
+ │                      │ mini §5.18  │ │ x 184..384, y 184..224
+ └──────────────────────────────────────┘
+```
+
+  - Valor: «Sí»/«No» para un interruptor, el nombre de la opción para una elección; las
+    navegaciones y las acciones no lo llevan, y la descripción sube a su sitio.
+  - En un selector: la opción en foco y su descripción si la tiene (Estéreo y Mono sí; los
+    idiomas no: sale la de «Idioma»).
+  - Los textos van anclados arriba: no se mueven cuando aparece el mini, que solo quita la
+    cuarta línea de la descripción. Las descripciones se escriben para caber en tres
+    (unos 120 caracteres); si alguna no cabe, la última línea acaba en «...».
+  - Se redibuja solo al cambiar el foco, la página, el valor, el idioma o el mini (§9).
+  - Con la barra de estado (§5.22): panel 36..224 (36..176 con el mini), a `e4` bajo la
+    línea de la barra como su borde inferior lo está del de la pantalla: el mismo hueco
+    arriba y abajo. Lo que pierde sale de dentro: `e3` sobre el título en lugar de `e4` y
+    `e1` a cada lado de la regla en lugar de `e2`. Título 16 px más abajo, regla 12 y el
+    resto 8; la descripción acaba a `e2` del borde inferior del panel en lugar de `e4`, así
+    que conserva sus 4 líneas (3 con el mini).
 
 ### 7.9 Detalles: navegación común
 
@@ -1045,6 +1472,13 @@ Error:
   | falló | «Reintentar descarga» | la vuelve a poner en cola |
   | en la SD | «Borrar descarga» | burbuja «Pulsa A otra vez para borrar»; otra A en 2 s la borra |
   | en la SD por un álbum o playlist | «Descargado» | deshabilitado: se quita con ellos |
+  | ...y abierta desde ese álbum o playlist descargado | «Borrar de esta descarga» | burbuja «Pulsa A otra vez para borrar»; otra A en 2 s la saca de esa descarga |
+
+  Sacarla de una descarga la borra de la SD solo si ninguna otra descarga la quiere (ni como
+  canción suelta), funciona sin conexión y no la trae de vuelta al sincronizar (§7.11): se
+  recuerda hasta borrar la descarga entera. Burbuja «Descarga borrada»; desde el detalle en
+  línea el botón pasa a «Descargar» (descargarla entonces la deja como canción suelta), y
+  desde su copia en la SD (§7.14) se vuelve a ella.
 
   Una burbuja (§5.9) dice lo que pasó («Añadida a descargas», o por qué no). Si el botón se
   deshabilita con el foco encima (al ponerla en cola), el foco vuelve a «Reproducir».
@@ -1083,29 +1517,85 @@ Error:
     desplaza (arriba/abajo una línea, izquierda/derecha una página), A o B la cierran, y
     tocar otra fila también; barra `[▲▼] Desplazar [A] Cerrar [B] Cerrar`. Funciona sin
     conexión.
-- Álbum y playlist: un botón secundario a todo el ancho
-  a `e1` de la barra de pestañas (36..68) que los descarga enteros, y debajo 3 filas
-  (76..207); las filas arrastradas pasan por debajo del botón, como por debajo de las barras:
+- Álbum y playlist: la lista empieza con un botón secundario a todo el ancho que los
+  descarga enteros. Ocupa el hueco de la primera fila (36..77), con el botón de
+  `TOUCH_MIN` a `e1` dentro (40..72), y se desplaza con la lista: arriba del todo caben
+  debajo 3 filas (81..212); al bajar, el botón pasa por debajo de la barra de pestañas como
+  una fila más y la lista vuelve a tener las 4 de resultados (§7.4). El indicador (§5.11)
+  cuenta ese hueco como una fila:
 
 ```
- INFERIOR
+ INFERIOR                       arriba del todo            al bajar
  ┌──────────────────────────┐
- │ [⌂] [▓⌕▓] [▮▮▮] [⚙]      │ 0..32
- │ [↓  Descargar álbum    ] │ 36..68
- │ ┌──┐ Canción             │ 76..117
- │ ┌──┐ Canción             │ 121..162
- │ ┌──┐ Canción             │ 166..207
+ │ [⌂] [▓⌕▓] [▮▮▮] [⚙]      │ 0..32                      0..32
+ │ [↓  Descargar álbum    ] │ 40..72                     (fuera)
+ │ ┌──┐ Canción             │ 81..122                    36..77
+ │ ┌──┐ Canción             │ 126..167                   81..122
+ │ ┌──┐ Canción             │ 171..212                   126..167
+ │                          │                            171..212 (4.ª fila)
  │──────────────────────────│
  │ [A] Reproducir ... [B]   │ 216..240
  └──────────────────────────┘
 ```
 
-  El botón dice «Descargar álbum» o «Descargar playlist» (también «Canciones que te
-  gustan»), «Preparando la descarga...» mientras se resuelve en pistas, «Descargando 8 de
-  12» y «Descargado»; solo el primero responde (§6.1). El foco empieza en la primera fila;
-  arriba desde ella llega al botón (si responde) y abajo vuelve a la lista, donde estaba.
-  Con el foco en el botón ninguna fila lo muestra, A descarga y la barra es
-  `[A] Elegir [Y] ... [B] Volver`. Tocar una fila devuelve el foco a la lista sin reproducir.
+  Sin descargar, el botón dice «Descargar álbum» o «Descargar playlist» (también «Canciones
+  que te gustan») y, mientras su primera descarga se resuelve en pistas, «Preparando la
+  descarga...» (deshabilitado, §6.1).
+
+  Ya en el índice, el mismo sitio lo ocupan dos botones secundarios: el izquierdo de 200 px
+  (x 8..208) y «Borrar» con el icono de borrar a la derecha (x 216..312), a `e2`:
+
+```
+ │ [⟳  Sincronizar (+3 -1)  ] [✕ Borrar] │ 40..72
+```
+
+  El izquierdo dice, por orden de precedencia:
+
+  | Estado | Texto | Icono | A |
+  |--------|-------|-------|---|
+  | resolviéndose otra vez (al sincronizar) | «Preparando...» | en cola | deshabilitado |
+  | con pistas en cola o descargándose | «Descargando 8 de 12» | en cola | deshabilitado |
+  | sin conexión | «Sincronizar» | sincronizar | deshabilitado |
+  | álbum (no se comprueba) | «Descargado» | descargada | deshabilitado |
+  | comprobándose | «Comprobando...» | en cola | deshabilitado |
+  | la comprobación falló | «Sincronizar» | sincronizar | la repite |
+  | con diferencias (o pistas con error) | «Sincronizar (+3 -1)» | sincronizar | sincroniza; si va a borrar, pide una segunda A |
+  | igual que en Spotify | «Sincronizada» | descargada | deshabilitado |
+
+  «+3» son las que faltan y «-1» las que sobran; si no caben, el texto se recorta con «...»
+  y la ficha de arriba da los números (§7.12). «Sincronizar» deja la copia de la SD como
+  la playlist ahora: borra las que ya no están (de la SD solo si no siguen como canción
+  suelta o en otra descarga; una en cola o descargándose se cancela; la que suena conserva
+  su fichero hasta el siguiente arranque), vuelve a poner en cola las pistas con error,
+  descarga solo las que faltan (las demás no se vuelven a pedir ni a nombrar), cada una en
+  su sitio, y ordena la copia como la playlist. Si va a borrar alguna, la primera A saca la
+  burbuja «Pulsa A otra vez para sincronizar» y otra A en 2 s sincroniza; si solo descarga,
+  actúa a la primera. La burbuja dice «Sincronizando la descarga» si puso algo en cola, o
+  «Sincronizada · borradas: 2» si solo borró; el botón pasa por «Preparando...» y
+  «Descargando 13 de 15» hasta «Sincronizada». Las canciones que el
+  usuario borró de la descarga no vuelven; las que Spotify no deja nombrar quedan fuera sin
+  contar como «faltan». Las claves salen del mismo cupo que las demás descargas (§9).
+  «Borrar» responde siempre, también mientras se
+  descarga (lo cancela): pide una segunda A («Pulsa A otra vez para borrar»); la playlist
+  sigue en pantalla, su botón vuelve a «Descargar playlist» y una burbuja dice «Descarga
+  borrada».
+
+  El foco empieza en la primera fila, y llevar el foco a ella con la cruceta vuelve a
+  mostrar los botones; arriba desde ella llega al botón izquierdo si responde, si no al
+  derecho (si un arrastre los dejó cortados, la lista sube hasta mostrarlos enteros);
+  izquierda y derecha pasan de uno a otro (saltando el que no responde) y abajo vuelve a la
+  lista, donde estaba. Un botón que deja de responder con el foco encima lo pasa al otro, o
+  a la lista. Con el foco en un botón ninguna fila lo muestra, A hace lo del botón y la barra
+  es `[A] Elegir [Y] ... [B] Volver`. Tocar un botón que responde hace lo de A (con su
+  confirmación); solo responde la parte que queda entre las barras, y un toque que empieza
+  en él y se convierte en arrastre desplaza la lista sin pulsarlo. Tocar una fila devuelve
+  el foco a la lista sin reproducir.
+- Playlist descargada (también «Canciones que te gustan»): al abrirla con conexión se
+  comprueba en segundo plano qué canciones tiene ahora, después de la primera página, y se
+  comparan con las de la SD: «faltan» las que están en la playlist y no en la copia (salvo
+  las que el usuario borró de ella y las que Spotify no deja nombrar) y «sobran» las de la
+  copia que ya no están. Se compara por canciones, nunca por totales. Si hay diferencias,
+  una burbuja «La playlist ha cambiado», una vez por apertura. Los álbumes no se comprueban.
 - A, o tocar la fila en foco, reproduce desde ella con la lista como cola; X abre el detalle
   de canción. Barra: `[A] Reproducir [X] Detalle [Y] Aleatorio [B] Volver`.
 - Y alterna el aleatorio. Es un ajuste de la app, el mismo para todas las listas, y se
@@ -1124,8 +1614,10 @@ Error:
 
 - Carátula, portada o retrato a 160×160 con contorno y sombra dura de 3 px, como la ficha de
   §7.5, pero sin tiempos ni barra: la carátula va centrada en la altura (y 40) y el bloque de
-  textos, centrado junto a ella. Sin imagen, o mientras llega, el icono de nota (la flecha
-  para «Descargas», la cuenta para un artista).
+  textos, centrado junto a ella. Con el mini reproductor (§5.18), el bloque se alinea en
+  cambio con el borde superior de la carátula (la línea del título empieza en el mismo
+  píxel) y la esquina inferior queda para el mini. Sin imagen, o mientras llega, el icono
+  de nota (la flecha para «Descargas», la cuenta para un artista).
 - Título en `t_titulo` · `texto` y hasta 4 líneas en `t_cuerpo` · `texto_2`:
   - Canción: artista / álbum / «3:42 - pista 2 - disco 2» (disco solo si hay más de uno) /
     año.
@@ -1134,10 +1626,11 @@ Error:
     listeners» en inglés; «1 oyente mensual»), pedidos en la misma carga que el resto; si
     el servicio no los da, «Artista». «Canciones populares» encabeza la lista de abajo.
     Debajo, a `e2`, el principio de su biografía en `t_meta` · `texto_2`, ajustado por
-    palabras a la columna en hasta 5 líneas, sin rodar; la última acaba en «...» si queda
-    texto. Llega en el idioma en que la sirve Spotify. Sin oyentes ni biografía,
-    «Artista». El bloque entero se centra en la altura del retrato (cabe siempre: 120 px
-    como mucho). La biografía se ajusta al parsear la ficha, no al dibujar.
+    palabras a la columna en hasta 5 líneas (4 con el mini reproductor), sin rodar; la
+    última acaba en «...» si queda texto. Llega en el idioma en que la sirve Spotify. Sin
+    oyentes ni biografía, «Artista». El bloque entero cabe siempre junto al retrato: 120 px
+    como mucho, 106 con el mini. La biografía se ajusta al parsear la ficha (también cuando
+    el mini aparece o desaparece), no al dibujar.
 - Biografía completa (su botón, §7.11): la pantalla superior muestra solo el texto, entero
   (hasta 16 KB), en `t_cuerpo` · `texto`, ajustado por palabras al ancho de la pantalla
   menos `e3` a cada lado y el indicador, desde `e3` arriba, sin rodar. Si no cabe, el
@@ -1145,9 +1638,16 @@ Error:
   parsean las líneas a la vista. Spotify solo la sirve en inglés: en cualquier otro
   idioma, encima del texto, a `e3` del borde y `e2` sobre él, la línea «Texto solo
   disponible en inglés» en `t_meta` · `texto_2`, que no se desplaza.
+  Sin mini reproductor (§5.18), suene algo o no: es una página para leer y la ocupa
+  entera. Con la barra de estado (§5.22), empieza en y 24 en lugar de `e3`, con una línea
+  menos a la vista.
+- La ficha de detalle (y bajo la franja de tipos, §5.17) es la misma con barra y sin ella:
+  la carátula va en y 40 (56 bajo la franja, que queda a `e1` de la barra).
   - Playlist: «Playlist» / «11 canciones» o «100 de 312 canciones» (crece con cada
     página). Sin propietario: el
-    servicio solo da un id de usuario opaco.
+    servicio solo da un id de usuario opaco. Descargada y comprobada (§7.11), una línea
+    más, «Nuevas: 3 · Ya no están: 1», solo si alguna no es 0 (también en su copia de la
+    SD, §7.14).
   - Cargando o con error: su estado como título.
 - Vista previa de un resultado de búsqueda (§7.4): se hace con los datos de la fila, sin
   pedir nada salvo la imagen, así que no hay recuentos ni año que contar:
@@ -1157,13 +1657,19 @@ Error:
   - Playlist: «Playlist · <propietario>» (aquí sí hay nombre), sin «0 canciones».
 - El texto que no cabe en la columna rueda (§5.15).
 - La imagen es la del detalle, nunca la de la pista que suena.
+- Si suena algo, el mini reproductor (§5.18) ocupa la esquina inferior derecha, bajo la
+  columna de textos y con su borde inferior en el de la portada: x 188..388, y 160..200
+  (176..216 bajo la franja de tipos). Texto arriba, mini abajo: el bloque de textos acaba
+  siempre a `e2` o más de él (y 152 como mucho, 168 bajo la franja). Con 4 líneas acaba en
+  127 (143 bajo la franja); el artista con oyentes y 4 líneas de biografía, en 146. La
+  portada y su sombra quedan a la izquierda (x ≤ 175).
 
 ---
 
 ### 7.13 Gestor de descargas
 
-Ajustes en otro modo, como «Mostrar más» en Inicio: no es un nivel de detalle. B vuelve a los
-botones con el foco en «Descargas».
+Una página de Ajustes (§7.8), la de «Gestor de descargas»: no es un nivel de detalle. B vuelve
+a la página Descargas con el foco en «Gestor de descargas».
 
 ```
  INFERIOR
@@ -1193,7 +1699,8 @@ botones con el foco en «Descargas».
   - En cola: los álbumes y playlists que aún se están preparando («Preparando la
     descarga...»), los que tienen canciones esperando («Descargando 8 de 12»), y después
     las canciones sueltas, en el orden de la cola. Las de un álbum o playlist en cola no
-    salen sueltas: las representa su fila.
+    salen sueltas: las representa su fila. Una playlist que se sincroniza (§7.11) sale aquí
+    igual: «Preparando la descarga...» y luego «Descargando 13 de 15».
   - Con error: todas las que fallaron, con el motivo.
   - Descargadas: álbumes y playlists sin nada en cola («Canciones: 12»; también los que se
     quedaron cortos por canciones con error), y las canciones en la SD que ninguno de ellos
@@ -1201,8 +1708,13 @@ botones con el foco en «Descargas».
 - Miniatura: la portada de la SD o de la red (§5.3); sin ella, la nota (el corazón para
   Canciones que te gustan). A la derecha, el estado: reloj, error o
   check, en el color secundario de la fila.
-- A: en curso o en cola, cancelar; con error, reintentar; descargada, abrir su detalle en
-  «Inicio» (cambia a esa pestaña). X: borrar cualquier fila (en cola, cancelarla). Cancelar
+- A: una canción en curso o en cola, cancelar; con error, reintentar; descargada, abrir su
+  detalle en «Inicio» (cambia a esa pestaña). Un álbum o playlist, descargado o aún
+  descargándose («Descargando 8 de 12»), se abre igual: su copia de la SD (§7.14) con todas
+  sus canciones, las que aún no han llegado sombreadas y sin poder reproducirse, que se van
+  activando según se descargan. Las canciones de un álbum o playlist nunca salen sueltas en
+  «Descargadas», tampoco mientras el resto se descarga: las representa su fila. X: borrar
+  cualquier fila (en cola, cancelarla). Cancelar
   y borrar piden una segunda pulsación del mismo botón sobre la misma fila mientras la
   burbuja «Pulsa A otra vez para cancelar» / «Pulsa X otra vez para borrar» se ve (2 s).
   Y: pausar o reanudar toda la cola; la etiqueta dice lo que hará y una burbuja confirma.
@@ -1212,7 +1724,17 @@ botones con el foco en «Descargas».
   `t_cuerpo` · `texto`, «Canciones: 48 · Álbumes: 3 · Playlists: 2», «Ocupado: 312 MB»
   y «Libre en la SD: 5,1 GB»; debajo, en `t_cabeza` · `texto_2`, el estado de la cola:
   «Descargando», «Nada pendiente», «En pausa», «La tarjeta SD está llena» o «Sin
-  conexión». El espacio libre se lee al abrir y cada 10 s, no en cada frame.
+  conexión». El espacio libre se pide al abrir y cada 10 s, no en cada frame, y en otro
+  hilo: con una descarga escribiendo, la SD puede tardar segundos en contestar y la
+  interfaz no la espera. Hasta la primera respuesta, «Libre en la SD: ...». Mientras suena
+  algo, el mini reproductor (§5.18) va en la esquina del panel, con sus bordes derecho e
+  inferior en los del panel (x 184..384, y 184..224), y el panel acaba a `e2` sobre él, en
+  y 176. Los textos van anclados arriba y no se mueven; el estado de la cola acaba hacia
+  y 162, a 14 px del borde. Sin nada en reproducción, el panel es el de siempre. Con la
+  barra de estado (§5.22), el panel empieza en y 36, a `e4` de la línea de la barra como
+  su borde inferior del de la pantalla; dentro, `e3` sobre el título y `e2` entre el
+  título y las líneas (en lugar de `e4` y `e4`): las líneas bajan 8 px y el estado de la
+  cola acaba hacia y 170 con el mini, a 6 px del borde.
 - Solo pide frame al pulsar, al cambiar las descargas y con el porcentaje (§9).
 
 ### 7.14 Descargas en Inicio
@@ -1228,9 +1750,12 @@ botones con el foco en «Descargas».
 - Colección descargada: como el detalle de álbum o playlist (§7.11, filas con número para
   un álbum y con miniatura para una playlist), con todas sus pistas; las que aún no están en
   la SD van con la variante sin descargar (§5.3) y la cruceta las salta. Reproducir pone en
-  la cola solo las que están en la SD. Encima, el botón fijo de §7.11 dice «Borrar descarga»
-  y pide una segunda A («Pulsa A otra vez para borrar»); al borrar se vuelve al nivel
-  anterior. «Descargado» en el detalle de un álbum o playlist abre esta vista.
+  la cola solo las que están en la SD. X en una canción abre su detalle con «Borrar de esta
+  descarga» (§7.10). Encima, con conexión, los dos botones de §7.11
+  («Sincronizar» y «Borrar»); sin conexión, uno a todo el ancho, «Borrar descarga». Borrar
+  pide una segunda A («Pulsa A otra vez para borrar») y vuelve al nivel anterior. Es la
+  única forma de ver una colección sin conexión: el detalle en línea ya reproduce desde la
+  SD lo descargado.
 - Las dos vistas se actualizan solas cuando cambian las descargas.
 - Sin nada descargado: «Todavía no hay nada descargado».
 - Superior (§7.12): «Descargas» con «Canciones: N · Álbumes y playlists: M»; una colección,
@@ -1247,7 +1772,9 @@ botones con el foco en «Descargas».
     rechazado), se va a la pantalla de error o a emparejar, como siempre.
   Sin credencial guardada, se empareja como siempre.
 - Indicador fijo: el icono de Wi-Fi tachado junto a la lupa de la pestaña «Búsqueda», en
-  el color del icono de la pestaña. No se anima (§9).
+  el color del icono de la pestaña. No se anima (§9). Dice que no hay sesión con Spotify; la
+  barra de estado (§5.22) dice además si hay radio. Al volver el Wi-Fi, la barra recupera
+  sus arcos al momento y esta marca sigue hasta «Reintentar conexión».
 - Inicio: solo la tesela «Descargas», bajo la etiqueta «Sin conexión: tus descargas», y en
   el sitio de «Mostrar más» el botón «Reintentar conexión».
 - Búsqueda: el aviso de error con «Para buscar hace falta conexión...» y «Reintentar», que
@@ -1271,6 +1798,7 @@ botones con el foco en «Descargas».
   pasan a verse y comportarse como tras un arranque sin conexión, con la burbuja «Se perdió
   la conexión» y sin parar lo que suena desde la SD. La descarga en curso vuelve a la cola.
 - Las descargas en cola esperan: el motor no descarga sin conexión.
+- Una playlist descargada no se comprueba contra Spotify (§7.11) sin conexión.
 
 ## 8. Movimiento
 
@@ -1294,7 +1822,10 @@ botones con el foco en «Descargas».
   - feedback de pulsación (§6) mientras dura,
   - cambio de volumen o pausa,
   - llegada de la carátula,
-  - aparición y retirada de la burbuja.
+  - aparición y retirada de la burbuja,
+  - la barra de estado (§5.22): ≤ 1 vez por minuto, salvo cambios de batería o Wi-Fi.
+- La barra de estado lee la consola una vez por segundo, solo visible y con las pantallas
+  encendidas; oculta, nada. Marca `dirty` en la superior solo cuando cambia lo que dibuja.
 - No dibujar indicadores de carga, marquesinas ni animaciones en bucle en el reproductor.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
@@ -1306,9 +1837,19 @@ botones con el foco en «Descargas».
   propio del documento, hecho al abrirlo y liberado al reutilizarlo. La lista solo prepara
   el texto y las miniaturas de una ventana de 24 filas alrededor de lo visible; al moverse
   la ventana, las miniaturas que ya estaban se recolocan sin volver a descargarse.
+- La comprobación de una playlist descargada (§7.11) es una petición por apertura, nunca en
+  bucle, con el mismo hilo de detalles y después de las páginas que pide la lista; abierta
+  otra vez antes de 60 s, se reutiliza la anterior. «Canciones que te gustan» no pide nada:
+  usa la lista entera que ya trajo su primera carga. Las pistas van como ids de 16 bytes.
+  La diferencia se calcula al llegar la lista y al cambiar las descargas, no por frame.
 - En los resultados, la pantalla superior solo marca `dirty` cuando cambia el tipo o el
   foco, llega una imagen, rueda un texto (§5.15) o empieza y acaba el empujón de la franja
   (§5.17). Nada por frame: el audio no da tirones al recorrer la lista.
+- El mini reproductor (§5.18) marca `dirty` en la pantalla superior al aparecer o
+  desaparecer y, mientras se ve, solo cuando cambia la fase, la pista, la pausa, el píxel de
+  la banda (no el segundo: con 198 px, una canción de 4 min avanza un píxel cada ~1,2 s), el
+  idioma o llega la carátula, y cada `LOADER_STEP` frames mientras gira su spinner. Sus
+  textos se parsean solo al cambiar de pista o de idioma.
 - Las playlists de «Inicio» se cargan una vez al entrar en las pestañas, en otro hilo por
   debajo del decodificador y con una sesión keep-alive (historial, carpeta y la cabecera de
   las recientes que no están en ella). La rejilla solo marca `dirty` por pulsación, llegada
@@ -1414,6 +1955,7 @@ enum {
 	THUMB_SIZE = 33,
 	ART_SIZE = 160,
 	ART_BIG = 216,       /* carátula grande de la pantalla superior: 240 - 2·e3 */
+	ART_BIG_BAR = 200,   /* la misma con la barra de estado (§5.22) */
 	BTN_PLAY = 48, BTN_SKIP = 40,
 	GLYPH_H = 14,
 	PROGRESS_H = 8, VOLUME_H = 6,
