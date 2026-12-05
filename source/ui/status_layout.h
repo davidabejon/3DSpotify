@@ -45,6 +45,20 @@
 #define STATUS_CHIP_Y 1
 #define STATUS_CHIP_H (STATUS_H - 2 * STATUS_CHIP_Y)
 
+/* An icon and, when `text_w` > 0, its text e1 after it: the sleep timer,
+ * the downloads. */
+static inline int status_icon_text_w(int text_w)
+{
+	return ICON_S + (text_w > 0 ? STATUS_ICON_GAP + text_w : 0);
+}
+
+/* Whether the app's group, ending at `left_end`, keeps e2 clear of the
+ * console's, starting at `right_start`: if not, it is left out. */
+static inline bool status_groups_clear(int left_end, int right_start)
+{
+	return left_end + STATUS_GAP <= right_start;
+}
+
 /* The battery element: the bolt with the charger in, e1 before the
  * battery; the battery; its percentage e1 after it when `pct_w` > 0; and
  * the chip's padding around them when low. */

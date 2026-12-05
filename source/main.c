@@ -468,6 +468,15 @@ static void status_poll(void)
 	 * once. The strength can read 0 with one up (status_wifi_icon). */
 	s.wifi_bars = sys3ds_wifi_bars();
 	s.wifi_on = !wifi_down();
+	s.headset = osIsHeadsetConnected();
+	/* The app's own: the same minutes as the sleep timer's row. */
+	if (sleep_option == SETTINGS_SLEEP_TRACK) {
+		s.sleep = STATUS_SLEEP_TRACK;
+	} else if (sleep_option != SETTINGS_SLEEP_OFF) {
+		int left = status_minutes_left(sleep_deadline, now);
+		s.sleep = left > 0 ? left : STATUS_SLEEP_OFF;
+	}
+	s.downloads = downloads_waiting();
 	top_set_status(&s);
 }
 
@@ -2954,9 +2963,8 @@ static void sleep_timer_poll(void)
 	}
 	char left[32] = "";
 	if (timed) {
-		int minutes = (int)((sleep_deadline - now + 59999) / 60000);
 		snprintf(left, sizeof(left), tr(STR_SETTINGS_SLEEP_LEFT_FMT),
-		         minutes);
+		         status_minutes_left(sleep_deadline, now));
 	}
 	view_settings_set_summary(SETTINGS_ID_SLEEP_TIMER, left);
 }

@@ -372,6 +372,8 @@ typedef enum {
 	STR_SETTINGS_DESC_STATUS_BAR,
 	/* The battery's percentage on the bar: "87 %", "87%". */
 	STR_STATUS_BATTERY_FMT,
+	/* The sleep timer's minutes left on the bar: "12 min". */
+	STR_STATUS_SLEEP_FMT,
 
 	STR_COUNT
 } str_id;

@@ -58,13 +58,35 @@ typedef struct {
 	 * connection. */
 	int wifi_bars;
 	bool wifi_on;
+	/* Headphones are in. */
+	bool headset;
+	/* The app's own state, on the left: the sleep timer (STATUS_SLEEP_*
+	 * or the minutes left) and the downloads waiting. */
+	int sleep;
+	int downloads;
 } status_sample;
+
+/* The sleep timer on the bar: off, at the end of the track (the moon
+ * alone), or the minutes left (> 0). */
+#define STATUS_SLEEP_OFF (-1)
+#define STATUS_SLEEP_TRACK 0
 
 /* An empty sample: nothing known yet. */
 static inline status_sample status_sample_none(void)
 {
-	status_sample s = { -1, -1, -1, -1, false, -1, false };
+	status_sample s = { -1, -1, -1, -1, false, -1, false, false,
+	                    STATUS_SLEEP_OFF, 0 };
 	return s;
+}
+
+/* The whole minutes left until `deadline_ms`, rounded up: what the bar
+ * and the sleep timer's row in Settings both say. 0 once it is due. */
+static inline int status_minutes_left(unsigned long long deadline_ms,
+                                      unsigned long long now_ms)
+{
+	if (now_ms >= deadline_ms)
+		return 0;
+	return (int)((deadline_ms - now_ms + 59999) / 60000);
 }
 
 /* The clock from time(NULL). The RTC holds local time and newlib has no
@@ -147,7 +169,10 @@ static inline bool status_same(const status_sample *a, const status_sample *b)
 	       status_battery_pct_shown(a) == status_battery_pct_shown(b) &&
 	       (status_battery_known(a) ? a->adapter : false) ==
 	       (status_battery_known(b) ? b->adapter : false) &&
-	       status_wifi_icon(a) == status_wifi_icon(b);
+	       status_wifi_icon(a) == status_wifi_icon(b) &&
+	       a->headset == b->headset && a->sleep == b->sleep &&
+	       (a->downloads > 0 ? a->downloads : 0) ==
+	       (b->downloads > 0 ? b->downloads : 0);
 }
 
 #endif

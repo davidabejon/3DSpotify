@@ -1,10 +1,13 @@
 /* The status bar at the top of the top screen (docs/STYLES.md 5.22): the
- * Wi-Fi, the clock and the battery, over whatever the top screen shows. The layout is in
+ * headphones, the Wi-Fi, the clock and the battery on the right; the sleep
+ * timer and the downloads waiting on the left; over whatever the top
+ * screen shows. The layout is in
  * status_layout.h, what it shows in status_logic.h; top.c draws it after
  * the rest, only while it shows (Settings > General).
  *
  * Per STYLES.md 9 it only asks for a frame when what it draws changes:
- * the minute, in practice, and the battery's or the Wi-Fi's look. Its texts are parsed only then. Main thread
+ * the minute, in practice, and the battery's, the Wi-Fi's or the app's
+ * state. Its texts are parsed only then. Main thread
  * only. */
 #ifndef TOP_STATUS_H
 #define TOP_STATUS_H

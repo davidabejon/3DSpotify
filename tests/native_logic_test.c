@@ -5094,6 +5094,51 @@ static void test_status_logic(void)
 	b = a;
 	b.wifi_on = false;
 	assert(!status_same(&a, &b));
+
+	/* The sleep timer: whole minutes, rounded up, as its row says them;
+	 * 0 once due. */
+	assert(status_minutes_left(60000, 0) == 1);
+	assert(status_minutes_left(60001, 0) == 2);
+	assert(status_minutes_left(15 * 60000ULL, 1) == 15);
+	assert(status_minutes_left(15 * 60000ULL, 0) == 15);
+	assert(status_minutes_left(1000, 999) == 1);
+	assert(status_minutes_left(1000, 1000) == 0);
+	assert(status_minutes_left(1000, 5000) == 0);
+	/* The app's state and the headphones ask for a frame when they
+	 * change; no downloads is no downloads, whatever the number. */
+	a = status_sample_none();
+	assert(a.sleep == STATUS_SLEEP_OFF && a.downloads == 0 && !a.headset);
+	b = a;
+	b.sleep = 12;
+	assert(!status_same(&a, &b));
+	a.sleep = 12;
+	assert(status_same(&a, &b));
+	b.sleep = STATUS_SLEEP_TRACK;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.downloads = 3;
+	assert(!status_same(&a, &b));
+	b.downloads = -1;
+	assert(status_same(&a, &b));
+	b = a;
+	b.headset = true;
+	assert(!status_same(&a, &b));
+
+	/* The two groups in the worst case, with generous text widths (t_meta
+	 * about 7 px a character): the app's (moon + "60 min", downloads +
+	 * "999") stays e2 clear of the console's (headphones, Wi-Fi, "23:59",
+	 * a low battery's chip with "100 %"). */
+	int rw[4] = { status_battery_w(false, 5 * 7, true), 5 * 8, ICON_S,
+	              ICON_S }, rx[4];
+	int lw[2] = { status_icon_text_w(6 * 7), status_icon_text_w(3 * 7) };
+	int lx[2];
+	int right_start = status_place_right(rw, 4, STATUS_RIGHT, rx);
+	int left_end = status_place_left(lw, 2, STATUS_LEFT, lx);
+	assert(status_groups_clear(left_end, right_start));
+	assert(right_start > SCREEN_TOP_W / 2 && left_end < SCREEN_TOP_W / 2);
+	assert(status_icon_text_w(0) == ICON_S);
+	assert(status_icon_text_w(20) == ICON_S + SP_1 + 20);
+	assert(!status_groups_clear(200, 205) && status_groups_clear(200, 208));
 	assert(settings_top_desc_y(true, true) - settings_top_desc_y(false, true) ==
 	       8);
 }

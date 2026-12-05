@@ -350,8 +350,9 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
   en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
   sincronizar (dos medios aros con punta de flecha), borrar (aspa), para la barra de estado
-  (§5.22) pila (contorno con su borne, que la app rellena), cargando (rayo) y Wi-Fi (un
-  punto y de uno a tres arcos), y cruceta
+  (§5.22) pila (contorno con su borne, que la app rellena), cargando (rayo), Wi-Fi (un
+  punto y de uno a tres arcos), auriculares (diadema y dos copas) y temporizador (luna), y
+  cruceta
   izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
   glifo de la barra de botones). La lista es la de `gen_icons.py`.
 - Embeberlos como arrays C generados (mismo patrón que `ca_bundle.c`).
@@ -714,7 +715,7 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
 ```
  SUPERIOR (400×240), barra visible
  ┌──────────────────────────────────────────────────────────┐
- │                                   ◠◠◠  21:47  ⚡▮▮▮▯ 87 % │ 0..20  barra (cy 10)
+ │ ☾ 12 min  ↓ 3                   🎧  ◠◠◠  21:47  ⚡▮▮▮▯ 87 % │ 0..20  barra (cy 10)
  │                                                          │ 20..24 e1
  │ ┌──────────┐  Título (t_titulo)                          │ 24..   contenido
 ```
@@ -749,6 +750,18 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
 - La barra dice si hay **radio**; la marca de la pestaña «Búsqueda» (§7.15), si hay
   **sesión** con Spotify. Pueden no coincidir (Wi-Fi bueno y Spotify sin responder), y por
   eso se mantienen las dos.
+- Auriculares, el más a la izquierda del grupo de la consola: su icono en `texto` mientras
+  están puestos.
+- Grupo de la app, alineado a la izquierda en x 12 (`e3`) y colocado de izquierda a derecha:
+  - Temporizador de apagado (§7.8): la luna y los minutos que quedan, `t_meta` · `texto_2`
+    («12 min»), los mismos que dice su fila; con «Al acabar la canción», la luna sola.
+  - Descargas: la flecha de descargar y el número de las que esperan (en cola o en curso),
+    `t_meta` · `texto_2`. Sin ninguna, nada.
+  - En el peor caso ocupa unos 110 px y el de la consola unos 160: no se tocan. Si algún día
+    se tocaran, el grupo de la app no se dibuja.
+- No se muestran la fecha, el volumen físico (es el deslizador de la consola), el espacio
+  libre en la SD (está en el gestor, §7.13, y leerlo es lento) ni la sesión con Spotify (la
+  marca de §7.15).
 - Se muestra en todas las vistas de las pestañas, encima de lo que dibujen y debajo del
   spinner de descarga. No en el arranque ni en el emparejamiento (§7.2, §7.3).
 - Se muestra u oculta en Ajustes › General › Barra de estado (§7.8); visible por defecto.
@@ -1270,7 +1283,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       Cuenta desde la siguiente canción.
     - Temporizador de apagado: No (al abrir la app, siempre), 15 minutos, 30 minutos,
       1 hora o Al acabar la canción. No se guarda. Mientras corre, la fila dice «Quedan
-      12 min» en lugar de la opción. Al cumplirse pausa lo que suena (si aún carga, en
+      12 min» en lugar de la opción, y la barra de estado (§5.22) lo mismo junto a la
+      luna. Al cumplirse pausa lo que suena (si aún carga, en
       cuanto empiece) o, al acabar la canción, deja la cola parada ahí; vuelve a No y sale
       la burbuja «Temporizador: música en pausa». Con la tapa cerrada, la consola entra
       entonces en reposo.

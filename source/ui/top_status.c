@@ -11,10 +11,12 @@
 
 #include <stdio.h>
 
-#define TEXT_GLYPHS 32
+#define TEXT_GLYPHS 48
 
-/* The console's group, right to left from x 388. */
-enum { R_BATTERY, R_CLOCK, R_WIFI, R_COUNT };
+/* The console's group, right to left from x 388; the app's, left to right
+ * from x 12. */
+enum { R_BATTERY, R_CLOCK, R_WIFI, R_HEADSET, R_COUNT };
+enum { L_SLEEP, L_DOWNLOADS, L_COUNT };
 
 static const icon_id WIFI_ICON[] = {
 	[STATUS_WIFI_OFF] = ICON_OFFLINE,
@@ -24,11 +26,11 @@ static const icon_id WIFI_ICON[] = {
 };
 
 static C2D_TextBuf text_buf;
-static C2D_Text clock_text, pct_text;
+static C2D_Text clock_text, pct_text, sleep_text, downloads_text;
 
 static status_sample current, parsed, drawn;
 static bool parsed_valid, drawn_valid;
-/* The percentage's format is the language's ("87 %", "87%"). */
+/* The formats are the language's ("87 %", "87%"). */
 static lang_id parsed_lang = LANG_COUNT, drawn_lang = LANG_COUNT;
 
 bool top_status_init(void)
@@ -76,7 +78,7 @@ static void ensure_parsed(void)
 	    status_same(&current, &parsed))
 		return;
 	C2D_TextBufClear(text_buf);
-	char text[16] = "";
+	char text[24] = "";
 	if (current.hour >= 0)
 		snprintf(text, sizeof(text), "%02d:%02d", current.hour,
 		         current.minute);
@@ -86,6 +88,14 @@ static void ensure_parsed(void)
 	if (pct >= 0)
 		snprintf(text, sizeof(text), tr(STR_STATUS_BATTERY_FMT), pct);
 	parse(&pct_text, text);
+	text[0] = '\0';
+	if (current.sleep > 0)
+		snprintf(text, sizeof(text), tr(STR_STATUS_SLEEP_FMT), current.sleep);
+	parse(&sleep_text, text);
+	text[0] = '\0';
+	if (current.downloads > 0)
+		snprintf(text, sizeof(text), "%d", current.downloads);
+	parse(&downloads_text, text);
 	parsed = current;
 	parsed_lang = lang_get();
 	parsed_valid = true;
@@ -100,6 +110,15 @@ static void icon(icon_id id, int x, u32 ink)
 {
 	C2D_Image img = icon_image(id);
 	ui_icon(&img, x, STATUS_ICON_Y, ink);
+}
+
+/* An icon and its t_meta text e1 after it, if any. */
+static void icon_text(icon_id id, int x, const C2D_Text *text, bool has_text)
+{
+	icon(id, x, COL_TEXTO);
+	if (has_text)
+		ui_text(text, x + ICON_S + STATUS_ICON_GAP, STATUS_CY, TXT_META,
+		        COL_TEXTO_2);
 }
 
 /* The bolt, the battery with its fill and the percentage; low, all of it
@@ -135,26 +154,49 @@ static void draw_battery(int x, int w, status_battery cls, int pct_w)
 void top_status_draw(void)
 {
 	ensure_parsed();
-	int w[R_COUNT] = { 0 }, x[R_COUNT];
+
+	/* The console's group. */
+	int rw[R_COUNT] = { 0 }, rx[R_COUNT];
 	status_battery cls = status_battery_class(&current);
 	int pct_w = status_battery_pct_shown(&current) >= 0
 	            ? text_w(&pct_text, TXT_META) : 0;
 	if (cls != STATUS_BATTERY_NONE)
-		w[R_BATTERY] = status_battery_w(current.adapter, pct_w,
-		                                cls == STATUS_BATTERY_LOW ||
-		                                cls == STATUS_BATTERY_CRITICAL);
+		rw[R_BATTERY] = status_battery_w(current.adapter, pct_w,
+		                                 cls == STATUS_BATTERY_LOW ||
+		                                 cls == STATUS_BATTERY_CRITICAL);
 	if (current.hour >= 0)
-		w[R_CLOCK] = text_w(&clock_text, TXT_CUERPO);
+		rw[R_CLOCK] = text_w(&clock_text, TXT_CUERPO);
 	status_wifi wifi = status_wifi_icon(&current);
 	if (wifi != STATUS_WIFI_NONE)
-		w[R_WIFI] = ICON_S;
-	status_place_right(w, R_COUNT, STATUS_RIGHT, x);
-	if (x[R_WIFI] >= 0)
-		icon(WIFI_ICON[wifi], x[R_WIFI], COL_TEXTO);
-	if (x[R_BATTERY] >= 0)
-		draw_battery(x[R_BATTERY], w[R_BATTERY], cls, pct_w);
-	if (x[R_CLOCK] >= 0)
-		ui_text(&clock_text, x[R_CLOCK], STATUS_CY, TXT_CUERPO, COL_TEXTO);
+		rw[R_WIFI] = ICON_S;
+	if (current.headset)
+		rw[R_HEADSET] = ICON_S;
+	int right_start = status_place_right(rw, R_COUNT, STATUS_RIGHT, rx);
+
+	/* The app's: the moon alone at the end of the track. */
+	int lw[L_COUNT] = { 0 }, lx[L_COUNT];
+	int sleep_w = current.sleep > 0 ? text_w(&sleep_text, TXT_META) : 0;
+	int dl_w = current.downloads > 0 ? text_w(&downloads_text, TXT_META) : 0;
+	if (current.sleep >= STATUS_SLEEP_TRACK)
+		lw[L_SLEEP] = status_icon_text_w(sleep_w);
+	if (current.downloads > 0)
+		lw[L_DOWNLOADS] = status_icon_text_w(dl_w);
+	int left_end = status_place_left(lw, L_COUNT, STATUS_LEFT, lx);
+	bool left_fits = status_groups_clear(left_end, right_start);
+
+	if (rx[R_BATTERY] >= 0)
+		draw_battery(rx[R_BATTERY], rw[R_BATTERY], cls, pct_w);
+	if (rx[R_CLOCK] >= 0)
+		ui_text(&clock_text, rx[R_CLOCK], STATUS_CY, TXT_CUERPO, COL_TEXTO);
+	if (rx[R_WIFI] >= 0)
+		icon(WIFI_ICON[wifi], rx[R_WIFI], COL_TEXTO);
+	if (rx[R_HEADSET] >= 0)
+		icon(ICON_HEADPHONES, rx[R_HEADSET], COL_TEXTO);
+	if (left_fits && lx[L_SLEEP] >= 0)
+		icon_text(ICON_SLEEP, lx[L_SLEEP], &sleep_text, sleep_w > 0);
+	if (left_fits && lx[L_DOWNLOADS] >= 0)
+		icon_text(ICON_DOWNLOAD, lx[L_DOWNLOADS], &downloads_text, dl_w > 0);
+
 	drawn = current;
 	drawn_lang = lang_get();
 	drawn_valid = true;
