@@ -182,10 +182,10 @@ bool top_now_dirty(bool big, const artwork_state *art)
 
 /* --- Drawing ---------------------------------------------------------- */
 
-static void draw_bar(const now_look *look)
+static void draw_bar(const now_look *look, bool bar)
 {
 	int meta_h = ui_line_height(TXT_META);
-	int cy = now_times_cy(meta_h);
+	int cy = now_times_cy(bar, meta_h);
 	bool finished = look->phase == PLAYER_PHASE_FINISHED;
 	/* As the bottom player (7.5): "Track finished" instead of the
 	 * times. */
@@ -197,7 +197,7 @@ static void draw_bar(const now_look *look)
 		ui_text(&duration_text, SCREEN_TOP_W - SP_3 - w, cy, TXT_META,
 		        COL_TEXTO_2);
 	}
-	ui_progress(now_progress_rect(meta_h),
+	ui_progress(now_progress_rect(bar, meta_h),
 	            player_permille(look->download, 100),
 	            player_progress_permille(finished, look->elapsed,
 	                                     look->duration),
@@ -216,7 +216,7 @@ static void header_text(const C2D_Text *text, int x, int cy, float scale,
 }
 
 void top_now_draw_header(artwork_state *art, bool centred, bool top,
-                         int art_y,
+                         int art_y, bool bar,
                          const C2D_Text *title, const C2D_Text *const *lines,
                          int count, const int *rolls, int icon,
                          const C2D_Text *const *meta, int meta_count)
@@ -232,6 +232,9 @@ void top_now_draw_header(artwork_state *art, bool centred, bool top,
 		meta_count = ARTIST_BIO_LINES;
 	if (art_y < 0)
 		art_y = now_detail_art_rect().y;
+	/* The detail card is the same with the status bar or without. */
+	if (centred)
+		bar = false;
 	/* The detail card's text is centred on the cover, or hangs from its
 	 * top over the mini player (7.12). */
 	int dy = !centred ? 0
@@ -242,12 +245,12 @@ void top_now_draw_header(artwork_state *art, bool centred, bool top,
 		artwork_draw_or(art, now_detail_art_rect_at(art_y), ART_SHADOW_OFF,
 		                icon);
 	else
-		artwork_draw_in(art, now_art_rect(), ART_SHADOW_OFF);
+		artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF);
 	int x = now_text_x();
-	header_text(title, x, now_title_cy(title_h) + dy, TXT_TITULO, COL_TEXTO,
+	header_text(title, x, now_title_cy(bar, title_h) + dy, TXT_TITULO, COL_TEXTO,
 	            rolls ? rolls[0] : -1);
 	for (int i = 0; i < count; i++)
-		header_text(lines[i], x, now_line_cy(title_h, body_h, i) + dy,
+		header_text(lines[i], x, now_line_cy(bar, title_h, body_h, i) + dy,
 		            TXT_CUERPO, COL_TEXTO_2, rolls ? rolls[1 + i] : -1);
 	/* A paragraph, already wrapped to the column: it never rolls. */
 	for (int i = 0; i < meta_count; i++)
@@ -256,24 +259,24 @@ void top_now_draw_header(artwork_state *art, bool centred, bool top,
 		        TXT_META, COL_TEXTO_2);
 }
 
-void top_now_draw_card(artwork_state *art)
+void top_now_draw_card(artwork_state *art, bool bar)
 {
 	ensure_parsed();
 	now_look look = current_look(false);
 
 	const C2D_Text *lines[] = { &artist_text, &album_text };
-	top_now_draw_header(art, false, false, -1, &title_text, lines,
+	top_now_draw_header(art, false, false, -1, bar, &title_text, lines,
 	                    has_album ? 2 : 1,
 	                    NULL, ICON_NOTE, NULL, 0);
-	draw_bar(&look);
+	draw_bar(&look, bar);
 
 	drawn = look;
 	drawn_valid = true;
 }
 
-void top_now_draw_big(artwork_state *art)
+void top_now_draw_big(artwork_state *art, bool bar)
 {
-	artwork_draw_in(art, now_big_art_rect(), ART_SHADOW_OFF);
+	artwork_draw_in(art, now_big_art_rect(bar), ART_SHADOW_OFF);
 	drawn = current_look(true);
 	drawn_valid = true;
 }

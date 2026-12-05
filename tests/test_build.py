@@ -366,6 +366,18 @@ class BuildTests(unittest.TestCase):
         spec.loader.exec_module(gen_icons)
         self.assertTrue(gen_icons.is_current(),
                         "run source/ui/gen_icons.py")
+        # The status bar places the bolt by the columns it draws, and the
+        # battery's outline starts a column into its box (status_layout.h).
+        layout = (ui_dir / "status_layout.h").read_text(encoding="utf-8")
+        bolt_cols = [c for row in gen_icons.ICONS["CHARGING"]
+                     for c, px in enumerate(row) if px == "#"]
+        self.assertIn(f"#define STATUS_BOLT_X {min(bolt_cols)}\n", layout)
+        self.assertIn("#define STATUS_BOLT_W "
+                      f"{max(bolt_cols) - min(bolt_cols) + 1}\n", layout)
+        self.assertTrue(all(row[0] == "." and row[1] in ".#"
+                            for row in gen_icons.ICONS["BATTERY"]))
+        self.assertIn("#", "".join(row[1] for row in
+                                   gen_icons.ICONS["BATTERY"]))
         self.assertIn("icons_init();", app)
         self.assertLess(app.index("icons_exit();", app.index("done:")),
                         app.index("ui_exit();", app.index("done:")))
@@ -1460,8 +1472,8 @@ class BuildTests(unittest.TestCase):
                      "player_format_time(", "ui_parse_fitted(",
                      "player_sample_download(", "STR_PLAYER_FINISHED_TITLE",
                      "STR_UNTITLED", "STR_UNKNOWN_ARTIST",
-                     "artwork_draw_in(art, now_art_rect(), ART_SHADOW_OFF)",
-                     "artwork_draw_in(art, now_big_art_rect(), "
+                     "artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF)",
+                     "artwork_draw_in(art, now_big_art_rect(bar), "
                      "ART_SHADOW_OFF)"):
             self.assertIn(call, top)
         for copy in ("static float measure(", "%u:%02u", ">= 60"):
@@ -1548,8 +1560,8 @@ class BuildTests(unittest.TestCase):
                       view)
         # The downloads manager's card makes room for it.
         manager = (ui_dir / "view_downloads.c").read_text(encoding="utf-8")
-        self.assertIn("dlv_top_panel_rect(mini)", manager)
-        self.assertIn("view_downloads_draw_top(mini);", top)
+        self.assertIn("dlv_top_panel_rect(mini, bar)", manager)
+        self.assertIn("view_downloads_draw_top(mini, bar_on);", top)
 
     def test_session_start_up_runs_in_a_worker(self):
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")

@@ -22,7 +22,7 @@ static C2D_Text desc_text[SETTINGS_TOP_DESC_LINES];
 static int desc_count;
 
 static settings_top_info parsed;
-static bool parsed_valid, parsed_mini;
+static bool parsed_valid, parsed_mini, parsed_bar;
 static lang_id parsed_lang = LANG_COUNT;
 
 static settings_top_info drawn;
@@ -52,7 +52,7 @@ static float measure_body(const char *string, void *ctx)
 	return ui_measure(measure_buf, string, TXT_CUERPO);
 }
 
-static void parse(const settings_top_info *info, bool mini)
+static void parse(const settings_top_info *info, bool mini, bool bar)
 {
 	int w = settings_top_text_w();
 	C2D_TextBufClear(text_buf);
@@ -68,7 +68,7 @@ static void parse(const settings_top_info *info, bool mini)
 		/* Written to fit three lines; one that does not ends in "...". */
 		static char lines[SETTINGS_TOP_DESC_LINES][TEXT_WRAP_LINE_MAX];
 		desc_count = text_wrap(tr(info->desc), (float)w,
-		                       settings_top_desc_lines(mini,
+		                       settings_top_desc_lines(mini, bar,
 		                                               info->value[0] != 0),
 		                       measure_body, NULL, lines);
 		for (int i = 0; i < desc_count; i++) {
@@ -79,6 +79,7 @@ static void parse(const settings_top_info *info, bool mini)
 	parsed = *info;
 	parsed_valid = true;
 	parsed_mini = mini;
+	parsed_bar = bar;
 	parsed_lang = lang_get();
 }
 
@@ -90,28 +91,29 @@ bool top_settings_dirty(void)
 	       memcmp(&now, &drawn, sizeof(now)) != 0;
 }
 
-void top_settings_draw(bool mini)
+void top_settings_draw(bool mini, bool bar)
 {
 	settings_top_info info;
 	view_settings_top_info(&info);
-	if (!parsed_valid || parsed_mini != mini || parsed_lang != lang_get() ||
+	if (!parsed_valid || parsed_mini != mini ||
+	    parsed_bar != bar || parsed_lang != lang_get() ||
 	    memcmp(&info, &parsed, sizeof(info)) != 0)
-		parse(&info, mini);
+		parse(&info, mini, bar);
 
-	ui_rect panel = settings_top_panel_rect(mini);
+	ui_rect panel = settings_top_panel_rect(mini, bar);
 	ui_panel(panel);
 	int x = settings_top_text_x();
-	ui_text(&title_text, x, settings_top_title_cy(), TXT_TITULO, COL_TEXTO);
-	ui_fill(settings_top_rule_rect(), COL_CAPA_LUZ);
+	ui_text(&title_text, x, settings_top_title_cy(bar), TXT_TITULO, COL_TEXTO);
+	ui_fill(settings_top_rule_rect(bar), COL_CAPA_LUZ);
 	bool value = info.value[0] != 0;
 	if (info.label[0])
-		ui_text(&label_text, x, settings_top_label_cy(), TXT_CABEZA,
+		ui_text(&label_text, x, settings_top_label_cy(bar), TXT_CABEZA,
 		        COL_TEXTO);
 	if (value)
-		ui_text(&value_text, x, settings_top_value_cy(), TXT_CUERPO,
+		ui_text(&value_text, x, settings_top_value_cy(bar), TXT_CUERPO,
 		        COL_CLOROFILA);
 	for (int i = 0; i < desc_count; i++)
-		ui_text(&desc_text[i], x, settings_top_desc_cy(value, i), TXT_CUERPO,
+		ui_text(&desc_text[i], x, settings_top_desc_cy(bar, value, i), TXT_CUERPO,
 		        COL_TEXTO_2);
 
 	drawn = info;

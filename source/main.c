@@ -29,6 +29,8 @@
 #include "pf_hash.h"
 #include "search_results.h"
 #include "spclient.h"
+#include "status_logic.h"
+#include "sys3ds.h"
 #include "tabbar.h"
 #include "thumbs.h"
 #include "track.h"
@@ -402,6 +404,80 @@ static void autosync_init(void)
 	autosync_on = cfg_get("autosync", value, sizeof(value)) &&
 	              strcmp(value, "1") == 0;
 	view_settings_set_value(SETTINGS_ID_AUTOSYNC, autosync_on);
+}
+
+/* Settings: the status bar on the top screen (STYLES.md 5.22), and when
+ * the console is read for it next (osGetTime). Hidden, nothing is read. */
+static bool status_bar_on = true;
+static u64 status_next;
+/* The MCU's battery percentage, read every STATUS_PCT_MS (-1 without
+ * mcu::HWC: the bar shows the level). */
+static bool status_pct_ready;
+static int status_pct = -1;
+static u64 status_pct_next;
+
+static bool wifi_down(void);
+
+/* Shown unless switched off. */
+static void status_bar_init(void)
+{
+	char value[4];
+	status_bar_on = !(cfg_get("statusbar", value, sizeof(value)) &&
+	                  strcmp(value, "0") == 0);
+	view_settings_set_value(SETTINGS_ID_STATUS_BAR, status_bar_on);
+	top_set_status_bar(status_bar_on);
+	status_next = status_pct_next = 0;
+}
+
+/* The switch in Settings: kept at once, and the top screen moves under the
+ * bar or back at the next frame, which also reads the console for it. */
+static void status_bar_set(bool on)
+{
+	status_bar_on = on;
+	cfg_set_async("statusbar", on ? "1" : "0");
+	view_settings_set_value(SETTINGS_ID_STATUS_BAR, on);
+	top_set_status_bar(on);
+	status_next = status_pct_next = 0;
+}
+
+/* Once per frame with the tabs, the screens lit: while the bar shows,
+ * reads the console once a second (STATUS_POLL_MS) for it. top_status.h
+ * asks for a frame only when what it draws changes. */
+static void status_poll(void)
+{
+	if (!status_bar_on)
+		return;
+	u64 now = osGetTime();
+	if (now < status_next)
+		return;
+	status_next = now + STATUS_POLL_MS;
+	status_sample s = status_sample_none();
+	status_set_clock(&s, sys3ds_clock());
+	int level;
+	bool adapter;
+	if (ptmu_ready && sys3ds_battery(&level, &adapter)) {
+		s.battery_level = level;
+		s.adapter = adapter;
+	}
+	if (status_pct_ready && now >= status_pct_next) {
+		status_pct_next = now + STATUS_PCT_MS;
+		status_pct = sys3ds_battery_pct();
+	}
+	s.battery_pct = status_pct;
+	/* The strength is free; whether there is a connection, AC says at
+	 * once. The strength can read 0 with one up (status_wifi_icon). */
+	s.wifi_bars = sys3ds_wifi_bars();
+	s.wifi_on = !wifi_down();
+	s.headset = osIsHeadsetConnected();
+	/* The app's own: the same minutes as the sleep timer's row. */
+	if (sleep_option == SETTINGS_SLEEP_TRACK) {
+		s.sleep = STATUS_SLEEP_TRACK;
+	} else if (sleep_option != SETTINGS_SLEEP_OFF) {
+		int left = status_minutes_left(sleep_deadline, now);
+		s.sleep = left > 0 ? left : STATUS_SLEEP_OFF;
+	}
+	s.downloads = downloads_waiting();
+	top_set_status(&s);
 }
 
 /* The volume, as it was left; the default with none kept or a bad one. */
@@ -1702,6 +1778,7 @@ static void frame(void)
 		                 : view_settings_at_root() ? TOP_SETTINGS_ROOT
 		                 : TOP_SETTINGS_PAGE);
 		settings_refresh(&info);
+		status_poll();
 		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art);
 		if (details_active(active_tab))
 			changed |= view_detail_dirty(details_top(active_tab));
@@ -2886,9 +2963,8 @@ static void sleep_timer_poll(void)
 	}
 	char left[32] = "";
 	if (timed) {
-		int minutes = (int)((sleep_deadline - now + 59999) / 60000);
 		snprintf(left, sizeof(left), tr(STR_SETTINGS_SLEEP_LEFT_FMT),
-		         minutes);
+		         status_minutes_left(sleep_deadline, now));
 	}
 	view_settings_set_summary(SETTINGS_ID_SLEEP_TIMER, left);
 }
@@ -2921,6 +2997,9 @@ static void apply_setting(settings_id id, int value)
 		break;
 	case SETTINGS_ID_SLEEP_TIMER:
 		sleep_timer_set(value);
+		break;
+	case SETTINGS_ID_STATUS_BAR:
+		status_bar_set(value != 0);
 		break;
 	default:
 		break;
@@ -4028,6 +4107,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	ptmu_ready = R_SUCCEEDED(ptmuInit());
+	status_pct_ready = sys3ds_battery_pct_init();
 	lcd_ready = R_SUCCEEDED(gspLcdInit());
 	if (lcd_ready)
 		gspLcdExit();
@@ -4071,6 +4151,7 @@ int main(int argc, char **argv)
 	language_init();
 	shuffle_init();
 	autosync_init();
+	status_bar_init();
 	sound_init();
 	lid_init();
 	start_tab_init();
@@ -4218,6 +4299,7 @@ done:
 	if (ndm_ready)
 		ndmuExit();
 	aptSetSleepAllowed(true);
+	sys3ds_battery_pct_exit();
 	if (ptmu_ready)
 		ptmuExit();
 	ui_font_exit();

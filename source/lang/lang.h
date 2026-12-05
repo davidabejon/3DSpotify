@@ -367,6 +367,14 @@ typedef enum {
 	STR_SETTINGS_SUMMARY_GENERAL,
 	STR_SETTINGS_SUMMARY_PLAYBACK,
 
+	/* The status bar (STYLES.md 5.22) and its switch in General. */
+	STR_SETTINGS_STATUS_BAR,
+	STR_SETTINGS_DESC_STATUS_BAR,
+	/* The battery's percentage on the bar: "87 %", "87%". */
+	STR_STATUS_BATTERY_FMT,
+	/* The sleep timer's minutes left on the bar: "12 min". */
+	STR_STATUS_SLEEP_FMT,
+
 	STR_COUNT
 } str_id;
 

@@ -116,6 +116,7 @@ enum {
 	HANDLE_W = 6,         /* §5.4 tirador de 6×14 px */
 	HANDLE_H = 14,
 	ART_BIG = 216,        /* carátula grande de la pantalla superior: 240 - 2·e3 */
+	ART_BIG_BAR = 200,    /* la misma con la barra de estado (§5.22): e2 bajo ella, e3 abajo */
 	SPINNER_CELL = 12,    /* spinner: bloques de 12 px (como la barra de §5.7) */
 	SPINNER_GAP = 4,      /* spinner: separación e1; anillo de 3·12 + 2·4 = 44 px */
 	SPINNER_PAD = 8,      /* spinner: velo e2 alrededor; 44 + 2·8 = 60 px */

@@ -69,8 +69,9 @@ str_id view_downloads_queue_state(void);
 
 /* The top screen while the manager shows. With `mini` the card ends above
  * the mini player (top_mini.h); top.c asks for the frame when it comes or
- * goes, so view_downloads_top_dirty does not track it. */
+ * goes, so view_downloads_top_dirty does not track it; nor the status bar
+ * (`bar`), under which the card starts lower. */
 bool view_downloads_top_dirty(void);
-void view_downloads_draw_top(bool mini);
+void view_downloads_draw_top(bool mini, bool bar);
 
 #endif

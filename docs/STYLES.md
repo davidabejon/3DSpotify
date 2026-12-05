@@ -145,6 +145,11 @@ Fuente del sistema (`C2D_FontLoadSystem` o fuente por defecto de citro2d) para t
 | Superior  | 400×240  | Información  |
 | Inferior  | 320×240  | Interacción  |
 
+- Zona de estado: con la barra de estado visible (§5.22, por defecto), la banda y 0..20 de la
+  superior es suya y el contenido de cada vista empieza en y ≥ 24 (`STATUS_H + e1`). Oculta
+  desde Ajustes, la superior queda píxel a píxel como sin ella. Las medidas de cada vista con
+  barra van junto a las de siempre (§7.5, §7.8, §7.12, §7.13).
+
 ### 4.2 Espaciado (unidad 4 px)
 
 | Token | px | Uso                                       |
@@ -344,7 +349,10 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   categoría «Reproducción» de Ajustes), deslizadores (tres líneas con su mando: la categoría
   «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
   en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
-  sincronizar (dos medios aros con punta de flecha), borrar (aspa) y cruceta
+  sincronizar (dos medios aros con punta de flecha), borrar (aspa), para la barra de estado
+  (§5.22) pila (contorno con su borne, que la app rellena), cargando (rayo), Wi-Fi (un
+  punto y de uno a tres arcos), auriculares (diadema y dos copas) y temporizador (luna), y
+  cruceta
   izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
   glifo de la barra de botones). La lista es la de `gen_icons.py`.
 - Embeberlos como arrays C generados (mismo patrón que `ca_bundle.c`).
@@ -702,6 +710,82 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
   (`clorofila`) la pista encendida es del mismo color y solo la separa su contorno.
 - No es un control por sí mismo: lo cambia su fila (A o toque).
 
+### 5.22 Barra de estado
+
+```
+ SUPERIOR (400×240), barra visible
+ ┌──────────────────────────────────────────────────────────┐
+ │▓21:47  ◠◠◠  🎧▓▓▓▓▓▓☾ 12 min  ↓ 3▓▓▓▓▓▓▓▓▓▓⚡▮▮▮▯ 87 %▓│ 0..19  banda `capa` (cy 10)
+ │██████████████████████████████████████████████████████████│ 19     línea 1 px `tinta`
+ │                                                          │ 20..24 e1
+ │ ┌──────────┐  Título (t_titulo)                          │ 24..   contenido
+```
+
+En las páginas de Ajustes y el gestor, el panel empieza en y 36: `e4` bajo la línea, el
+mismo hueco que deja abajo con el borde de la pantalla (§7.8, §7.13).
+
+- Banda a todo el ancho, y 0..20 (`STATUS_H`): un panel no interactivo (§5.1), relleno
+  `capa` en y 0..19 y su borde de 1 px `tinta` en y 19, el lado que toca la vista. Sin
+  relieve ni sombra: no es un control. Es el reflejo de la barra de pestañas de la inferior
+  (§5.12) y de la barra de botones (§5.6), con la línea del lado contrario. Opaca: tapa el
+  fondo y el velo de la raíz de Ajustes (§7.8), y sobre ella valen las combinaciones de
+  `capa` (§2.6). Todo centrado en y 10. Los iconos de la barra son propios: caja de 16×16
+  en y 2..18, pero dibujados solo en sus filas 3..12 (10 px de alto, y 5..14), así quedan
+  5 px libres arriba y 4 sobre la línea. Sin escalar: la rejilla de píxeles no se emborrona.
+  El Wi-Fi tachado y la flecha de descargar tienen aquí su versión pequeña (`BAR_OFFLINE`,
+  `BAR_DOWNLOAD`); las de la barra de pestañas y las listas no cambian.
+- Tres grupos; `e2` entre elementos y `e1` entre un icono y su texto (`status_layout.h`):
+  - A la izquierda, desde x 12 (`e3`): hora, Wi-Fi y auriculares.
+  - En el centro, centrado en x 200: temporizador y descargas.
+  - A la derecha, alineado en x 388: todo lo de la batería (rayo, pila, porcentaje).
+- Hora: `HH:MM` en 24 h, `t_cuerpo` · `texto`. Sale del reloj de la consola, que guarda la
+  hora local: es la del menú HOME.
+- Batería, sola a la derecha: el icono de la pila (contorno, `texto`) con un
+  relleno de 6 px como mucho (x 4..9, y 6..9 del icono) proporcional a la carga, `texto`
+  o `clorofila` con el cargador puesto (como se llena la barra de progreso: el único acento
+  de la barra); a `e1` a su derecha el porcentaje en `t_meta` · `texto` («87 %» en
+  español, «87%» en inglés), y con el cargador puesto el rayo pegado a su izquierda, a
+  2 px del contorno (se coloca por las columnas que dibuja, no por su caja).
+  - El porcentaje sale del MCU (`mcu::HWC`), leído cada 10 s; si la consola no deja abrir
+    ese servicio, solo la pila, con el nivel de `ptm` (0..5, cada segundo).
+  - Estados:
+
+    | Estado | Con porcentaje / solo nivel | Aspecto |
+    |--------|-----------------------------|---------|
+    | Normal | > 20 % / nivel ≥ 2 | Pila y porcentaje sobre el fondo |
+    | Baja | ≤ 20 % / nivel 1, sin cargador | Pila y porcentaje en un chip plano `ambar` (y 1..18, una fila libre sobre la línea; `e1` a cada lado) con contorno 1 px `tinta` y contenido `tinta`, como un segmento de §5.17 |
+    | Crítica | ≤ 10 % / nivel 0, sin cargador | Igual, en `coral` |
+    | Con cargador | cargando o llena | Rayo; nunca chip |
+- Wi-Fi, a la derecha de la hora: el abanico entero (punto y tres arcos) en `texto_off` y,
+  encima, los arcos encendidos según la intensidad (`osGetWifiStrength`) en `texto`, como
+  se lee la señal en cualquier teléfono. Sin conexión (AC lo dice, una vez por
+  segundo), el icono de Wi-Fi tachado. Con conexión y la intensidad a 0, un arco: la
+  intensidad puede leerse 0 con la conexión arriba.
+- La barra dice si hay **radio**; la marca de la pestaña «Búsqueda» (§7.15), si hay
+  **sesión** con Spotify. Pueden no coincidir (Wi-Fi bueno y Spotify sin responder), y por
+  eso se mantienen las dos.
+- Auriculares, tras el Wi-Fi: su icono en `texto` mientras
+  están puestos.
+- Grupo del centro, colocado de izquierda a derecha y centrado en x 200:
+  - Temporizador de apagado (§7.8): la luna y los minutos que quedan, `t_meta` · `texto`
+    («12 min»), los mismos que dice su fila; con «Al acabar la canción», la luna sola.
+  - Descargas: la flecha de descargar y el número de las que esperan (en cola o en curso),
+    `t_meta` · `texto`. Sin ninguna, nada.
+  - En el peor caso ocupa x 145..256; la izquierda llega a x 100 y la batería empieza en
+    x 313: no se tocan. Si algún día quedara a menos de `e2` de un lado, el grupo del
+    centro no se dibuja.
+- No se muestran la fecha, el volumen físico (es el deslizador de la consola), el espacio
+  libre en la SD (está en el gestor, §7.13, y leerlo es lento) ni la sesión con Spotify (la
+  marca de §7.15).
+- Se muestra en todas las vistas de las pestañas, encima de lo que dibujen y debajo del
+  spinner de descarga. No en el arranque ni en el emparejamiento (§7.2, §7.3).
+- Se muestra u oculta en Ajustes › General › Barra de estado (§7.8); visible por defecto.
+  Oculta, la superior es exactamente la de siempre y el estado de la consola no se lee.
+- Nada se anima. Con la barra visible y las pantallas encendidas, el estado se lee una vez
+  por segundo (`STATUS_POLL_MS`); la superior solo marca `dirty` cuando cambia lo que se
+  dibuja (§9). Sus textos se parsean solo al cambiar.
+- Tras despertar, la hora puede ir hasta 1 s atrasada: se lee en la siguiente vuelta.
+
 ---
 
 ## 6. Estados e interacción
@@ -1019,6 +1103,10 @@ Error:
   progreso) en las demás pestañas; en «Reproducción», solo la carátula grande de 216×216
   centrada, a `e3` arriba y abajo. Con la superior ocupada por otra cosa (un detalle, una
   vista previa), el mini reproductor (§5.18) sigue diciendo qué suena.
+- Con la barra de estado (§5.22) la ficha baja 12 px: carátula 24..184, tiempos 200..214,
+  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo. La carátula grande pasa
+  a 200×200 en (100, 28) (`ART_BIG_BAR`): `e2` bajo la barra y `e3` abajo. Sin barra, lo
+  de siempre.
 - Inferior, bajo la barra de pestañas: título `t_cabeza` · `texto` con la posición en la cola
   («3 de 24») en `t_meta` · `texto_2` a la derecha; debajo, artista y álbum en `t_cuerpo` ·
   `texto_2`, cada uno en su mitad (132 px, separadas 4 px) y recortado a ella, y a su
@@ -1138,7 +1226,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 
 ```
  Raíz (categorías)
- ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Al cerrar la tapa ▸ · Borrar búsquedas
+ ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Barra de estado ◐ · Al cerrar la tapa ▸ · Borrar búsquedas
  ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Temporizador ▸
  ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐ · Calidad ▸
  └── Cuenta ............. Volver a conectar · Emparejar otra cuenta
@@ -1172,7 +1260,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 
   | Categoría | Resumen |
   |-----------|---------|
-  | General | lo que contiene: «Idioma, inicio, tapa y búsquedas» |
+  | General | lo que contiene: «Idioma, inicio, barra, tapa y búsquedas» |
   | Reproducción | lo que contiene: «Sonido, calidad y temporizador» |
   | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
   | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
@@ -1183,11 +1271,17 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   caben la cabecera y cuatro filas enteras (36 + 32 + 4 + 4 × 36 = 216); con más, la página
   se desplaza por píxeles con la cabecera, sigue al foco y se arrastra (§6.9), con el
   indicador de §5.11.
-  - General: Idioma, Pestaña al abrir y Al cerrar la tapa (elecciones), y Borrar
-    búsquedas recientes (acción). Las cuatro llenan la página justa.
+  - General: Idioma y Pestaña al abrir (elecciones), Barra de estado (interruptor), Al
+    cerrar la tapa (elección) y Borrar búsquedas recientes (acción), que va la última por
+    ser destructiva. Son cinco: la página se desplaza para llegar a la última.
     - Pestaña al abrir: Inicio (por defecto), Búsqueda o Reproducción. Solo cuenta al
       abrir la app: al volver de reconectar o emparejar, y al arrancar sin conexión (donde
       Inicio explica por qué), se entra en Inicio.
+    - Barra de estado: muestra u oculta la barra de §5.22. Visible por defecto y guardada
+      en la configuración (`statusbar`). Cambia al momento, sin parar la música: el panel
+      de la superior se encoge o crece por arriba y la barra aparece o se va, que sirve de vista previa. Al
+      cambiar, toda la superior se recoloca una vez (la biografía completa abierta incluida,
+      con su desplazamiento recortado si se pasa).
     - Al cerrar la tapa: Seguir sonando (por defecto: con auriculares, las pantallas se
       apagan y la música sigue; sin ellos, reposo) o Reposo (la consola duerme como con cualquier juego y la música se para hasta
       abrirla).
@@ -1204,7 +1298,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       Cuenta desde la siguiente canción.
     - Temporizador de apagado: No (al abrir la app, siempre), 15 minutos, 30 minutos,
       1 hora o Al acabar la canción. No se guarda. Mientras corre, la fila dice «Quedan
-      12 min» en lugar de la opción. Al cumplirse pausa lo que suena (si aún carga, en
+      12 min» en lugar de la opción, y la barra de estado (§5.22) lo mismo junto a la
+      luna. Al cumplirse pausa lo que suena (si aún carga, en
       cuanto empiece) o, al acabar la canción, deja la cola parada ahí; vuelve a No y sale
       la burbuja «Temporizador: música en pausa». Con la tapa cerrada, la consola entra
       entonces en reposo.
@@ -1299,6 +1394,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   - Sin mini reproductor (§5.18), suene algo o no: los créditos llegan hasta x 384 y el
     aviso de marca, que `NOTICE` exige mantener visible, ocupa todo el ancho desde y 188;
     no queda una esquina libre de 40 px sin rehacerlos.
+  - Con la barra de estado (§5.22): cuenta 24..88 y créditos 104..176 en filas de 18 px; la
+    regla (180) y el aviso de marca (188..) no se mueven.
 - Superior en una página o un selector: un panel que dice dónde se está y qué hace la fila
   en foco, sobre el fondo y con las medidas de la ficha del gestor (§7.13), mini
   reproductor incluido (`settings_top_layout.h`). En el gestor, su propia ficha.
@@ -1327,6 +1424,12 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
     cuarta línea de la descripción. Las descripciones se escriben para caber en tres
     (unos 120 caracteres); si alguna no cabe, la última línea acaba en «...».
   - Se redibuja solo al cambiar el foco, la página, el valor, el idioma o el mini (§9).
+  - Con la barra de estado (§5.22): panel 36..224 (36..176 con el mini), a `e4` bajo la
+    línea de la barra como su borde inferior lo está del de la pantalla: el mismo hueco
+    arriba y abajo. Lo que pierde sale de dentro: `e3` sobre el título en lugar de `e4` y
+    `e1` a cada lado de la regla en lugar de `e2`. Título 16 px más abajo, regla 12 y el
+    resto 8; la descripción acaba a `e2` del borde inferior del panel en lugar de `e4`, así
+    que conserva sus 4 líneas (3 con el mini).
 
 ### 7.9 Detalles: navegación común
 
@@ -1536,7 +1639,10 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   idioma, encima del texto, a `e3` del borde y `e2` sobre él, la línea «Texto solo
   disponible en inglés» en `t_meta` · `texto_2`, que no se desplaza.
   Sin mini reproductor (§5.18), suene algo o no: es una página para leer y la ocupa
-  entera.
+  entera. Con la barra de estado (§5.22), empieza en y 24 en lugar de `e3`, con una línea
+  menos a la vista.
+- La ficha de detalle (y bajo la franja de tipos, §5.17) es la misma con barra y sin ella:
+  la carátula va en y 40 (56 bajo la franja, que queda a `e1` de la barra).
   - Playlist: «Playlist» / «11 canciones» o «100 de 312 canciones» (crece con cada
     página). Sin propietario: el
     servicio solo da un id de usuario opaco. Descargada y comprobada (§7.11), una línea
@@ -1624,7 +1730,11 @@ a la página Descargas con el foco en «Gestor de descargas».
   algo, el mini reproductor (§5.18) va en la esquina del panel, con sus bordes derecho e
   inferior en los del panel (x 184..384, y 184..224), y el panel acaba a `e2` sobre él, en
   y 176. Los textos van anclados arriba y no se mueven; el estado de la cola acaba hacia
-  y 162, a 14 px del borde. Sin nada en reproducción, el panel es el de siempre.
+  y 162, a 14 px del borde. Sin nada en reproducción, el panel es el de siempre. Con la
+  barra de estado (§5.22), el panel empieza en y 36, a `e4` de la línea de la barra como
+  su borde inferior del de la pantalla; dentro, `e3` sobre el título y `e2` entre el
+  título y las líneas (en lugar de `e4` y `e4`): las líneas bajan 8 px y el estado de la
+  cola acaba hacia y 170 con el mini, a 6 px del borde.
 - Solo pide frame al pulsar, al cambiar las descargas y con el porcentaje (§9).
 
 ### 7.14 Descargas en Inicio
@@ -1662,7 +1772,9 @@ a la página Descargas con el foco en «Gestor de descargas».
     rechazado), se va a la pantalla de error o a emparejar, como siempre.
   Sin credencial guardada, se empareja como siempre.
 - Indicador fijo: el icono de Wi-Fi tachado junto a la lupa de la pestaña «Búsqueda», en
-  el color del icono de la pestaña. No se anima (§9).
+  el color del icono de la pestaña. No se anima (§9). Dice que no hay sesión con Spotify; la
+  barra de estado (§5.22) dice además si hay radio. Al volver el Wi-Fi, la barra recupera
+  sus arcos al momento y esta marca sigue hasta «Reintentar conexión».
 - Inicio: solo la tesela «Descargas», bajo la etiqueta «Sin conexión: tus descargas», y en
   el sitio de «Mostrar más» el botón «Reintentar conexión».
 - Búsqueda: el aviso de error con «Para buscar hace falta conexión...» y «Reintentar», que
@@ -1710,7 +1822,10 @@ a la página Descargas con el foco en «Gestor de descargas».
   - feedback de pulsación (§6) mientras dura,
   - cambio de volumen o pausa,
   - llegada de la carátula,
-  - aparición y retirada de la burbuja.
+  - aparición y retirada de la burbuja,
+  - la barra de estado (§5.22): ≤ 1 vez por minuto, salvo cambios de batería o Wi-Fi.
+- La barra de estado lee la consola una vez por segundo, solo visible y con las pantallas
+  encendidas; oculta, nada. Marca `dirty` en la superior solo cuando cambia lo que dibuja.
 - No dibujar indicadores de carga, marquesinas ni animaciones en bucle en el reproductor.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
@@ -1840,6 +1955,7 @@ enum {
 	THUMB_SIZE = 33,
 	ART_SIZE = 160,
 	ART_BIG = 216,       /* carátula grande de la pantalla superior: 240 - 2·e3 */
+	ART_BIG_BAR = 200,   /* la misma con la barra de estado (§5.22) */
 	BTN_PLAY = 48, BTN_SKIP = 40,
 	GLYPH_H = 14,
 	PROGRESS_H = 8, VOLUME_H = 6,

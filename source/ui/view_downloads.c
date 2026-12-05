@@ -907,18 +907,18 @@ bool view_downloads_top_dirty(void)
 
 /* A `capa` panel with the title and four lines (STYLES.md 7.13), shorter
  * over the mini player (5.18). */
-void view_downloads_draw_top(bool mini)
+void view_downloads_draw_top(bool mini, bool bar)
 {
 	if (!card_parsed || card_lang != lang_get() ||
 	    !same_card(&card, &parsed_card))
 		parse_card();
-	ui_rect panel = dlv_top_panel_rect(mini);
+	ui_rect panel = dlv_top_panel_rect(mini, bar);
 	ui_fill(panel, COL_TINTA);
 	ui_fill(ui_rect_inset(panel, OUTLINE_W), COL_CAPA);
 	int x = panel.x + SP_4;
-	int y = panel.y + SP_4 + ui_line_height(TXT_TITULO) / 2;
+	int y = panel.y + top_page_pad(bar) + ui_line_height(TXT_TITULO) / 2;
 	ui_text(&top_title, x, y, TXT_TITULO, COL_TEXTO);
-	y += ui_line_height(TXT_TITULO) / 2 + SP_4;
+	y += ui_line_height(TXT_TITULO) / 2 + dlv_top_title_gap(bar);
 	const C2D_Text *lines[] = { &top_summary, &top_used, &top_free };
 	for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) {
 		y += ui_line_height(TXT_CUERPO) / 2;

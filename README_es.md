@@ -140,7 +140,7 @@ pestañas, cada una con su icono:
 | Casa | **Inicio** | Tus playlists recientes, tus descargas y un atajo a la búsqueda. |
 | Lupa | **Búsqueda** | Los últimos resultados, la búsqueda en curso o su error. |
 | Ecualizador | **Reproducción** | La canción que suena, con sus controles. |
-| Engranaje | **Ajustes** | Cuatro categorías: General (idioma, pestaña al abrir, qué hace cerrar la tapa, borrar las búsquedas recientes), Reproducción (sonido estéreo o mono, calidad del streaming, temporizador de apagado), Descargas (el gestor, sincronizar al iniciar y calidad de las descargas) y Cuenta (volver a conectar, emparejar otra cuenta). |
+| Engranaje | **Ajustes** | Cuatro categorías: General (idioma, pestaña al abrir, la barra de estado, qué hace cerrar la tapa, borrar las búsquedas recientes), Reproducción (sonido estéreo o mono, calidad del streaming, temporizador de apagado), Descargas (el gestor, sincronizar al iniciar y calidad de las descargas) y Cuenta (volver a conectar, emparejar otra cuenta). |
 
 - Toca una pestaña para abrirla (se activa al levantar el lápiz dentro de ella).
 - **L/R** pasan a la pestaña anterior o siguiente desde cualquier pantalla; **ZL/ZR** (solo
@@ -151,6 +151,13 @@ pestañas, cada una con su icono:
 
 ### Pantalla superior
 
+- Una barra de estado arriba muestra a la izquierda la hora, la señal del Wi-Fi y los
+  auriculares cuando están puestos; en el centro, los minutos que le quedan al
+  temporizador de apagado y cuántas descargas esperan; y a la derecha la batería (su
+  nivel, el porcentaje cuando la consola lo da, un rayo mientras carga, ámbar y luego rojo
+  cuando queda poca). Todo lo demás baja
+  bajo ella. Se quita en **Ajustes → General → Barra de estado** y la pantalla superior
+  queda como antes.
 - Sin nada sonando, o tras un error de reproducción, todas las pestañas
   muestran el logo.
 - Mientras una pista carga, suena (también en pausa) o acaba de terminar,
@@ -388,6 +395,9 @@ tocándolas; en cada página, la pantalla superior explica qué hace la opción 
 - **General → Idioma** — el idioma de la app (también con **SELECT** desde cualquier
   pestaña).
 - **General → Pestaña al abrir** — Inicio (por defecto), Búsqueda o Reproducción.
+- **General → Barra de estado** — un interruptor, encendido por defecto: la hora, la
+  batería y el Wi-Fi arriba de la pantalla superior. Apagado, no se lee nada para ella y la
+  pantalla superior queda como antes.
 - **General → Al cerrar la tapa** — con música: seguir sonando con las pantallas apagadas
   (por defecto; solo con auriculares) o entrar en reposo como cualquier juego, que para la
   música hasta abrirla.
@@ -439,6 +449,7 @@ anteriores (por ejemplo, los últimos probes usan el token que guarda
 | `probe_search` | La búsqueda por tipos mediante el servicio del web player de Spotify: cómo encontrar el hash de sus consultas en open.spotify.com, las cabeceras que acepta, la forma y los tiempos de cada tipo de resultado, un hash caducado, y la búsqueda de siempre para comparar. Escribe `probe_search.log` y las respuestas (`probe_search_*.json`, con el nombre de usuario tapado) junto al `.3dsx`. |
 | `probe_artist` | Lo que traen los metadatos de un artista para su detalle: tamaño y campos de la respuesta, la biografía, los álbumes, sencillos y recopilatorios con sus nombres, fechas y orden, y dos posibles fuentes de oyentes mensuales con sus tiempos. Lee hasta tres artistas más de `probe_artist.txt` (un id, URI o enlace por línea). Escribe `probe_artist.log` y las respuestas (`probe_artist_*.json`, `probe_artist_1_metadata.bin`, con el nombre de usuario tapado) junto al `.3dsx`. |
 | `probe_sync` | Lo que necesita sincronizar una playlist descargada: su revisión y si cambia con el contenido, lo que cuesta su lista de pistas entera en una petición y por páginas, la lista contra el índice de descargas, y borrar un fichero descargado mientras está abierto (sobre una copia). Lee la playlist de `probe_sync.txt` (una URI o enlace, o `liked`); sin él, la primera playlist descargada. Pide editarla en otro dispositivo y vuelve a medir. Escribe `probe_sync.log` junto al `.3dsx`. |
+| `probe_status` | Lo que lee la barra de estado, una vez por segundo y con sus tiempos: la hora, el nivel de batería, la carga y el cargador de `ptm`, el porcentaje de batería del MCU (si `mcu::HWC` se abre), la intensidad del Wi-Fi y el estado de AC, y los auriculares. **A** marca el log, **START** sale. Escribe `sdmc:/3ds/3DSpotify/probe_status.log`. |
 
 Compila uno con `--app`, por ejemplo:
 

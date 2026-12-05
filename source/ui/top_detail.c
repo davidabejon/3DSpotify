@@ -53,6 +53,9 @@ static int page_first = -1, page_shown, page_visible;
 /* The mini player shows under the card (STYLES.md 5.18): its texts hang
  * from the cover's top, and an artist's biography is a line shorter. */
 static bool mini;
+/* The status bar shows above (status_layout.h): the whole biography starts
+ * under it, with a line fewer. The card is the same either way. */
+static bool bar;
 static lang_id page_lang = LANG_COUNT;
 static bool drawn_page;
 static int drawn_bio_scroll;
@@ -423,7 +426,8 @@ static bool bio_page_note(void)
 
 static ui_rect bio_page_rect(void)
 {
-	int top = SP_3 + (bio_page_note() ? ui_line_height(TXT_META) + SP_2 : 0);
+	int top = top_card_y(bar) +
+	          (bio_page_note() ? ui_line_height(TXT_META) + SP_2 : 0);
 	return (ui_rect){ SP_3, top,
 	                  SCREEN_TOP_W - 2 * SP_3 - SP_2 - BIO_PAGE_SCROLL_W,
 	                  SCREEN_H - SP_3 - top };
@@ -484,6 +488,11 @@ void top_detail_set_mini(bool on)
 	mini = on;
 }
 
+void top_detail_set_bar(bool on)
+{
+	bar = on;
+}
+
 static void draw_bio_page(const detail_doc *d)
 {
 	if (!wrap_page(d))
@@ -510,7 +519,7 @@ static void draw_bio_page(const detail_doc *d)
 	ui_rect r = bio_page_rect();
 	int line_h = ui_line_height(TXT_CUERPO);
 	if (bio_page_note())
-		ui_text(&page_note, r.x, SP_3 + ui_line_height(TXT_META) / 2,
+		ui_text(&page_note, r.x, top_card_y(bar) + ui_line_height(TXT_META) / 2,
 		        TXT_META, COL_TEXTO_2);
 	for (int i = 0; i < page_shown; i++)
 		ui_text(&page_texts[i], r.x, r.y + i * line_h + line_h / 2,
@@ -573,7 +582,7 @@ void top_detail_draw(const detail_doc *doc, artwork_state *art, int art_y)
 	const C2D_Text *bio[ARTIST_BIO_LINES];
 	for (int i = 0; i < bio_count; i++)
 		bio[i] = &bio_texts[i];
-	top_now_draw_header(art, true, mini, art_y, &texts[0], lines,
+	top_now_draw_header(art, true, mini, art_y, false, &texts[0], lines,
 	                    line_count, drawn_rolls, placeholder(doc), bio,
 	                    bio_count);
 	drawn_valid = true;

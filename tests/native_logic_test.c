@@ -30,6 +30,8 @@
 #include "search_path.h"
 #include "search_results.h"
 #include "spinner_logic.h"
+#include "status_layout.h"
+#include "status_logic.h"
 #include "stream_chunks.h"
 #include "sync_logic.h"
 #include "autosync_logic.h"
@@ -3427,11 +3429,19 @@ static void test_settings_model(void)
 	       STR_SETTINGS_DESC_MONO);
 	assert(settings_choice_desc(SETTINGS_ID_LANGUAGE, 0) == STR_COUNT);
 
-	/* General: the language, the tab on start, the lid and the recent
-	 * searches, which fit the page whole; deleting them asks twice. */
+	/* General: the language, the tab on start, the status bar, the lid
+	 * and the recent searches; deleting them asks twice, and comes last. */
 	settings_page_entries(SETTINGS_PAGE_GENERAL, &n);
-	assert(n == 4);
+	assert(n == 5 && n <= SETTINGS_PAGE_MAX);
 	assert(settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_LANGUAGE) == 0);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_STATUS_BAR) ==
+	       settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_START_TAB) + 1);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL,
+	                         SETTINGS_ID_CLEAR_SEARCHES) == n - 1);
+	assert(settings_find(SETTINGS_ID_STATUS_BAR, NULL)->kind ==
+	       SETTINGS_KIND_TOGGLE);
+	assert(settings_find(SETTINGS_ID_STATUS_BAR, NULL)->desc ==
+	       STR_SETTINGS_DESC_STATUS_BAR);
 	assert(settings_choice_count(SETTINGS_ID_START_TAB) ==
 	       SETTINGS_START_COUNT);
 	assert(settings_choice_count(SETTINGS_ID_LID) == SETTINGS_LID_COUNT);
@@ -3937,7 +3947,7 @@ static void test_now_layout(void)
 
 		/* 7.5: 160x160 cover, e3 from the top and left edges, its 3 px
 		 * shadow included on screen. */
-		ui_rect art = now_art_rect();
+		ui_rect art = now_art_rect(false);
 		assert(art.x == SP_3 && art.y == SP_3);
 		assert(art.w == ART_SIZE && art.h == ART_SIZE);
 		ui_rect shadow = ui_rect_offset(art, ART_SHADOW_OFF,
@@ -3947,27 +3957,27 @@ static void test_now_layout(void)
 		/* The text column: right of the cover and its shadow, up to
 		 * e3 from the right edge. */
 		ui_rect text = { now_text_x(), SP_3, now_text_w(),
-		                 now_album_cy(title_h, body_h) + body_h / 2 + 1 -
+		                 now_album_cy(false, title_h, body_h) + body_h / 2 + 1 -
 		                 SP_3 };
 		assert(text.x == SP_3 + ART_SIZE + SP_4);
 		assert(text.x + text.w == SCREEN_TOP_W - SP_3);
 		assert(!overlaps(text, shadow) && on_top_screen(text, SP_3));
-		int title_bottom = now_title_cy(title_h) + (title_h + 1) / 2;
-		int artist_top = now_artist_cy(title_h, body_h) - body_h / 2;
+		int title_bottom = now_title_cy(false, title_h) + (title_h + 1) / 2;
+		int artist_top = now_artist_cy(false, title_h, body_h) - body_h / 2;
 		assert(artist_top - title_bottom >= SP_1 - 1);
-		assert(now_album_cy(title_h, body_h) -
-		       now_artist_cy(title_h, body_h) == body_h);
+		assert(now_album_cy(false, title_h, body_h) -
+		       now_artist_cy(false, title_h, body_h) == body_h);
 		assert(text.y + text.h <= art.y + art.h);
 		/* The detail card's lines follow on, one t_cuerpo line each, and
 		 * all NOW_LINES of them still end beside the cover. */
-		assert(now_line_cy(title_h, body_h, 0) ==
-		       now_artist_cy(title_h, body_h));
-		assert(now_line_cy(title_h, body_h, 1) ==
-		       now_album_cy(title_h, body_h));
+		assert(now_line_cy(false, title_h, body_h, 0) ==
+		       now_artist_cy(false, title_h, body_h));
+		assert(now_line_cy(false, title_h, body_h, 1) ==
+		       now_album_cy(false, title_h, body_h));
 		for (int n = 1; n < NOW_LINES; n++)
-			assert(now_line_cy(title_h, body_h, n) -
-			       now_line_cy(title_h, body_h, n - 1) == body_h);
-		assert(now_line_cy(title_h, body_h, NOW_LINES - 1) + body_h / 2 + 1 <=
+			assert(now_line_cy(false, title_h, body_h, n) -
+			       now_line_cy(false, title_h, body_h, n - 1) == body_h);
+		assert(now_line_cy(false, title_h, body_h, NOW_LINES - 1) + body_h / 2 + 1 <=
 		       art.y + art.h);
 
 		/* The detail card: the cover centred on the screen's height,
@@ -3979,8 +3989,8 @@ static void test_now_layout(void)
 		                                    ART_SHADOW_OFF), SP_3));
 		for (int count = 0; count <= NOW_LINES; count++) {
 			int dy = now_detail_text_dy(title_h, body_h, count);
-			int top = now_title_cy(title_h) + dy - title_h / 2;
-			int bottom = count ? now_line_cy(title_h, body_h, count - 1) +
+			int top = now_title_cy(false, title_h) + dy - title_h / 2;
+			int bottom = count ? now_line_cy(false, title_h, body_h, count - 1) +
 			                     dy + body_h / 2
 			                   : top + title_h;
 			int above = top - dart.y, below = dart.y + dart.h - bottom;
@@ -3990,10 +4000,10 @@ static void test_now_layout(void)
 
 		/* Times e4 under the cover, the bar below with its handle
 		 * clear of their line, everything inside e3. */
-		int times_top = now_times_cy(meta_h) - meta_h / 2;
+		int times_top = now_times_cy(false, meta_h) - meta_h / 2;
 		assert(times_top == art.y + art.h + SP_4);
 		assert(times_top > shadow.y + shadow.h);
-		ui_rect bar = now_progress_rect(meta_h);
+		ui_rect bar = now_progress_rect(false, meta_h);
 		assert(bar.h == PROGRESS_H);
 		assert(bar.x == SP_3 && bar.x + bar.w == SCREEN_TOP_W - SP_3);
 		ui_rect handle = { bar.x, bar.y + bar.h / 2 - HANDLE_H / 2,
@@ -4003,7 +4013,7 @@ static void test_now_layout(void)
 	}
 
 	/* The big cover: centred, e3 above and below. */
-	ui_rect big = now_big_art_rect();
+	ui_rect big = now_big_art_rect(false);
 	assert(big.w == ART_BIG && big.h == ART_BIG);
 	assert(big.x == 92 && big.y == SP_3);
 	assert(big.x * 2 + big.w == SCREEN_TOP_W);
@@ -4089,7 +4099,7 @@ static void test_mini_player_layout(void)
 	/* Under the manager's card, on its panel's edges. */
 	ui_rect panel = now_mini_panel_rect();
 	assert(panel.x == 184 && panel.y == 184);
-	ui_rect mgr = dlv_top_panel_rect(false);
+	ui_rect mgr = dlv_top_panel_rect(false, false);
 	assert(panel.x + panel.w == mgr.x + mgr.w);
 	assert(panel.y + panel.h == mgr.y + mgr.h);
 	ui_rect places[] = { card, strip, panel };
@@ -4098,7 +4108,7 @@ static void test_mini_player_layout(void)
 
 	/* Over it, the card's text hangs from the cover's top: the title's
 	 * line starts on it, with or without the strip. */
-	assert(now_title_cy(23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
+	assert(now_title_cy(false, 23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
 	       art_y);
 	assert(now_detail_text_dy_top_at(RESULTS_CARD_Y) -
 	       now_detail_text_dy_top_at(art_y) == RESULTS_CARD_Y - art_y);
@@ -4146,7 +4156,7 @@ static void test_mini_player_layout(void)
 	 * still e3 inside, laid out as view_downloads_draw_top does with the
 	 * nominal 23/15 and t_cabeza's 18. */
 	assert(mgr.x == 16 && mgr.y == 16 && mgr.w == 368 && mgr.h == 208);
-	ui_rect short_mgr = dlv_top_panel_rect(true);
+	ui_rect short_mgr = dlv_top_panel_rect(true, false);
 	assert(short_mgr.x == mgr.x && short_mgr.y == mgr.y &&
 	       short_mgr.w == mgr.w);
 	assert(short_mgr.y + short_mgr.h == now_mini_clear_bottom(panel));
@@ -4302,12 +4312,12 @@ static void test_settings_top_layout(void)
 {
 	/* The manager's panel, mini player and all. */
 	for (int mini = 0; mini < 2; mini++) {
-		ui_rect a = settings_top_panel_rect(mini);
-		ui_rect b = dlv_top_panel_rect(mini);
+		ui_rect a = settings_top_panel_rect(mini, false);
+		ui_rect b = dlv_top_panel_rect(mini, false);
 		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
 	}
-	ui_rect panel = settings_top_panel_rect(false);
-	ui_rect short_panel = settings_top_panel_rect(true);
+	ui_rect panel = settings_top_panel_rect(false, false);
+	ui_rect short_panel = settings_top_panel_rect(true, false);
 	ui_rect mini = now_mini_panel_rect();
 	assert(panel.x == SP_4 && panel.y == SP_4 &&
 	       panel.x + panel.w == SCREEN_TOP_W - SP_4 &&
@@ -4319,32 +4329,32 @@ static void test_settings_top_layout(void)
 	       panel.x + panel.w - SP_4);
 
 	/* From the top: title, rule, label, value, description. */
-	assert(settings_top_title_cy() == 44);
-	assert(settings_top_rule_rect().y == 64 &&
-	       settings_top_rule_rect().h == 1);
-	assert(settings_top_label_cy() == 83);
-	assert(settings_top_value_cy() == 102);
-	assert(settings_top_desc_y(true) == 115);
-	assert(settings_top_desc_y(false) == 97);
+	assert(settings_top_title_cy(false) == 44);
+	assert(settings_top_rule_rect(false).y == 64 &&
+	       settings_top_rule_rect(false).h == 1);
+	assert(settings_top_label_cy(false) == 83);
+	assert(settings_top_value_cy(false) == 102);
+	assert(settings_top_desc_y(false, true) == 115);
+	assert(settings_top_desc_y(false, false) == 97);
 
 	/* Four lines alone, three over the mini player, and none of them
 	 * under its panel's bottom margin or over the mini player. */
-	assert(settings_top_desc_lines(false, true) == 4);
-	assert(settings_top_desc_lines(false, false) == 4);
-	assert(settings_top_desc_lines(true, true) == 3);
-	assert(settings_top_desc_lines(true, false) == 3);
+	assert(settings_top_desc_lines(false, false, true) == 4);
+	assert(settings_top_desc_lines(false, false, false) == 4);
+	assert(settings_top_desc_lines(true, false, true) == 3);
+	assert(settings_top_desc_lines(true, false, false) == 3);
 	for (int m = 0; m < 2; m++)
 		for (int v = 0; v < 2; v++) {
-			ui_rect p = settings_top_panel_rect(m);
-			int n = settings_top_desc_lines(m, v);
-			int last = settings_top_desc_cy(v, n - 1) +
+			ui_rect p = settings_top_panel_rect(m, false);
+			int n = settings_top_desc_lines(m, false, v);
+			int last = settings_top_desc_cy(false, v, n - 1) +
 			           SETTINGS_TOP_LINE_H / 2;
 			assert(last <= p.y + p.h - SP_4);
 			if (m)
 				assert(last < mini.y);
 		}
 	/* Anchored to the top: the mini player moves no text. */
-	assert(settings_top_desc_cy(true, 0) == 115 + SETTINGS_TOP_LINE_H / 2);
+	assert(settings_top_desc_cy(false, true, 0) == 115 + SETTINGS_TOP_LINE_H / 2);
 }
 
 static void test_http_redirects(void)
@@ -4830,8 +4840,8 @@ static void test_text_compose(void)
 static void test_about_layout(void)
 {
 	/* The card: inside the margins, the picture inside it. */
-	ui_rect card = about_card_rect();
-	ui_rect avatar = about_avatar_rect();
+	ui_rect card = about_card_rect(false);
+	ui_rect avatar = about_avatar_rect(false);
 	assert(card.x == ABOUT_MARGIN && card.y == ABOUT_MARGIN);
 	assert(card.x * 2 + card.w == SCREEN_TOP_W);
 	assert(avatar.x > card.x && avatar.y > card.y);
@@ -4842,20 +4852,333 @@ static void test_about_layout(void)
 
 	/* The credits: under the card, evenly spaced, in two columns that
 	 * end at the right margin. */
-	assert(about_row_cy(0) - ABOUT_ROW_PITCH / 2 >= card.y + card.h + SP_2);
+	assert(about_row_cy(false, 0) - ABOUT_ROW_PITCH / 2 >= card.y + card.h + SP_2);
 	for (int i = 1; i < ABOUT_ROWS; i++)
-		assert(about_row_cy(i) - about_row_cy(i - 1) == ABOUT_ROW_PITCH);
+		assert(about_row_cy(false, i) - about_row_cy(false, i - 1) == ABOUT_ROW_PITCH);
 	assert(about_value_x() > about_label_x());
 	assert(about_value_x() + about_value_w() ==
 	       SCREEN_TOP_W - ABOUT_MARGIN);
 
 	/* The rule under the last row, and room for three lines of notice
 	 * (t_meta, 14 px) above the bottom edge. */
-	ui_rect rule = about_rule_rect();
-	assert(rule.y > about_row_cy(ABOUT_ROWS - 1) + ABOUT_ROW_PITCH / 2 - 1);
-	assert(about_notice_y() > rule.y);
-	assert(about_notice_y() + 3 * 14 <= SCREEN_H);
+	ui_rect rule = about_rule_rect(false);
+	assert(rule.y > about_row_cy(false, ABOUT_ROWS - 1) + ABOUT_ROW_PITCH / 2 - 1);
+	assert(about_notice_y(false) > rule.y);
+	assert(about_notice_y(false) + 3 * 14 <= SCREEN_H);
 	assert(about_notice_w() == card.w);
+}
+
+/* The top screen with the status bar hidden and shown (STYLES.md 5.22):
+ * hidden, every measure as before the bar, written as numbers; shown,
+ * nothing above y 24 and the plan's column. */
+static void test_status_layout(void)
+{
+	const int title_h = 23, body_h = 15, meta_h = 14;
+
+	/* Hidden: exactly as before. */
+	assert(top_card_y(false) == 12 && top_panel_y(false) == 16);
+	assert(top_panel_pad_bottom(false) == 16 && top_art_big(false) == 216);
+	assert(about_row_pitch(false) == ABOUT_ROW_PITCH);
+	ui_rect art = now_art_rect(false);
+	assert(art.x == 12 && art.y == 12 && art.w == 160 && art.h == 160);
+	assert(now_title_cy(false, title_h) == 12 + title_h / 2);
+	assert(now_times_top(false) == 188);
+	assert(now_times_cy(false, meta_h) == 195);
+	ui_rect prog = now_progress_rect(false, meta_h);
+	assert(prog.y == 205 && prog.y + prog.h == 213);
+	ui_rect big = now_big_art_rect(false);
+	assert(big.x == 92 && big.y == 12 && big.w == 216 && big.h == 216);
+	ui_rect card = about_card_rect(false);
+	assert(card.y == 16 && card.y + card.h == 80);
+	assert(about_row_cy(false, 0) - ABOUT_ROW_PITCH / 2 + SP_1 / 2 == 96);
+	assert(about_rule_rect(false).y == 180 && about_notice_y(false) == 188);
+	ui_rect panel = settings_top_panel_rect(false, false);
+	assert(panel.y == 16 && panel.y + panel.h == 224);
+	panel = settings_top_panel_rect(true, false);
+	assert(panel.y == 16 && panel.y + panel.h == 176);
+
+	/* Shown: the card 12 px lower and ending at 228 with its handle. */
+	assert(top_card_y(true) == STATUS_H + SP_1 && top_card_y(true) == 24);
+	art = now_art_rect(true);
+	assert(art.x == 12 && art.y == 24 && art.y + art.h == 184);
+	assert(now_times_top(true) == 200);
+	prog = now_progress_rect(true, meta_h);
+	assert(prog.y == 217 && prog.y + prog.h == 225);
+	int handle_top = prog.y + prog.h / 2 - HANDLE_H / 2;
+	assert(handle_top == 214 && handle_top + HANDLE_H == 228);
+	assert(handle_top >= now_times_top(true) + meta_h);
+	assert(now_title_cy(true, title_h) - title_h / 2 >= 24);
+	assert(now_artist_cy(true, title_h, body_h) -
+	       now_artist_cy(false, title_h, body_h) == 12);
+
+	/* The big cover: 200 px, e2 under the bar and e3 above the bottom. */
+	big = now_big_art_rect(true);
+	assert(big.w == ART_BIG_BAR && big.h == ART_BIG_BAR);
+	assert(big.x == 100 && big.y == 28);
+	assert(big.y == STATUS_H + SP_2 && big.y + big.h == SCREEN_H - SP_3);
+	assert(on_top_screen(ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF),
+	                     0));
+
+	/* The account: card 24..88, credits 104..176 in rows of 18, the rule
+	 * and the notice where they were. */
+	card = about_card_rect(true);
+	assert(card.y == 24 && card.y + card.h == 88);
+	assert(about_avatar_rect(true).y == 32);
+	assert(about_row_cy(true, 0) - about_row_pitch(true) / 2 + SP_1 / 2 ==
+	       104);
+	for (int i = 1; i < ABOUT_ROWS; i++)
+		assert(about_row_cy(true, i) - about_row_cy(true, i - 1) == 18);
+	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 176);
+	assert(about_rule_rect(true).y == about_rule_rect(false).y);
+	assert(about_notice_y(true) == about_notice_y(false));
+
+	/* Settings and the manager: from 36, as far under the bar as their
+	 * bottom is above the screen's, the description keeping its four lines
+	 * (three over the mini player), with and without a value. */
+	for (int m = 0; m < 2; m++) {
+		ui_rect a = settings_top_panel_rect(m, true);
+		ui_rect b = dlv_top_panel_rect(m, true);
+		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+		assert(a.y == 36);
+		assert(a.y + a.h == (m ? 176 : 224));
+		assert(settings_top_panel_rect(m, false).y == top_page_y(false));
+		for (int v = 0; v < 2; v++) {
+			int n = settings_top_desc_lines(m, true, v);
+			assert(n == (m ? 3 : 4));
+			int last = settings_top_desc_cy(true, v, n - 1) +
+			           SETTINGS_TOP_LINE_H / 2;
+			assert(last <= a.y + a.h - SP_2);
+		}
+	}
+	ui_rect page = settings_top_panel_rect(false, true);
+	assert(page.y - STATUS_H == SCREEN_H - (page.y + page.h));
+	page = settings_top_panel_rect(false, false);
+	assert(page.y == SCREEN_H - (page.y + page.h));
+	assert(settings_top_title_cy(true) == 60);
+	assert(settings_top_rule_rect(true).y == 76);
+	assert(settings_top_label_cy(true) - settings_top_label_cy(false) == 8);
+	assert(settings_top_value_cy(true) - settings_top_value_cy(false) == 8);
+	/* The manager's lines come 8 px lower too: the card starts 20 lower
+	 * and loses 12 over them. */
+	assert(top_page_pad(false) + dlv_top_title_gap(false) -
+	       top_page_pad(true) - dlv_top_title_gap(true) == 12);
+
+	/* The bar's own row: icons and text centred on it, inside it. */
+	assert(STATUS_CY == 10 && STATUS_ICON_Y == 2);
+	assert(STATUS_ICON_Y + ICON_S <= STATUS_H);
+	assert(STATUS_RIGHT == 388 && STATUS_LEFT == 12);
+}
+
+/* What the status bar shows (status_logic.h, STYLES.md 5.22). */
+static void test_status_logic(void)
+{
+	/* The clock: the wall clock's hour and minute from time(NULL). */
+	status_sample a = status_sample_none(), b;
+	assert(a.hour == -1 && a.minute == -1);
+	/* 2026-12-05 21:47:00 */
+	const long long t = 1796507220LL;
+	status_set_clock(&a, t);
+	assert(a.hour == 21 && a.minute == 47);
+	status_set_clock(&a, 0);
+	assert(a.hour == 0 && a.minute == 0);
+	status_set_clock(&a, 86399);
+	assert(a.hour == 23 && a.minute == 59);
+	status_set_clock(&a, -1);
+	assert(a.hour == -1 && a.minute == -1);
+
+	/* A frame for a new minute, none for a new second. */
+	status_set_clock(&a, t);
+	b = a;
+	status_set_clock(&b, t + 59);
+	assert(status_same(&a, &b));
+	status_set_clock(&b, t + 60);
+	assert(!status_same(&a, &b));
+	status_set_clock(&b, t + 3600);
+	assert(!status_same(&a, &b));
+	b = status_sample_none();
+	assert(!status_same(&a, &b));
+
+	/* Placing: right to left from 388, e2 apart; nothing for a 0 wide
+	 * element. */
+	int w[3] = { 30, 0, 16 }, x[3];
+	int left = status_place_right(w, 3, STATUS_RIGHT, x);
+	assert(x[0] == 358 && x[0] + w[0] == 388);
+	assert(x[1] == -1);
+	assert(x[2] == 358 - SP_2 - 16 && left == x[2]);
+	int right = status_place_left(w, 3, STATUS_LEFT, x);
+	assert(x[0] == 12 && x[1] == -1 && x[2] == 12 + 30 + SP_2);
+	assert(right == x[2] + 16);
+	int none[2] = { 0, 0 };
+	assert(status_place_right(none, 2, STATUS_RIGHT, x) == STATUS_RIGHT);
+	/* Centred on 200: 30 + e2 + 16 = 54 wide, x 173..227. */
+	assert(status_group_w(w, 3) == 54 && status_group_w(none, 2) == 0);
+	int centre_left;
+	right = status_place_center(w, 3, SCREEN_TOP_W / 2, x, &centre_left);
+	assert(centre_left == 173 && x[0] == 173 && x[1] == -1);
+	assert(x[2] == 173 + 30 + SP_2 && right == 227);
+	assert(status_place_center(none, 2, 200, x, &centre_left) == 200 &&
+	       centre_left == 200);
+
+	/* The battery: unknown draws nothing. */
+	status_sample s = status_sample_none();
+	assert(status_battery_class(&s) == STATUS_BATTERY_NONE);
+	assert(status_battery_fill(&s) == -1);
+	assert(status_battery_pct_shown(&s) == -1);
+	/* By level alone (no mcu::HWC): the fill at both ends and the
+	 * classes. */
+	static const int level_fill[] = { 0, 1, 2, 4, 5, 6 };
+	for (int l = 0; l <= STATUS_LEVEL_MAX; l++) {
+		s.battery_level = l;
+		assert(status_battery_fill(&s) == level_fill[l]);
+		assert(status_battery_class(&s) ==
+		       (l == 0 ? STATUS_BATTERY_CRITICAL
+		        : l == 1 ? STATUS_BATTERY_LOW : STATUS_BATTERY_NORMAL));
+	}
+	/* With the percentage, it rules: the level does not count. */
+	s.battery_level = 5;
+	static const struct { int pct, fill; status_battery cls; } pcts[] = {
+		{ 0, 0, STATUS_BATTERY_CRITICAL }, { 10, 1, STATUS_BATTERY_CRITICAL },
+		{ 11, 1, STATUS_BATTERY_LOW }, { 20, 1, STATUS_BATTERY_LOW },
+		{ 21, 1, STATUS_BATTERY_NORMAL }, { 100, 6, STATUS_BATTERY_NORMAL },
+	};
+	for (size_t i = 0; i < sizeof(pcts) / sizeof(pcts[0]); i++) {
+		s.battery_pct = pcts[i].pct;
+		assert(status_battery_fill(&s) == pcts[i].fill);
+		assert(status_battery_class(&s) == pcts[i].cls);
+		assert(status_battery_pct_shown(&s) == pcts[i].pct);
+	}
+	/* With the charger, never a chip, however low. */
+	s.adapter = true;
+	s.battery_pct = 3;
+	assert(status_battery_class(&s) == STATUS_BATTERY_NORMAL);
+	s.battery_pct = -1;
+	s.battery_level = 0;
+	assert(status_battery_class(&s) == STATUS_BATTERY_NORMAL);
+
+	/* A frame only for what is drawn: the level behind a shown percentage
+	 * asks for none; a new percentage, the charger or a new pixel of the
+	 * level do. */
+	a = status_sample_none();
+	a.battery_pct = 87;
+	a.battery_level = 5;
+	b = a;
+	b.battery_level = 4;
+	assert(status_same(&a, &b));
+	b.battery_pct = 86;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.adapter = true;
+	assert(!status_same(&a, &b));
+	a.battery_pct = b.battery_pct = -1;
+	a.adapter = b.adapter = false;
+	a.battery_level = 3;
+	b.battery_level = 3;
+	assert(status_same(&a, &b));
+	b.battery_level = 2;
+	assert(!status_same(&a, &b));
+
+	/* The battery element: icon, bolt e1 before it, percentage e1 after,
+	 * chip padding; worst case well inside half the screen. */
+	assert(status_battery_w(false, 0, false) == ICON_S);
+	assert(status_battery_w(true, 0, false) == ICON_S + STATUS_BOLT_W + 1);
+	assert(STATUS_BOLT_X + STATUS_BOLT_W <= ICON_S);
+	assert(status_battery_w(false, 24, false) == ICON_S + SP_1 + 24);
+	assert(status_battery_w(false, 24, true) == ICON_S + SP_1 + 24 + 2 * SP_1);
+	assert(STATUS_BATTERY_FILL_X + STATUS_BATTERY_FILL_W <= ICON_S - 2 - 2);
+	assert(STATUS_ICON_Y + STATUS_BATTERY_FILL_Y + STATUS_BATTERY_FILL_H <=
+	       STATUS_H);
+	assert(STATUS_CHIP_Y + STATUS_CHIP_H <= STATUS_H);
+	/* The band: its line at its foot, the chip and the icons a row clear
+	 * of it, and the view e1 below. */
+	assert(STATUS_LINE_Y == 19);
+	assert(STATUS_CHIP_Y + STATUS_CHIP_H < STATUS_LINE_Y);
+	assert(STATUS_ICON_Y + 16 < STATUS_LINE_Y);
+	/* The bar's icons draw within rows 3..12 of their box: y 5..14, 5 px
+	 * under the top and 4 over the line (gen_icons.py). */
+	assert(STATUS_ICON_Y + 3 == 5 && STATUS_LINE_Y - (STATUS_ICON_Y + 13) == 4);
+	assert(STATUS_LINE_Y + OUTLINE_W + SP_1 == top_card_y(true));
+
+	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
+	 * through whatever the strength; connected, its arcs, one at least
+	 * even when the strength reads 0. */
+	s = status_sample_none();
+	assert(status_wifi_icon(&s) == STATUS_WIFI_NONE);
+	for (int bars = 0; bars <= 3; bars++) {
+		s.wifi_bars = bars;
+		s.wifi_on = false;
+		assert(status_wifi_icon(&s) == STATUS_WIFI_OFF);
+		s.wifi_on = true;
+		assert(status_wifi_icon(&s) ==
+		       (bars <= 1 ? STATUS_WIFI_1
+		        : bars == 2 ? STATUS_WIFI_2 : STATUS_WIFI_3));
+	}
+	/* A frame when the icon changes, not when the strength goes from 0
+	 * to 1 under it. */
+	a = status_sample_none();
+	a.wifi_on = true;
+	a.wifi_bars = 0;
+	b = a;
+	b.wifi_bars = 1;
+	assert(status_same(&a, &b));
+	b.wifi_bars = 2;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.wifi_on = false;
+	assert(!status_same(&a, &b));
+
+	/* The sleep timer: whole minutes, rounded up, as its row says them;
+	 * 0 once due. */
+	assert(status_minutes_left(60000, 0) == 1);
+	assert(status_minutes_left(60001, 0) == 2);
+	assert(status_minutes_left(15 * 60000ULL, 1) == 15);
+	assert(status_minutes_left(15 * 60000ULL, 0) == 15);
+	assert(status_minutes_left(1000, 999) == 1);
+	assert(status_minutes_left(1000, 1000) == 0);
+	assert(status_minutes_left(1000, 5000) == 0);
+	/* The app's state and the headphones ask for a frame when they
+	 * change; no downloads is no downloads, whatever the number. */
+	a = status_sample_none();
+	assert(a.sleep == STATUS_SLEEP_OFF && a.downloads == 0 && !a.headset);
+	b = a;
+	b.sleep = 12;
+	assert(!status_same(&a, &b));
+	a.sleep = 12;
+	assert(status_same(&a, &b));
+	b.sleep = STATUS_SLEEP_TRACK;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.downloads = 3;
+	assert(!status_same(&a, &b));
+	b.downloads = -1;
+	assert(status_same(&a, &b));
+	b = a;
+	b.headset = true;
+	assert(!status_same(&a, &b));
+
+	/* The three groups in the worst case, with generous text widths
+	 * (t_meta about 7 px a character): the centre (moon + "60 min",
+	 * downloads + "999") stays e2 clear of the left ("23:59", Wi-Fi,
+	 * headphones) and of the right (bolt, battery, "100 %"; wider than a
+	 * low battery's chip, which never has the bolt). */
+	assert(status_battery_w(true, 5 * 7, false) >
+	       status_battery_w(false, 5 * 7, true));
+	int lw[3] = { 5 * 8, ICON_S, ICON_S }, lx[3];
+	int cw[2] = { status_icon_text_w(6 * 7), status_icon_text_w(3 * 7) };
+	int cx[2], centre_start;
+	int battery_w = status_battery_w(true, 5 * 7, false), battery_x;
+	int left_end = status_place_left(lw, 3, STATUS_LEFT, lx);
+	int centre_end = status_place_center(cw, 2, SCREEN_TOP_W / 2, cx,
+	                                     &centre_start);
+	int right_start = status_place_right(&battery_w, 1, STATUS_RIGHT,
+	                                     &battery_x);
+	assert(battery_x == right_start && battery_x + battery_w == 388);
+	assert(status_groups_clear(left_end, centre_start));
+	assert(status_groups_clear(centre_end, right_start));
+	assert(status_icon_text_w(0) == ICON_S);
+	assert(status_icon_text_w(20) == ICON_S + SP_1 + 20);
+	assert(!status_groups_clear(200, 205) && status_groups_clear(200, 208));
+	assert(settings_top_desc_y(true, true) - settings_top_desc_y(false, true) ==
+	       8);
 }
 
 /* The downloads index is big: one, static, for every test below. */
@@ -6226,6 +6549,8 @@ int main(void)
 	test_settings_layout();
 	test_settings_focus_and_stack();
 	test_settings_top_layout();
+	test_status_layout();
+	test_status_logic();
 	test_player_layout();
 	test_stream_chunks();
 	test_player_shared_helpers();

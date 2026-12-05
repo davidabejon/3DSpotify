@@ -9,6 +9,7 @@
 #include "top_mini.h"
 #include "top_now.h"
 #include "top_settings.h"
+#include "top_status.h"
 #include "top_strip.h"
 #include "view_downloads.h"
 
@@ -31,6 +32,9 @@ static bool spinning;
 static int spinner_frames;
 static bool drawn_spinning;
 static int drawn_step;
+/* The status bar (status_layout.h): whether it shows, and whether it did
+ * when last drawn. */
+static bool bar_on, drawn_bar_on;
 
 static int spinner_step(void)
 {
@@ -41,7 +45,8 @@ bool top_init(void)
 {
 	drawn_valid = false;
 	if (!top_now_init() || !top_detail_init() || !top_about_init() ||
-	    !top_settings_init() || !top_strip_init() || !top_mini_init()) {
+	    !top_settings_init() || !top_strip_init() || !top_mini_init() ||
+	    !top_status_init()) {
 		top_exit();
 		return false;
 	}
@@ -50,6 +55,7 @@ bool top_init(void)
 
 void top_exit(void)
 {
+	top_status_exit();
 	top_mini_exit();
 	top_strip_exit();
 	top_settings_exit();
@@ -84,6 +90,19 @@ void top_set_account(const about_account *acc, artwork_state *art)
 	account_art = art;
 }
 
+void top_set_status_bar(bool on)
+{
+	bar_on = on;
+	top_detail_set_bar(on);
+	if (on)
+		top_status_invalidate();
+}
+
+void top_set_status(const status_sample *s)
+{
+	top_status_set(s);
+}
+
 void top_set_settings(top_settings_level level)
 {
 	settings_level = level;
@@ -107,10 +126,12 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 	top_mode mode = top_mode_in_settings(
 		top_mode_for(tab, phase, detail != NULL), settings_level);
 	bool mini = shows_mini(mode);
-	if (!drawn_valid || mode != drawn_mode || spinning != drawn_spinning ||
+	if (!drawn_valid || mode != drawn_mode || bar_on != drawn_bar_on ||
+	    spinning != drawn_spinning ||
 	    (spinning && spinner_step() != drawn_step) ||
 	    strip_on != drawn_strip_on || (strip_on && top_strip_dirty(&strip)) ||
-	    mini != drawn_mini || (mini && top_mini_dirty(art)))
+	    mini != drawn_mini || (mini && top_mini_dirty(art)) ||
+	    (bar_on && top_status_dirty()))
 		return true;
 	switch (mode) {
 	case TOP_NOW_CARD:
@@ -148,10 +169,10 @@ void top_draw(app_tab tab, artwork_state *art)
 	bool mini = shows_mini(mode);
 	switch (mode) {
 	case TOP_NOW_CARD:
-		top_now_draw_card(art);
+		top_now_draw_card(art, bar_on);
 		break;
 	case TOP_ART_BIG:
-		top_now_draw_big(art);
+		top_now_draw_big(art, bar_on);
 		break;
 	case TOP_DETAIL:
 		/* Under the strip, the two centred together (5.17). */
@@ -159,16 +180,16 @@ void top_draw(app_tab tab, artwork_state *art)
 		break;
 	case TOP_ABOUT:
 		if (account) {
-			top_about_draw(account, account_art);
+			top_about_draw(account, account_art, bar_on);
 			break;
 		}
 		logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);
 		break;
 	case TOP_DOWNLOADS:
-		view_downloads_draw_top(mini);
+		view_downloads_draw_top(mini, bar_on);
 		break;
 	case TOP_SETTINGS:
-		top_settings_draw(mini);
+		top_settings_draw(mini, bar_on);
 		break;
 	default:
 		logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);
@@ -183,11 +204,15 @@ void top_draw(app_tab tab, artwork_state *art)
 	if (mini)
 		top_mini_draw(art, mini_rect(mode), spinning ? spinner_step() : -1);
 	drawn_mini = mini;
+	/* Over everything but the spinner, which turns at the centre. */
+	if (bar_on)
+		top_status_draw();
 	/* Otherwise over whatever is below, on any tab. */
 	if (spinning && !mini)
 		ui_spinner(SCREEN_TOP_W / 2, SCREEN_H / 2, spinner_step());
 	drawn_spinning = spinning;
 	drawn_step = spinner_step();
 	drawn_mode = mode;
+	drawn_bar_on = bar_on;
 	drawn_valid = true;
 }
