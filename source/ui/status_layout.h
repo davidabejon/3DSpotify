@@ -14,8 +14,8 @@
  *   top_art_big          216      200   the big cover
  *   about_row_pitch       20       18   the credits' rows
  *
- * The bar itself, x 0..400 and y 0..20, with no fill of its own: what it
- * shows is centred on y 10, the icons at y 2..18. The console's group
+ * The bar itself, x 0..400 and y 0..20: a `capa` band with a `tinta` line
+ * at its foot. What it shows is centred on y 10, the icons at y 2..18. The console's group
  * (battery, clock, ...) is aligned right on x 388 (e3) and placed right to
  * left; the app's (sleep timer, downloads) left on x 12. e2 between
  * elements, e1 between an icon and its text. */
@@ -27,6 +27,9 @@
 #include <stdbool.h>
 
 #define STATUS_H 20
+/* The band (STYLES.md 5.22): a `capa` panel over y 0..19 and its 1 px
+ * `tinta` line at y 19, the bottom edge of a panel with no relief (5.1). */
+#define STATUS_LINE_Y (STATUS_H - OUTLINE_W)
 #define STATUS_CY (STATUS_H / 2)
 #define STATUS_ICON_Y ((STATUS_H - ICON_S) / 2)
 #define STATUS_RIGHT (SCREEN_TOP_W - SP_3)
@@ -40,10 +43,10 @@
 #define STATUS_BATTERY_FILL_Y 6
 #define STATUS_BATTERY_FILL_H 4
 /* Low, the battery and its percentage go in a chip (STYLES.md 5.22): e1
- * either side of them, y 1..19. */
+ * either side of them, y 1..18, a row of the band clear of its line. */
 #define STATUS_CHIP_PAD SP_1
 #define STATUS_CHIP_Y 1
-#define STATUS_CHIP_H (STATUS_H - 2 * STATUS_CHIP_Y)
+#define STATUS_CHIP_H (STATUS_LINE_Y - 2 * STATUS_CHIP_Y)
 
 /* An icon and, when `text_w` > 0, its text e1 after it: the sleep timer,
  * the downloads. */

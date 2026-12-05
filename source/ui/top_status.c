@@ -121,19 +121,21 @@ static void icon_text(icon_id id, int x, const C2D_Text *text, bool has_text)
 		        COL_TEXTO_2);
 }
 
-/* The bolt, the battery with its fill and the percentage; low, all of it
- * in a flat chip with a `tinta` outline and `tinta` content (5.17's
- * segment), `ambar` or `coral`. */
+/* The bolt, the battery with its fill and the percentage; the fill in
+ * `clorofila` while the charger is in, as the progress bar fills. Low, all
+ * of it in a flat chip with a `tinta` outline and `tinta` content (5.17's
+ * segment), `ambar` or `coral`: never with the charger. */
 static void draw_battery(int x, int w, status_battery cls, int pct_w)
 {
 	bool chip = cls == STATUS_BATTERY_LOW || cls == STATUS_BATTERY_CRITICAL;
 	u32 ink = COL_TEXTO, pct_ink = COL_TEXTO_2;
+	u32 fill_ink = current.adapter ? COL_CLOROFILA : COL_TEXTO;
 	if (chip) {
 		ui_rect r = { x, STATUS_CHIP_Y, w, STATUS_CHIP_H };
 		ui_fill(r, COL_TINTA);
 		ui_fill(ui_rect_inset(r, OUTLINE_W),
 		        cls == STATUS_BATTERY_CRITICAL ? COL_CORAL : COL_AMBAR);
-		ink = pct_ink = COL_TINTA;
+		ink = pct_ink = fill_ink = COL_TINTA;
 		x += STATUS_CHIP_PAD;
 	}
 	if (current.adapter) {
@@ -145,15 +147,38 @@ static void draw_battery(int x, int w, status_battery cls, int pct_w)
 	if (fill > 0)
 		ui_fill((ui_rect){ x + STATUS_BATTERY_FILL_X,
 		                   STATUS_ICON_Y + STATUS_BATTERY_FILL_Y, fill,
-		                   STATUS_BATTERY_FILL_H }, ink);
+		                   STATUS_BATTERY_FILL_H }, fill_ink);
 	x += ICON_S;
 	if (pct_w > 0)
 		ui_text(&pct_text, x + STATUS_ICON_GAP, STATUS_CY, TXT_META, pct_ink);
 }
 
+/* The fan whole in `texto_off` (it reads on `capa`, 2.6), its lit arcs in
+ * `texto` over it; with no connection, the fan struck through. */
+static void draw_wifi(status_wifi wifi, int x)
+{
+	if (wifi == STATUS_WIFI_OFF) {
+		icon(ICON_OFFLINE, x, COL_TEXTO);
+		return;
+	}
+	if (wifi != STATUS_WIFI_3)
+		icon(ICON_WIFI_3, x, COL_TEXTO_OFF);
+	icon(WIFI_ICON[wifi], x, COL_TEXTO);
+}
+
+/* A panel with no relief (5.1) across the top: `capa`, and its `tinta`
+ * edge at the foot, the side that meets the view. */
+static void draw_band(void)
+{
+	ui_fill((ui_rect){ 0, 0, SCREEN_TOP_W, STATUS_LINE_Y }, COL_CAPA);
+	ui_fill((ui_rect){ 0, STATUS_LINE_Y, SCREEN_TOP_W, OUTLINE_W },
+	        COL_TINTA);
+}
+
 void top_status_draw(void)
 {
 	ensure_parsed();
+	draw_band();
 
 	/* The console's group. */
 	int rw[R_COUNT] = { 0 }, rx[R_COUNT];
@@ -189,7 +214,7 @@ void top_status_draw(void)
 	if (rx[R_CLOCK] >= 0)
 		ui_text(&clock_text, rx[R_CLOCK], STATUS_CY, TXT_CUERPO, COL_TEXTO);
 	if (rx[R_WIFI] >= 0)
-		icon(WIFI_ICON[wifi], rx[R_WIFI], COL_TEXTO);
+		draw_wifi(wifi, rx[R_WIFI]);
 	if (rx[R_HEADSET] >= 0)
 		icon(ICON_HEADPHONES, rx[R_HEADSET], COL_TEXTO);
 	if (left_fits && lx[L_SLEEP] >= 0)

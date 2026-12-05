@@ -5066,6 +5066,12 @@ static void test_status_logic(void)
 	assert(STATUS_ICON_Y + STATUS_BATTERY_FILL_Y + STATUS_BATTERY_FILL_H <=
 	       STATUS_H);
 	assert(STATUS_CHIP_Y + STATUS_CHIP_H <= STATUS_H);
+	/* The band: its line at its foot, the chip and the icons a row clear
+	 * of it, and the view e1 below. */
+	assert(STATUS_LINE_Y == 19);
+	assert(STATUS_CHIP_Y + STATUS_CHIP_H < STATUS_LINE_Y);
+	assert(STATUS_ICON_Y + 16 < STATUS_LINE_Y);
+	assert(STATUS_LINE_Y + OUTLINE_W + SP_1 == top_card_y(true));
 
 	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
 	 * through whatever the strength; connected, its arcs, one at least

@@ -715,23 +715,28 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
 ```
  SUPERIOR (400×240), barra visible
  ┌──────────────────────────────────────────────────────────┐
- │ ☾ 12 min  ↓ 3                   🎧  ◠◠◠  21:47  ⚡▮▮▮▯ 87 % │ 0..20  barra (cy 10)
+ │▓☾ 12 min  ↓ 3▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓🎧  ◠◠◠  21:47  ⚡▮▮▮▯ 87 %▓│ 0..19  banda `capa` (cy 10)
+ │██████████████████████████████████████████████████████████│ 19     línea 1 px `tinta`
  │                                                          │ 20..24 e1
  │ ┌──────────┐  Título (t_titulo)                          │ 24..   contenido
 ```
 
-- Banda a todo el ancho, y 0..20 (`STATUS_H`), sin relleno propio: se ve el fondo o lo que
-  la vista dibuje debajo (el velo de la raíz de Ajustes, §7.8). Todo centrado en y 10; los
-  iconos de 16×16, en y 2..18.
+- Banda a todo el ancho, y 0..20 (`STATUS_H`): un panel no interactivo (§5.1), relleno
+  `capa` en y 0..19 y su borde de 1 px `tinta` en y 19, el lado que toca la vista. Sin
+  relieve ni sombra: no es un control. Es el reflejo de la barra de pestañas de la inferior
+  (§5.12) y de la barra de botones (§5.6), con la línea del lado contrario. Opaca: tapa el
+  fondo y el velo de la raíz de Ajustes (§7.8), y sobre ella valen las combinaciones de
+  `capa` (§2.6). Todo centrado en y 10; los iconos de 16×16, en y 2..18.
 - Grupo de la consola alineado a la derecha en x 388 (`e3`) y colocado de derecha a
   izquierda; `e2` entre elementos y `e1` entre un icono y su texto
   (`status_layout.h`).
 - Hora: `HH:MM` en 24 h, `t_cuerpo` · `texto`. Sale del reloj de la consola, que guarda la
   hora local: es la del menú HOME.
 - Batería, el elemento más a la derecha: el icono de la pila (contorno, `texto`) con un
-  relleno `texto` de 8 px como mucho (x 3..10, y 6..9 del icono) proporcional a la carga; a
-  `e1` a su derecha el porcentaje en `t_meta` · `texto_2` («87 %» en español, «87%» en
-  inglés), y con el cargador puesto el rayo a `e1` a su izquierda.
+  relleno de 8 px como mucho (x 3..10, y 6..9 del icono) proporcional a la carga, `texto`
+  o `clorofila` con el cargador puesto (como se llena la barra de progreso: el único acento
+  de la barra); a `e1` a su derecha el porcentaje en `t_meta` · `texto_2` («87 %» en
+  español, «87%» en inglés), y con el cargador puesto el rayo a `e1` a su izquierda.
   - El porcentaje sale del MCU (`mcu::HWC`), leído cada 10 s; si la consola no deja abrir
     ese servicio, solo la pila, con el nivel de `ptm` (0..5, cada segundo).
   - Estados:
@@ -739,12 +744,12 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
     | Estado | Con porcentaje / solo nivel | Aspecto |
     |--------|-----------------------------|---------|
     | Normal | > 20 % / nivel ≥ 2 | Pila y porcentaje sobre el fondo |
-    | Baja | ≤ 20 % / nivel 1, sin cargador | Pila y porcentaje en un chip plano `ambar` (y 1..19, `e1` a cada lado) con contorno 1 px `tinta` y contenido `tinta`, como un segmento de §5.17 |
+    | Baja | ≤ 20 % / nivel 1, sin cargador | Pila y porcentaje en un chip plano `ambar` (y 1..18, una fila libre sobre la línea; `e1` a cada lado) con contorno 1 px `tinta` y contenido `tinta`, como un segmento de §5.17 |
     | Crítica | ≤ 10 % / nivel 0, sin cargador | Igual, en `coral` |
     | Con cargador | cargando o llena | Rayo; nunca chip |
-- Wi-Fi, a la izquierda de la hora: un punto y de uno a tres arcos según la intensidad
-  (`osGetWifiStrength`), en `texto`. Los arcos apagados no se dibujan: `texto_off` solo vale
-  sobre `capa` (§2.6) y la barra no tiene relleno. Sin conexión (AC lo dice, una vez por
+- Wi-Fi, a la izquierda de la hora: el abanico entero (punto y tres arcos) en `texto_off` y,
+  encima, los arcos encendidos según la intensidad (`osGetWifiStrength`) en `texto`, como
+  se lee la señal en cualquier teléfono. Sin conexión (AC lo dice, una vez por
   segundo), el icono de Wi-Fi tachado. Con conexión y la intensidad a 0, un arco: la
   intensidad puede leerse 0 con la conexión arriba.
 - La barra dice si hay **radio**; la marca de la pestaña «Búsqueda» (§7.15), si hay

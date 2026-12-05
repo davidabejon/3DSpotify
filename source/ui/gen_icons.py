@@ -574,9 +574,9 @@ ICONS["CHARGING"] = [
     "................",
 ]
 
-# Wi-Fi signal: a dot and one to three arcs over it, by strength. The arcs
-# that are off are not drawn: `texto_off` only reads on `capa` (2.6), and
-# the bar has no fill.
+# Wi-Fi signal: a dot and one to three arcs over it, by strength. The bar
+# draws the whole fan (WIFI_3) in `texto_off` on its `capa` band, then the
+# lit arcs in `texto` over it.
 _WIFI_LAYERS = [
     # The dot and the smallest arc.
     [
