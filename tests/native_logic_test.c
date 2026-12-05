@@ -4997,6 +4997,14 @@ static void test_status_logic(void)
 	assert(right == x[2] + 16);
 	int none[2] = { 0, 0 };
 	assert(status_place_right(none, 2, STATUS_RIGHT, x) == STATUS_RIGHT);
+	/* Centred on 200: 30 + e2 + 16 = 54 wide, x 173..227. */
+	assert(status_group_w(w, 3) == 54 && status_group_w(none, 2) == 0);
+	int centre_left;
+	right = status_place_center(w, 3, SCREEN_TOP_W / 2, x, &centre_left);
+	assert(centre_left == 173 && x[0] == 173 && x[1] == -1);
+	assert(x[2] == 173 + 30 + SP_2 && right == 227);
+	assert(status_place_center(none, 2, 200, x, &centre_left) == 200 &&
+	       centre_left == 200);
 
 	/* The battery: unknown draws nothing. */
 	status_sample s = status_sample_none();
@@ -5005,7 +5013,7 @@ static void test_status_logic(void)
 	assert(status_battery_pct_shown(&s) == -1);
 	/* By level alone (no mcu::HWC): the fill at both ends and the
 	 * classes. */
-	static const int level_fill[] = { 0, 2, 3, 5, 6, 8 };
+	static const int level_fill[] = { 0, 1, 2, 4, 5, 6 };
 	for (int l = 0; l <= STATUS_LEVEL_MAX; l++) {
 		s.battery_level = l;
 		assert(status_battery_fill(&s) == level_fill[l]);
@@ -5017,8 +5025,8 @@ static void test_status_logic(void)
 	s.battery_level = 5;
 	static const struct { int pct, fill; status_battery cls; } pcts[] = {
 		{ 0, 0, STATUS_BATTERY_CRITICAL }, { 10, 1, STATUS_BATTERY_CRITICAL },
-		{ 11, 1, STATUS_BATTERY_LOW }, { 20, 2, STATUS_BATTERY_LOW },
-		{ 21, 2, STATUS_BATTERY_NORMAL }, { 100, 8, STATUS_BATTERY_NORMAL },
+		{ 11, 1, STATUS_BATTERY_LOW }, { 20, 1, STATUS_BATTERY_LOW },
+		{ 21, 1, STATUS_BATTERY_NORMAL }, { 100, 6, STATUS_BATTERY_NORMAL },
 	};
 	for (size_t i = 0; i < sizeof(pcts) / sizeof(pcts[0]); i++) {
 		s.battery_pct = pcts[i].pct;
@@ -5071,6 +5079,9 @@ static void test_status_logic(void)
 	assert(STATUS_LINE_Y == 19);
 	assert(STATUS_CHIP_Y + STATUS_CHIP_H < STATUS_LINE_Y);
 	assert(STATUS_ICON_Y + 16 < STATUS_LINE_Y);
+	/* The bar's icons draw within rows 3..12 of their box: y 5..14, 5 px
+	 * under the top and 4 over the line (gen_icons.py). */
+	assert(STATUS_ICON_Y + 3 == 5 && STATUS_LINE_Y - (STATUS_ICON_Y + 13) == 4);
 	assert(STATUS_LINE_Y + OUTLINE_W + SP_1 == top_card_y(true));
 
 	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
@@ -5130,18 +5141,25 @@ static void test_status_logic(void)
 	b.headset = true;
 	assert(!status_same(&a, &b));
 
-	/* The two groups in the worst case, with generous text widths (t_meta
-	 * about 7 px a character): the app's (moon + "60 min", downloads +
-	 * "999") stays e2 clear of the console's (headphones, Wi-Fi, "23:59",
-	 * a low battery's chip with "100 %"). */
-	int rw[4] = { status_battery_w(false, 5 * 7, true), 5 * 8, ICON_S,
-	              ICON_S }, rx[4];
-	int lw[2] = { status_icon_text_w(6 * 7), status_icon_text_w(3 * 7) };
-	int lx[2];
-	int right_start = status_place_right(rw, 4, STATUS_RIGHT, rx);
-	int left_end = status_place_left(lw, 2, STATUS_LEFT, lx);
-	assert(status_groups_clear(left_end, right_start));
-	assert(right_start > SCREEN_TOP_W / 2 && left_end < SCREEN_TOP_W / 2);
+	/* The three groups in the worst case, with generous text widths
+	 * (t_meta about 7 px a character): the centre (moon + "60 min",
+	 * downloads + "999") stays e2 clear of the left ("23:59", Wi-Fi,
+	 * headphones) and of the right (bolt, battery, "100 %"; wider than a
+	 * low battery's chip, which never has the bolt). */
+	assert(status_battery_w(true, 5 * 7, false) >
+	       status_battery_w(false, 5 * 7, true));
+	int lw[3] = { 5 * 8, ICON_S, ICON_S }, lx[3];
+	int cw[2] = { status_icon_text_w(6 * 7), status_icon_text_w(3 * 7) };
+	int cx[2], centre_start;
+	int battery_w = status_battery_w(true, 5 * 7, false), battery_x;
+	int left_end = status_place_left(lw, 3, STATUS_LEFT, lx);
+	int centre_end = status_place_center(cw, 2, SCREEN_TOP_W / 2, cx,
+	                                     &centre_start);
+	int right_start = status_place_right(&battery_w, 1, STATUS_RIGHT,
+	                                     &battery_x);
+	assert(battery_x == right_start && battery_x + battery_w == 388);
+	assert(status_groups_clear(left_end, centre_start));
+	assert(status_groups_clear(centre_end, right_start));
 	assert(status_icon_text_w(0) == ICON_S);
 	assert(status_icon_text_w(20) == ICON_S + SP_1 + 20);
 	assert(!status_groups_clear(200, 205) && status_groups_clear(200, 208));

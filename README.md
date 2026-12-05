@@ -148,10 +148,10 @@ icon:
 
 ### Top screen
 
-- A status bar across the top shows the time, the battery (its level, the percentage
-  when the console gives it, a bolt while charging, amber then red when it runs low) and
-  the Wi-Fi signal; headphones when they are in; and, on the left, the sleep timer's
-  minutes left and how many downloads are waiting. Everything else moves down under it.
+- A status bar across the top shows, on the left, the time, the Wi-Fi signal and
+  headphones when they are in; in the middle, the sleep timer's minutes left and how many
+  downloads are waiting; and on the right the battery (its level, the percentage when the
+  console gives it, a bolt while charging, amber then red when it runs low). Everything else moves down under it.
   Turn it off in **Settings → General → Status bar** and the top screen is as it was.
 - With nothing playing, or after a playback error, every tab shows the logo.
 - While a track loads, plays (paused too) or has just finished, **Home** and

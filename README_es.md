@@ -151,10 +151,11 @@ pestañas, cada una con su icono:
 
 ### Pantalla superior
 
-- Una barra de estado arriba muestra la hora, la batería (su nivel, el porcentaje cuando
-  la consola lo da, un rayo mientras carga, ámbar y luego rojo cuando queda poca) y la
-  señal del Wi-Fi; los auriculares cuando están puestos; y, a la izquierda, los minutos
-  que le quedan al temporizador de apagado y cuántas descargas esperan. Todo lo demás baja
+- Una barra de estado arriba muestra a la izquierda la hora, la señal del Wi-Fi y los
+  auriculares cuando están puestos; en el centro, los minutos que le quedan al
+  temporizador de apagado y cuántas descargas esperan; y a la derecha la batería (su
+  nivel, el porcentaje cuando la consola lo da, un rayo mientras carga, ámbar y luego rojo
+  cuando queda poca). Todo lo demás baja
   bajo ella. Se quita en **Ajustes → General → Barra de estado** y la pantalla superior
   queda como antes.
 - Sin nada sonando, o tras un error de reproducción, todas las pestañas

@@ -15,9 +15,10 @@
  *   about_row_pitch       20       18   the credits' rows
  *
  * The bar itself, x 0..400 and y 0..20: a `capa` band with a `tinta` line
- * at its foot. What it shows is centred on y 10, the icons at y 2..18. The console's group
- * (battery, clock, ...) is aligned right on x 388 (e3) and placed right to
- * left; the app's (sleep timer, downloads) left on x 12. e2 between
+ * at its foot. What it shows is centred on y 10; the icons' boxes take
+ * y 2..18 and what they draw y 5..14. Three groups: the clock, the Wi-Fi
+ * and the headphones from x 12 (e3) rightwards; the battery aligned right
+ * on x 388; the sleep timer and the downloads centred on x 200. e2 between
  * elements, e1 between an icon and its text. */
 #ifndef STATUS_LAYOUT_H
 #define STATUS_LAYOUT_H
@@ -37,9 +38,9 @@
 #define STATUS_GAP SP_2
 #define STATUS_ICON_GAP SP_1
 
-/* The battery's fill, inside ICON_BATTERY's outline (gen_icons.py): x 3..10
+/* The battery's fill, inside ICON_BATTERY's outline (gen_icons.py): x 4..9
  * and y 6..9 of the icon, STATUS_BATTERY_FILL_W wide when full. */
-#define STATUS_BATTERY_FILL_X 3
+#define STATUS_BATTERY_FILL_X 4
 #define STATUS_BATTERY_FILL_Y 6
 #define STATUS_BATTERY_FILL_H 4
 /* Low, the battery and its percentage go in a chip (STYLES.md 5.22): e1
@@ -55,8 +56,9 @@ static inline int status_icon_text_w(int text_w)
 	return ICON_S + (text_w > 0 ? STATUS_ICON_GAP + text_w : 0);
 }
 
-/* Whether the app's group, ending at `left_end`, keeps e2 clear of the
- * console's, starting at `right_start`: if not, it is left out. */
+/* Whether a group ending at `left_end` keeps e2 clear of the next one,
+ * starting at `right_start`: if the centre group does not, it is left
+ * out. */
 static inline bool status_groups_clear(int left_end, int right_start)
 {
 	return left_end + STATUS_GAP <= right_start;
@@ -104,6 +106,27 @@ static inline int status_place_left(const int *w, int n, int left, int *x)
 		at = right + STATUS_GAP;
 	}
 	return right;
+}
+
+/* How wide `n` elements are placed in a row: their widths and e2 between
+ * those shown (0 with none). */
+static inline int status_group_w(const int *w, int n)
+{
+	int total = 0;
+	for (int i = 0; i < n; i++)
+		if (w[i] > 0)
+			total += (total > 0 ? STATUS_GAP : 0) + w[i];
+	return total;
+}
+
+/* The same centred on `cx` (an odd leftover pixel goes right); its left
+ * edge in `*left`. Returns the right edge (`cx` for both with none). */
+static inline int status_place_center(const int *w, int n, int cx, int *x,
+                                      int *left)
+{
+	*left = cx - status_group_w(w, n) / 2;
+	int right = status_place_left(w, n, *left, x);
+	return status_group_w(w, n) > 0 ? right : cx;
 }
 
 static inline int top_card_y(bool bar)

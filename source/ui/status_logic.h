@@ -34,7 +34,7 @@ typedef enum {
 #define STATUS_LEVEL_MAX 5
 
 /* The fill inside the battery icon, in whole pixels (status_layout.h). */
-#define STATUS_BATTERY_FILL_W 8
+#define STATUS_BATTERY_FILL_W 6
 
 /* The Wi-Fi's icon: the fan struck through without a connection, else one
  * to three arcs. */

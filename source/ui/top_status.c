@@ -13,13 +13,13 @@
 
 #define TEXT_GLYPHS 48
 
-/* The console's group, right to left from x 388; the app's, left to right
- * from x 12. */
-enum { R_BATTERY, R_CLOCK, R_WIFI, R_HEADSET, R_COUNT };
-enum { L_SLEEP, L_DOWNLOADS, L_COUNT };
+/* Left to right from x 12: the clock, the Wi-Fi, the headphones. Centred:
+ * the sleep timer, the downloads. The battery alone on the right. */
+enum { L_CLOCK, L_WIFI, L_HEADSET, L_COUNT };
+enum { C_SLEEP, C_DOWNLOADS, C_COUNT };
 
 static const icon_id WIFI_ICON[] = {
-	[STATUS_WIFI_OFF] = ICON_OFFLINE,
+	[STATUS_WIFI_OFF] = ICON_BAR_OFFLINE,
 	[STATUS_WIFI_1] = ICON_WIFI_1,
 	[STATUS_WIFI_2] = ICON_WIFI_2,
 	[STATUS_WIFI_3] = ICON_WIFI_3,
@@ -158,7 +158,7 @@ static void draw_battery(int x, int w, status_battery cls, int pct_w)
 static void draw_wifi(status_wifi wifi, int x)
 {
 	if (wifi == STATUS_WIFI_OFF) {
-		icon(ICON_OFFLINE, x, COL_TEXTO);
+		icon(ICON_BAR_OFFLINE, x, COL_TEXTO);
 		return;
 	}
 	if (wifi != STATUS_WIFI_3)
@@ -180,47 +180,56 @@ void top_status_draw(void)
 	ensure_parsed();
 	draw_band();
 
-	/* The console's group. */
-	int rw[R_COUNT] = { 0 }, rx[R_COUNT];
+	/* Left: the clock, the Wi-Fi, the headphones. */
+	int lw[L_COUNT] = { 0 }, lx[L_COUNT];
+	if (current.hour >= 0)
+		lw[L_CLOCK] = text_w(&clock_text, TXT_CUERPO);
+	status_wifi wifi = status_wifi_icon(&current);
+	if (wifi != STATUS_WIFI_NONE)
+		lw[L_WIFI] = ICON_S;
+	if (current.headset)
+		lw[L_HEADSET] = ICON_S;
+	int left_end = status_place_left(lw, L_COUNT, STATUS_LEFT, lx);
+
+	/* Right: the battery. */
 	status_battery cls = status_battery_class(&current);
 	int pct_w = status_battery_pct_shown(&current) >= 0
 	            ? text_w(&pct_text, TXT_META) : 0;
+	int battery_w = 0, battery_x;
 	if (cls != STATUS_BATTERY_NONE)
-		rw[R_BATTERY] = status_battery_w(current.adapter, pct_w,
-		                                 cls == STATUS_BATTERY_LOW ||
-		                                 cls == STATUS_BATTERY_CRITICAL);
-	if (current.hour >= 0)
-		rw[R_CLOCK] = text_w(&clock_text, TXT_CUERPO);
-	status_wifi wifi = status_wifi_icon(&current);
-	if (wifi != STATUS_WIFI_NONE)
-		rw[R_WIFI] = ICON_S;
-	if (current.headset)
-		rw[R_HEADSET] = ICON_S;
-	int right_start = status_place_right(rw, R_COUNT, STATUS_RIGHT, rx);
+		battery_w = status_battery_w(current.adapter, pct_w,
+		                             cls == STATUS_BATTERY_LOW ||
+		                             cls == STATUS_BATTERY_CRITICAL);
+	int right_start = status_place_right(&battery_w, 1, STATUS_RIGHT,
+	                                     &battery_x);
 
-	/* The app's: the moon alone at the end of the track. */
-	int lw[L_COUNT] = { 0 }, lx[L_COUNT];
+	/* Centre: the moon alone at the end of the track; left out when it
+	 * would come within e2 of either side. */
+	int cw[C_COUNT] = { 0 }, cx[C_COUNT], centre_start;
 	int sleep_w = current.sleep > 0 ? text_w(&sleep_text, TXT_META) : 0;
 	int dl_w = current.downloads > 0 ? text_w(&downloads_text, TXT_META) : 0;
 	if (current.sleep >= STATUS_SLEEP_TRACK)
-		lw[L_SLEEP] = status_icon_text_w(sleep_w);
+		cw[C_SLEEP] = status_icon_text_w(sleep_w);
 	if (current.downloads > 0)
-		lw[L_DOWNLOADS] = status_icon_text_w(dl_w);
-	int left_end = status_place_left(lw, L_COUNT, STATUS_LEFT, lx);
-	bool left_fits = status_groups_clear(left_end, right_start);
+		cw[C_DOWNLOADS] = status_icon_text_w(dl_w);
+	int centre_end = status_place_center(cw, C_COUNT, SCREEN_TOP_W / 2, cx,
+	                                     &centre_start);
+	bool centre_fits = status_groups_clear(left_end, centre_start) &&
+	                   status_groups_clear(centre_end, right_start);
 
-	if (rx[R_BATTERY] >= 0)
-		draw_battery(rx[R_BATTERY], rw[R_BATTERY], cls, pct_w);
-	if (rx[R_CLOCK] >= 0)
-		ui_text(&clock_text, rx[R_CLOCK], STATUS_CY, TXT_CUERPO, COL_TEXTO);
-	if (rx[R_WIFI] >= 0)
-		draw_wifi(wifi, rx[R_WIFI]);
-	if (rx[R_HEADSET] >= 0)
-		icon(ICON_HEADPHONES, rx[R_HEADSET], COL_TEXTO);
-	if (left_fits && lx[L_SLEEP] >= 0)
-		icon_text(ICON_SLEEP, lx[L_SLEEP], &sleep_text, sleep_w > 0);
-	if (left_fits && lx[L_DOWNLOADS] >= 0)
-		icon_text(ICON_DOWNLOAD, lx[L_DOWNLOADS], &downloads_text, dl_w > 0);
+	if (lx[L_CLOCK] >= 0)
+		ui_text(&clock_text, lx[L_CLOCK], STATUS_CY, TXT_CUERPO, COL_TEXTO);
+	if (lx[L_WIFI] >= 0)
+		draw_wifi(wifi, lx[L_WIFI]);
+	if (lx[L_HEADSET] >= 0)
+		icon(ICON_HEADPHONES, lx[L_HEADSET], COL_TEXTO);
+	if (battery_x >= 0)
+		draw_battery(battery_x, battery_w, cls, pct_w);
+	if (centre_fits && cx[C_SLEEP] >= 0)
+		icon_text(ICON_SLEEP, cx[C_SLEEP], &sleep_text, sleep_w > 0);
+	if (centre_fits && cx[C_DOWNLOADS] >= 0)
+		icon_text(ICON_BAR_DOWNLOAD, cx[C_DOWNLOADS], &downloads_text,
+		          dl_w > 0);
 
 	drawn = current;
 	drawn_lang = lang_get();
