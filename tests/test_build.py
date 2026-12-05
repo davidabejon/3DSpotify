@@ -366,6 +366,18 @@ class BuildTests(unittest.TestCase):
         spec.loader.exec_module(gen_icons)
         self.assertTrue(gen_icons.is_current(),
                         "run source/ui/gen_icons.py")
+        # The status bar places the bolt by the columns it draws, and the
+        # battery's outline starts a column into its box (status_layout.h).
+        layout = (ui_dir / "status_layout.h").read_text(encoding="utf-8")
+        bolt_cols = [c for row in gen_icons.ICONS["CHARGING"]
+                     for c, px in enumerate(row) if px == "#"]
+        self.assertIn(f"#define STATUS_BOLT_X {min(bolt_cols)}\n", layout)
+        self.assertIn("#define STATUS_BOLT_W "
+                      f"{max(bolt_cols) - min(bolt_cols) + 1}\n", layout)
+        self.assertTrue(all(row[0] == "." and row[1] in ".#"
+                            for row in gen_icons.ICONS["BATTERY"]))
+        self.assertIn("#", "".join(row[1] for row in
+                                   gen_icons.ICONS["BATTERY"]))
         self.assertIn("icons_init();", app)
         self.assertLess(app.index("icons_exit();", app.index("done:")),
                         app.index("ui_exit();", app.index("done:")))

@@ -740,8 +740,9 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
 - Batería, sola a la derecha: el icono de la pila (contorno, `texto`) con un
   relleno de 6 px como mucho (x 4..9, y 6..9 del icono) proporcional a la carga, `texto`
   o `clorofila` con el cargador puesto (como se llena la barra de progreso: el único acento
-  de la barra); a `e1` a su derecha el porcentaje en `t_meta` · `texto_2` («87 %» en
-  español, «87%» en inglés), y con el cargador puesto el rayo a `e1` a su izquierda.
+  de la barra); a `e1` a su derecha el porcentaje en `t_meta` · `texto` («87 %» en
+  español, «87%» en inglés), y con el cargador puesto el rayo pegado a su izquierda, a
+  2 px del contorno (se coloca por las columnas que dibuja, no por su caja).
   - El porcentaje sale del MCU (`mcu::HWC`), leído cada 10 s; si la consola no deja abrir
     ese servicio, solo la pila, con el nivel de `ptm` (0..5, cada segundo).
   - Estados:
@@ -763,10 +764,10 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
 - Auriculares, tras el Wi-Fi: su icono en `texto` mientras
   están puestos.
 - Grupo del centro, colocado de izquierda a derecha y centrado en x 200:
-  - Temporizador de apagado (§7.8): la luna y los minutos que quedan, `t_meta` · `texto_2`
+  - Temporizador de apagado (§7.8): la luna y los minutos que quedan, `t_meta` · `texto`
     («12 min»), los mismos que dice su fila; con «Al acabar la canción», la luna sola.
   - Descargas: la flecha de descargar y el número de las que esperan (en cola o en curso),
-    `t_meta` · `texto_2`. Sin ninguna, nada.
+    `t_meta` · `texto`. Sin ninguna, nada.
   - En el peor caso ocupa x 145..256; la izquierda llega a x 100 y la batería empieza en
     x 313: no se tocan. Si algún día quedara a menos de `e2` de un lado, el grupo del
     centro no se dibuja.

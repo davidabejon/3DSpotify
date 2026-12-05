@@ -5067,7 +5067,8 @@ static void test_status_logic(void)
 	/* The battery element: icon, bolt e1 before it, percentage e1 after,
 	 * chip padding; worst case well inside half the screen. */
 	assert(status_battery_w(false, 0, false) == ICON_S);
-	assert(status_battery_w(true, 0, false) == 2 * ICON_S + SP_1);
+	assert(status_battery_w(true, 0, false) == ICON_S + STATUS_BOLT_W + 1);
+	assert(STATUS_BOLT_X + STATUS_BOLT_W <= ICON_S);
 	assert(status_battery_w(false, 24, false) == ICON_S + SP_1 + 24);
 	assert(status_battery_w(false, 24, true) == ICON_S + SP_1 + 24 + 2 * SP_1);
 	assert(STATUS_BATTERY_FILL_X + STATUS_BATTERY_FILL_W <= ICON_S - 2 - 2);

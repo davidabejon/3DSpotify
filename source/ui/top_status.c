@@ -112,13 +112,14 @@ static void icon(icon_id id, int x, u32 ink)
 	ui_icon(&img, x, STATUS_ICON_Y, ink);
 }
 
-/* An icon and its t_meta text e1 after it, if any. */
+/* An icon and its t_meta text e1 after it, if any; both in `texto`, as
+ * the clock. */
 static void icon_text(icon_id id, int x, const C2D_Text *text, bool has_text)
 {
 	icon(id, x, COL_TEXTO);
 	if (has_text)
 		ui_text(text, x + ICON_S + STATUS_ICON_GAP, STATUS_CY, TXT_META,
-		        COL_TEXTO_2);
+		        COL_TEXTO);
 }
 
 /* The bolt, the battery with its fill and the percentage; the fill in
@@ -128,7 +129,7 @@ static void icon_text(icon_id id, int x, const C2D_Text *text, bool has_text)
 static void draw_battery(int x, int w, status_battery cls, int pct_w)
 {
 	bool chip = cls == STATUS_BATTERY_LOW || cls == STATUS_BATTERY_CRITICAL;
-	u32 ink = COL_TEXTO, pct_ink = COL_TEXTO_2;
+	u32 ink = COL_TEXTO, pct_ink = COL_TEXTO;
 	u32 fill_ink = current.adapter ? COL_CLOROFILA : COL_TEXTO;
 	if (chip) {
 		ui_rect r = { x, STATUS_CHIP_Y, w, STATUS_CHIP_H };
@@ -139,8 +140,8 @@ static void draw_battery(int x, int w, status_battery cls, int pct_w)
 		x += STATUS_CHIP_PAD;
 	}
 	if (current.adapter) {
-		icon(ICON_CHARGING, x, ink);
-		x += ICON_S + STATUS_ICON_GAP;
+		icon(ICON_CHARGING, x - STATUS_BOLT_X, ink);
+		x += STATUS_BOLT_ADVANCE;
 	}
 	icon(ICON_BATTERY, x, ink);
 	int fill = status_battery_fill(&current);

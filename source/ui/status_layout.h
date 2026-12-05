@@ -43,6 +43,12 @@
 #define STATUS_BATTERY_FILL_X 4
 #define STATUS_BATTERY_FILL_Y 6
 #define STATUS_BATTERY_FILL_H 4
+/* The bolt draws only columns 4..11 of its box (gen_icons.py), so it is
+ * placed by them; the battery 1 px after, its outline a column into its
+ * own box: 2 px between the two. */
+#define STATUS_BOLT_X 4
+#define STATUS_BOLT_W 8
+#define STATUS_BOLT_ADVANCE (STATUS_BOLT_W + 1)
 /* Low, the battery and its percentage go in a chip (STYLES.md 5.22): e1
  * either side of them, y 1..18, a row of the band clear of its line. */
 #define STATUS_CHIP_PAD SP_1
@@ -64,13 +70,13 @@ static inline bool status_groups_clear(int left_end, int right_start)
 	return left_end + STATUS_GAP <= right_start;
 }
 
-/* The battery element: the bolt with the charger in, e1 before the
- * battery; the battery; its percentage e1 after it when `pct_w` > 0; and
+/* The battery element: the bolt with the charger in, 2 px before the
+ * battery (STATUS_BOLT_ADVANCE); the battery; its percentage e1 after it when `pct_w` > 0; and
  * the chip's padding around them when low. */
 static inline int status_battery_w(bool bolt, int pct_w, bool chip)
 {
 	return (chip ? 2 * STATUS_CHIP_PAD : 0) +
-	       (bolt ? ICON_S + STATUS_ICON_GAP : 0) + ICON_S +
+	       (bolt ? STATUS_BOLT_ADVANCE : 0) + ICON_S +
 	       (pct_w > 0 ? STATUS_ICON_GAP + pct_w : 0);
 }
 
