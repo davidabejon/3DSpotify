@@ -17,8 +17,10 @@ directamente a Spotify por HTTPS.
 > consola o tu configuración. Afecta igual a todos los clientes basados en
 > librespot; consulta
 > [librespot#1649](https://github.com/librespot-org/librespot/issues/1649).
-> Todavía no se conoce ninguna solución. Estoy trabajando para solucionarlo
-> o, al menos, encontrar una alternativa para las cuentas afectadas.
+> No se puede solucionar desde la app, porque depende del servicio de
+> Spotify. En el futuro, 3DSpotify también servirá como mando a distancia de
+> tu sesión de Spotify en otro dispositivo, y eso funcionará con todas las
+> cuentas.
 
 <div style="display: flex; gap: 10px">
   <img src="assets/playing.png" alt="Now playing" width="350">

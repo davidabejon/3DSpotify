@@ -17,8 +17,9 @@ Spotify over HTTPS.
 > This is a Spotify-side restriction, not a bug in 3DSpotify or a problem with
 > your console or setup. It affects all librespot-based clients the same way;
 > see [librespot#1649](https://github.com/librespot-org/librespot/issues/1649).
-> No workaround is known yet. I am working on a fix, or at least an
-> alternative for affected accounts.
+> It can't be fixed from the app, since it depends on Spotify's service. In
+> the future, 3DSpotify will also work as a remote control for your Spotify
+> session on another device, and that will work with every account.
 
 <div style="display: flex; gap: 10px">
   <img src="assets/playing.png" alt="Now playing" width="350">
