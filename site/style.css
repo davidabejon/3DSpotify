@@ -497,6 +497,38 @@ main > .wrap:first-child {
 	}
 }
 
+/* Capturas reales: dos figuras en panel, a su tamaño como mucho. */
+
+#capturas {
+	margin-top: 3rem;
+}
+
+.captura {
+	display: grid;
+	gap: var(--e3);
+	align-content: start;
+	justify-items: center;
+	margin: 0;
+}
+
+.captura img {
+	width: 100%;
+	max-width: 584px;
+	height: auto;
+}
+
+.captura figcaption {
+	font-size: var(--t-meta);
+	color: var(--texto-2);
+	text-align: center;
+	max-width: 48ch;
+}
+
+/* Los dos formatos, bajo el QR en la misma sección de instalación. */
+.instalacion {
+	margin-top: calc(var(--e6) * 2);
+}
+
 /* QR (§5.13) */
 
 .qr {
@@ -630,11 +662,20 @@ main > .wrap:first-child {
 	height: calc(16 * var(--u));
 }
 
+.pantalla .icon--2x {
+	width: calc(32 * var(--u));
+	height: calc(32 * var(--u));
+}
+
 /* Escalas de texto dentro de la maqueta: escala C2D × 24 px. */
 .m-titulo { font-size: calc(18 * var(--u)); font-weight: 600; }
 .m-cabeza { font-size: calc(14.4 * var(--u)); font-weight: 600; }
 .m-cuerpo { font-size: calc(12 * var(--u)); }
 .m-meta   { font-size: calc(10.8 * var(--u)); color: var(--texto-2); }
+
+.m-texto-2 { color: var(--texto-2); }
+.m-clorofila { color: var(--clorofila); }
+.pantalla .m-lima { color: var(--lima); }
 
 .m-abs { position: absolute; }
 
@@ -645,7 +686,7 @@ main > .wrap:first-child {
 	text-overflow: ellipsis;
 }
 
-/* Logotipo 1:1 (sin JS). */
+/* Logotipo 1:1 (también sin JS). */
 .m-logo {
 	left: calc(72 * var(--u));
 	top: calc(56 * var(--u));
@@ -654,8 +695,15 @@ main > .wrap:first-child {
 	image-rendering: pixelated;
 }
 
+/* Raíz de Ajustes: velo `sombra` al 80 % sobre el fondo y el logo. */
+.m-velo {
+	inset: 0;
+	background: var(--sombra);
+	opacity: 0.8;
+}
+
 /* Carátulas de ejemplo: colores planos, sin imágenes reales.
- * Bloques en % para que valgan a 216, 160 y 33 px. */
+ * Bloques en % para que valgan a cualquier tamaño. */
 .m-cover {
 	position: absolute;
 	overflow: hidden;
@@ -694,8 +742,18 @@ main > .wrap:first-child {
 	border: var(--outline-w) solid var(--tinta);
 }
 
+/* Sin imagen: capa_alta con un icono centrado (nota, corazón, flecha). */
+.m-cover--icono {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--capa-alta);
+	color: var(--texto-2);
+}
+
 .m-cover--ficha,
-.m-cover--grande {
+.m-cover--grande,
+.m-cover--card {
 	box-shadow: calc(3 * var(--u)) calc(3 * var(--u)) 0 var(--sombra);
 }
 
@@ -706,11 +764,13 @@ main > .wrap:first-child {
 	height: calc(160 * var(--u));
 }
 
-.m-cover--grande {
-	left: calc(92 * var(--u));
-	top: calc(12 * var(--u));
-	width: calc(216 * var(--u));
-	height: calc(216 * var(--u));
+.m-cover--card {
+	inset: 0;
+}
+
+.m-cover--card .icon {
+	width: calc(32 * var(--u));
+	height: calc(32 * var(--u));
 }
 
 .m-cover--mini {
@@ -720,23 +780,98 @@ main > .wrap:first-child {
 	height: calc(33 * var(--u));
 }
 
-/* Superior: ficha de lo que suena (§7.5). */
+.m-cover--mini2 {
+	left: calc(4 * var(--u));
+	top: calc(4 * var(--u));
+	width: calc(32 * var(--u));
+	height: calc(32 * var(--u));
+}
+
+.m-cover--tesela {
+	left: calc(3 * var(--u));
+	top: calc(3 * var(--u));
+	width: calc(24 * var(--u));
+	height: calc(24 * var(--u));
+}
+
+/* Superior: barra de estado (§5.22). */
+.m-estado {
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: calc(20 * var(--u));
+	background: var(--capa);
+	border-bottom: var(--outline-w) solid var(--tinta);
+	z-index: 2;
+}
+
+.m-estado > span {
+	position: absolute;
+	top: 0;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	gap: calc(8 * var(--u));
+}
+
+.m-estado .m-meta { color: var(--texto); }
+
+.m-estado__izq { left: calc(12 * var(--u)); }
+.m-estado__centro { left: 50%; transform: translateX(-50%); }
+.m-estado__der { right: calc(12 * var(--u)); gap: calc(4 * var(--u)) !important; }
+
+.m-estado__par {
+	display: flex;
+	align-items: center;
+	gap: calc(4 * var(--u));
+}
+
+.m-pila {
+	position: relative;
+	display: block;
+	width: calc(16 * var(--u));
+	height: calc(16 * var(--u));
+}
+
+/* Relleno de la pila: x 4..9, y 6..9 del icono, proporcional a la carga. */
+.m-pila i {
+	position: absolute;
+	left: calc(4 * var(--u));
+	top: calc(6 * var(--u));
+	width: calc(5 * var(--u));
+	height: calc(4 * var(--u));
+	background: var(--texto);
+}
+
+/* Ficha de lo que suena (§7.5) y de detalle (§7.12). */
 .m-ficha {
-	left: calc(188 * var(--u));
-	top: calc(16 * var(--u));
-	width: calc(200 * var(--u));
 	display: grid;
 	gap: calc(4 * var(--u));
+	align-content: start;
+	overflow: hidden;
+}
+
+.m-ficha--centro {
+	align-content: center;
 }
 
 .m-ficha .m-cuerpo {
 	color: var(--texto-2);
 }
 
+.m-bio {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 5;
+	overflow: hidden;
+	margin-top: calc(4 * var(--u));
+}
+
+.m-bio--corta { -webkit-line-clamp: 3; }
+
 .m-progreso-sup {
 	left: calc(12 * var(--u));
 	right: calc(12 * var(--u));
-	top: calc(196 * var(--u));
 }
 
 .m-tiempos {
@@ -744,6 +879,121 @@ main > .wrap:first-child {
 	justify-content: space-between;
 	margin-bottom: calc(4 * var(--u));
 }
+
+/* Franja de tipos de la búsqueda (§5.17): no es un control. */
+.m-franja {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: calc(4 * var(--u));
+	background: var(--capa);
+	border: var(--outline-w) solid var(--tinta);
+}
+
+.m-franja .m-meta { color: var(--texto); }
+
+.m-franja--activa {
+	background: var(--clorofila);
+	color: var(--tinta);
+	box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--musgo);
+}
+
+.m-franja--activa .m-meta { color: var(--tinta); }
+
+/* Mini reproductor (§5.18): no es un control. */
+.m-mini {
+	background: var(--capa);
+	border: var(--outline-w) solid var(--tinta);
+}
+
+.m-mini__titulo,
+.m-mini__artista {
+	position: absolute;
+	left: calc(43 * var(--u));
+	width: calc(124 * var(--u));
+}
+
+.m-mini__titulo { top: calc(4 * var(--u)); }
+.m-mini__artista { top: calc(20 * var(--u)); }
+
+.m-mini__icono {
+	position: absolute;
+	left: calc(175 * var(--u));
+	top: calc(11 * var(--u));
+}
+
+.m-mini__banda {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: calc(2 * var(--u));
+	background: var(--capa-alta);
+}
+
+.m-mini__banda i {
+	display: block;
+	height: 100%;
+	background: var(--clorofila);
+}
+
+/* Superior de Ajustes: cuenta y créditos (§7.8). */
+.m-cuenta {
+	display: flex;
+	align-items: center;
+	gap: calc(12 * var(--u));
+	padding: 0 calc(8 * var(--u));
+	background: var(--capa);
+	border: var(--outline-w) solid var(--tinta);
+}
+
+.m-cuenta__txt {
+	display: grid;
+	gap: calc(2 * var(--u));
+	min-width: 0;
+}
+
+.m-credito {
+	display: grid;
+	grid-template-columns: calc(88 * var(--u)) 1fr;
+	align-items: center;
+	gap: calc(4 * var(--u));
+}
+
+.m-regla {
+	display: block;
+	height: var(--outline-w);
+	background: var(--capa-luz);
+}
+
+.m-aviso-marca { line-height: 1.3; }
+
+/* Superior de una página de Ajustes (§7.8). */
+.m-panel-sup {
+	display: flex;
+	flex-direction: column;
+	gap: calc(4 * var(--u));
+	padding: calc(12 * var(--u)) calc(12 * var(--u)) calc(8 * var(--u));
+	background: var(--capa);
+	border: var(--outline-w) solid var(--tinta);
+	overflow: hidden;
+}
+
+.m-panel-sup .m-regla {
+	margin: calc(4 * var(--u)) 0;
+	flex: none;
+}
+
+.m-desc {
+	color: var(--texto-2);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	overflow: hidden;
+	margin-top: calc(4 * var(--u));
+}
+
+.m-desc--corta { -webkit-line-clamp: 3; }
 
 /* Barras de progreso (§5.4) y volumen (§5.5). */
 .m-barra {
@@ -784,6 +1034,8 @@ main > .wrap:first-child {
 	-webkit-appearance: none;
 	margin: 0;
 	padding: 0;
+	border: 0;
+	background: none;
 	font: inherit;
 	line-height: 1.2;
 	color: var(--texto);
@@ -801,6 +1053,7 @@ main > .wrap:first-child {
 	height: calc(32 * var(--u));
 	display: flex;
 	align-items: flex-start;
+	z-index: 1;
 }
 
 .pantalla .m-pestana {
@@ -852,6 +1105,7 @@ main > .wrap:first-child {
 		inset 0 calc(2 * var(--u)) 0 var(--banda-clara),
 		inset 0 calc(-2 * var(--u)) 0 var(--banda-oscura),
 		calc(2 * var(--u)) calc(2 * var(--u)) 0 var(--sombra);
+	min-width: 0;
 }
 
 .pantalla .m-boton--primario {
@@ -860,6 +1114,12 @@ main > .wrap:first-child {
 	--banda-oscura: var(--musgo);
 	--relleno-pulsado: var(--musgo);
 	color: var(--tinta);
+}
+
+/* Foco con la cruceta (§6.2): borde lima por fuera. */
+.pantalla .m-boton--foco {
+	outline: calc(2 * var(--u)) solid var(--lima);
+	outline-offset: calc(1 * var(--u));
 }
 
 .pantalla .m-boton.is-pressed {
@@ -886,30 +1146,51 @@ main > .wrap:first-child {
 	justify-content: flex-start;
 }
 
+.pantalla .m-boton--centro {
+	justify-content: center;
+}
+
+.pantalla .m-atras {
+	padding: 0;
+}
+
 /* Reproductor (§7.5). */
-.m-cabeza-rep {
-	left: calc(8 * var(--u));
-	right: calc(8 * var(--u));
-	top: calc(40 * var(--u));
-	display: grid;
-	gap: calc(2 * var(--u));
-}
-
-.m-fila {
+.pantalla .m-enlace {
 	display: flex;
-	justify-content: space-between;
-	align-items: baseline;
-	gap: calc(8 * var(--u));
+	align-items: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
-.m-fila .m-meta {
-	flex: none;
+.pantalla .m-enlace.m-texto-2 { color: var(--texto-2); }
+
+/* Enlace pulsado (§5.14): lima y subrayado. */
+.pantalla .m-enlace.is-pressed {
+	color: var(--lima);
+	text-decoration: underline;
+	text-underline-offset: calc(2 * var(--u));
 }
+
+.m-pos {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+}
+
+.pantalla .m-icono-dl {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.pantalla .m-icono-dl.is-pressed { color: var(--lima); }
+.pantalla .m-icono-dl[aria-disabled="true"] { cursor: default; }
 
 .m-controles {
 	left: 0;
 	right: 0;
-	top: calc(80 * var(--u));
+	top: calc(108 * var(--u));
 	height: calc(48 * var(--u));
 	display: flex;
 	justify-content: center;
@@ -935,39 +1216,85 @@ main > .wrap:first-child {
 .m-progreso-inf {
 	left: calc(8 * var(--u));
 	right: calc(8 * var(--u));
-	top: calc(140 * var(--u));
+	top: calc(163 * var(--u));
 }
 
 .m-volumen {
 	left: calc(8 * var(--u));
 	right: calc(8 * var(--u));
-	top: calc(180 * var(--u));
+	top: calc(197 * var(--u));
 	display: flex;
 	align-items: center;
 	gap: calc(8 * var(--u));
 }
 
 .m-volumen .m-barra {
-	flex: 0 0 calc(120 * var(--u));
+	flex: 1;
 }
 
-/* Resultados (§7.4): lista entre las dos barras, 4 filas de 41 px. */
+/* Zonas táctiles de las barras (§5.5.1): transparentes, encima. */
+.pantalla .m-zona-barra {
+	cursor: pointer;
+}
+
+.m-mensaje {
+	left: calc(8 * var(--u));
+	right: calc(8 * var(--u));
+	top: calc(110 * var(--u));
+	text-align: center;
+	color: var(--texto-2);
+}
+
+/* Listas (§7.4): entre las dos barras, filas separadas 4 px. */
 .m-lista {
 	left: 0;
 	right: 0;
 	top: calc(32 * var(--u));
 	height: calc(184 * var(--u));
 	overflow: hidden;
+	touch-action: none; /* el arrastre desplaza la lista, no la página */
 }
 
-.pantalla .m-fila-res {
+/* Fila (§5.3), tesela (§5.16) y fila de ajuste (§5.20): mismo dibujo. */
+.pantalla .m-item {
 	position: absolute;
-	left: calc(8 * var(--u));
-	width: calc(304 * var(--u));
-	height: calc(41 * var(--u));
 	background: var(--capa);
 	color: var(--texto);
 	border: var(--outline-w) solid var(--tinta);
+}
+
+.pantalla .m-item--foco {
+	background: var(--clorofila);
+	color: var(--tinta);
+	box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--musgo);
+}
+
+.pantalla .m-item.is-pressed {
+	transform: translate(calc(2 * var(--u)), calc(2 * var(--u)));
+	background: var(--musgo);
+	color: var(--tinta);
+	box-shadow: none;
+}
+
+.pantalla .m-item--foco .m-meta,
+.pantalla .m-item--foco .m-texto-2,
+.pantalla .m-item--foco .m-valor,
+.pantalla .m-item--foco .m-fila-res__artista,
+.pantalla .m-item.is-pressed .m-meta,
+.pantalla .m-item.is-pressed .m-valor,
+.pantalla .m-item.is-pressed .m-fila-res__artista {
+	color: var(--tinta);
+}
+
+.pantalla .m-item--off {
+	color: var(--texto-off);
+	cursor: default;
+}
+
+.pantalla .m-fila-res {
+	left: calc(8 * var(--u));
+	width: calc(304 * var(--u));
+	height: calc(41 * var(--u));
 }
 
 .m-fila-res__titulo,
@@ -984,30 +1311,114 @@ main > .wrap:first-child {
 	position: absolute;
 	right: calc(6 * var(--u));
 	top: calc(5 * var(--u));
+	display: flex;
+	align-items: center;
 }
 
-.pantalla .m-fila-res--foco {
-	background: var(--clorofila);
-	color: var(--tinta);
-	box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--musgo);
+/* Cuadrado de número (álbum) o de icono (categorías de Ajustes). */
+.m-num,
+.m-icobox {
+	position: absolute;
+	left: calc(3 * var(--u));
+	top: calc(3 * var(--u));
+	width: calc(33 * var(--u));
+	height: calc(33 * var(--u));
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--capa-alta);
+	color: var(--texto);
+	border: var(--outline-w) solid var(--tinta);
 }
 
-.pantalla .m-fila-res--foco .m-meta,
-.pantalla .m-fila-res--foco .m-fila-res__artista {
-	color: var(--tinta);
+.pantalla .m-item .m-num { color: var(--texto-2); }
+
+.m-icobox--48 {
+	position: static;
+	flex: none;
+	width: calc(48 * var(--u));
+	height: calc(48 * var(--u));
+	color: var(--texto-2);
 }
 
-.pantalla .m-fila-res.is-pressed {
-	transform: translate(calc(2 * var(--u)), calc(2 * var(--u)));
-	background: var(--musgo);
-	color: var(--tinta);
-	box-shadow: none;
+/* Cabecera de sección (detalle de artista, §5.3). */
+.m-seccion {
+	position: absolute;
+	left: calc(12 * var(--u));
+	right: calc(12 * var(--u));
+	height: calc(41 * var(--u));
+	display: flex;
+	align-items: flex-end;
 }
 
-.pantalla .m-fila-res.is-pressed .m-meta,
-.pantalla .m-fila-res.is-pressed .m-fila-res__artista {
-	color: var(--tinta);
+/* Texto a e2 del borde inferior y banda de 2 px clorofila del ancho del texto. */
+.m-seccion span {
+	padding-bottom: calc(6 * var(--u));
+	border-bottom: calc(2 * var(--u)) solid var(--clorofila);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
+
+/* Tesela de «Inicio» (§5.16). */
+.pantalla .m-tesela {
+	display: flex;
+	align-items: center;
+	padding-left: calc(35 * var(--u));
+	padding-right: calc(8 * var(--u));
+}
+
+/* Fila de ajuste (§5.20) y búsquedas recientes. */
+.pantalla .m-ajuste {
+	left: calc(8 * var(--u));
+	width: calc(304 * var(--u));
+	height: calc(32 * var(--u));
+	display: flex;
+	align-items: center;
+	gap: calc(8 * var(--u));
+	padding: 0 calc(8 * var(--u));
+}
+
+.m-ajuste__etiqueta {
+	flex: none;
+	white-space: nowrap;
+}
+
+.m-ajuste__der {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: calc(8 * var(--u));
+}
+
+.m-valor {
+	color: var(--texto-2);
+	min-width: 0;
+}
+
+/* Interruptor (§5.21). */
+.m-interruptor {
+	position: relative;
+	flex: none;
+	width: calc(28 * var(--u));
+	height: calc(16 * var(--u));
+	background: var(--sombra);
+	border: var(--outline-w) solid var(--tinta);
+}
+
+.m-interruptor i {
+	position: absolute;
+	left: calc(1 * var(--u));
+	top: calc(1 * var(--u));
+	width: calc(12 * var(--u));
+	height: calc(12 * var(--u));
+	background: var(--texto-2);
+}
+
+.m-interruptor--on { background: var(--clorofila); }
+.m-interruptor--on i { left: auto; right: calc(1 * var(--u)); background: var(--tinta); }
 
 /* Indicador de desplazamiento (§5.11). */
 .m-scroll {
@@ -1026,7 +1437,33 @@ main > .wrap:first-child {
 	background: var(--clorofila);
 }
 
-/* Barra de botones (§5.6). */
+/* Burbuja (§5.9): centrada a 8 px sobre la barra de botones. */
+.m-burbuja {
+	left: 50%;
+	bottom: calc(32 * var(--u));
+	transform: translateX(-50%);
+	max-width: calc(296 * var(--u));
+	display: flex;
+	align-items: center;
+	gap: calc(6 * var(--u));
+	padding: calc(6 * var(--u)) calc(10 * var(--u));
+	white-space: nowrap;
+	background: var(--capa-alta);
+	border: var(--outline-w) solid var(--tinta);
+	box-shadow:
+		inset 0 calc(2 * var(--u)) 0 var(--capa-luz),
+		inset 0 calc(-2 * var(--u)) 0 var(--sombra),
+		calc(2 * var(--u)) calc(2 * var(--u)) 0 var(--sombra);
+	z-index: 3;
+}
+
+.m-burbuja span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Barra de botones (§5.6). En la web sus glifos hacen de botones de la
+ * consola: se pueden pulsar. */
 .m-barra-botones {
 	left: 0;
 	right: 0;
@@ -1038,15 +1475,23 @@ main > .wrap:first-child {
 	padding: 0 calc(8 * var(--u));
 	background: var(--capa);
 	border-top: var(--outline-w) solid var(--tinta);
+	z-index: 1;
 }
 
-.m-accion {
+.m-derecha {
+	margin-left: auto;
+	display: flex;
+}
+
+.pantalla .m-accion {
 	display: flex;
 	align-items: center;
 	gap: calc(4 * var(--u));
+	white-space: nowrap;
 }
 
 .m-glifo {
+	--g: var(--texto-2);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -1054,14 +1499,32 @@ main > .wrap:first-child {
 	height: calc(14 * var(--u));
 	padding: 0 calc(3 * var(--u));
 	border: var(--outline-w) solid var(--tinta);
+	background: var(--g);
 	color: var(--tinta);
 	font-size: calc(10 * var(--u));
 	font-weight: 700;
 }
 
-.m-glifo--a { background: var(--btn-a); }
-.m-glifo--b { background: var(--btn-b); }
-.m-glifo--y { background: var(--btn-y); }
+.m-glifo--a { --g: var(--btn-a); }
+.m-glifo--b { --g: var(--btn-b); }
+.m-glifo--x { --g: var(--btn-x); }
+.m-glifo--y { --g: var(--btn-y); }
+
+.m-glifo--sys {
+	width: calc(16 * var(--u));
+	padding: 0;
+}
+
+.pantalla .m-glifo--sys .icon {
+	width: calc(14 * var(--u));
+	height: calc(14 * var(--u));
+}
+
+/* Botón físico pulsado (§6.5): el glifo, invertido. */
+.pantalla .m-accion.is-pressed .m-glifo {
+	background: var(--tinta);
+	color: var(--g);
+}
 
 /* ------------------------------------------------------------------ */
 /* Características y controles                                          */
@@ -1070,6 +1533,7 @@ main > .wrap:first-child {
 .rejilla {
 	display: grid;
 	gap: var(--e4);
+	margin-top: 1rem;
 }
 
 @media (min-width: 640px) {
