@@ -361,21 +361,31 @@ code {
 	--banda-oscura: var(--ambar-osc);
 }
 
-/* Incidencia ajena a la app: rojo del botón A, más llamativo que coral. */
-.aviso--rojo {
-	--relleno: var(--btn-a);
-	--banda-clara: #FF9A93;
-	--banda-oscura: #B8261E;
-	border-width: 2px;
+/* Incidencia ajena a la app: amarillo suave, que avisa sin alarmar. */
+.aviso--suave {
+	--relleno: var(--ambar-luz);
+	--banda-clara: #FFF3CC;
+	--banda-oscura: var(--ambar);
 }
 
 .incidencia {
-	padding: var(--e4) var(--e5);
+	padding: var(--e2) var(--e3);
+	font-size: var(--t-meta);
+	line-height: 1.4;
 }
 
 .incidencia h2 {
-	font-size: var(--t-cabeza);
-	margin-bottom: var(--e1);
+	font-size: var(--t-cuerpo);
+	margin-bottom: 2px;
+}
+
+/* Menos aire alrededor del aviso: arriba de la página y hasta la cabecera. */
+main > .wrap.seccion-aviso:first-child {
+	margin-top: var(--e4);
+}
+
+main > .seccion-aviso + .wrap {
+	margin-top: var(--e6);
 }
 
 .incidencia code {
