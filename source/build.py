@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import io
 import os
+import struct
 import subprocess
 import tarfile
 import time
@@ -43,6 +44,9 @@ ROMFS = ROOT.parent / "romfs"
 APP_TITLE = "3DSpotify"
 APP_DESCRIPTION = "Native Spotify client for Nintendo 3DS"
 APP_PUBLISHER = "David Abejon"
+# The .cia's title version, as installers show it (FBI: "1.3.0 (v1072)").
+# Bump it with every release; the .cia says 0.0.0 otherwise.
+APP_VERSION = (1, 3, 0)
 # The Home Menu plays at most ~3 s of banner audio; a longer clip makes the
 # banner too large and can hang the menu.
 BANNER_AUDIO_SECONDS = 2.9
@@ -253,12 +257,47 @@ def pack_command(packer: Path, elf: Path, dest: Path,
     return command
 
 
+def title_version() -> int:
+    """APP_VERSION packed as the TMD stores it: 6 bits major, 6 minor, 4
+    micro."""
+    major, minor, micro = APP_VERSION
+    return (major << 10) | (minor << 4) | micro
+
+
+# Signature type -> bytes up to the signed body: type, signature, padding.
+CIA_SIGNATURE_SIZE = {0x10003: 0x240, 0x10004: 0x140, 0x10005: 0x80}
+TICKET_VERSION_OFFSET = 0xA6
+TMD_VERSION_OFFSET = 0x9C
+
+
+def set_cia_version(cia: bytearray, version: int) -> None:
+    """Write the title version into the ticket and the TMD of a .cia.
+
+    devkitPro's makerom (0.19.0) drops the minor number whatever -ver,
+    -minor or the RSF say, so 1.3.0 came out as 1.0.0. Neither field is
+    covered by a hash installers check, and a homebrew .cia's signatures
+    are not valid anyway."""
+    header, _, _, certs, ticket_size = struct.unpack_from("<IHHII", cia, 0)
+
+    def align(n: int) -> int:
+        return (n + 63) // 64 * 64
+
+    ticket = align(header) + align(certs)
+    tmd = ticket + align(ticket_size)
+    for start, field in ((ticket, TICKET_VERSION_OFFSET),
+                         (tmd, TMD_VERSION_OFFSET)):
+        kind = struct.unpack_from(">I", cia, start)[0]
+        struct.pack_into(">H", cia, start + CIA_SIGNATURE_SIZE[kind] + field,
+                         version)
+
+
 def makerom_command(makerom: Path, elf: Path, smdh: Path, banner: Path,
                     dest: Path, romfs: Path) -> list[str]:
     # The RSF reads the romfs root from $(APP_ROMFS): an absolute path, so
     # it does not depend on the working directory. Forward slashes keep
     # makerom's YAML parser away from Windows backslashes.
     return [str(makerom), "-f", "cia", "-o", str(dest),
+            "-ver", str(title_version()),
             "-target", "t", "-exefslogo",
             "-elf", str(elf), "-rsf", str(ASSETS / "template.rsf"),
             "-icon", str(smdh), "-banner", str(banner),
@@ -281,6 +320,9 @@ def make_cia(sdk: Path, bannertool: Path, elf: Path, smdh: Path,
                     "-o", str(banner)], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(makerom_command(makerom, elf, smdh, banner, dest, romfs),
                    check=True)
+    cia = bytearray(dest.read_bytes())
+    set_cia_version(cia, title_version())
+    dest.write_bytes(cia)
     return dest
 
 
