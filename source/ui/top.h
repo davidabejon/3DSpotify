@@ -24,6 +24,7 @@
 #include "artwork.h"
 #include "details.h"
 #include "results_logic.h"
+#include "status_logic.h"
 #include "top_about.h"
 #include "top_logic.h"
 #include "tabs_logic.h"
@@ -62,6 +63,10 @@ void top_set_results(const results_strip *strip);
  * 5.22). Every view of the top screen moves under it; hidden, they are
  * as they always were. A change asks for a frame. */
 void top_set_status_bar(bool on);
+
+/* What the status bar shows (status_logic.h), from main.c's poll while it
+ * shows. Copied. */
+void top_set_status(const status_sample *s);
 
 bool top_dirty(app_tab tab, const artwork_state *art);
 

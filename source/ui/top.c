@@ -9,6 +9,7 @@
 #include "top_mini.h"
 #include "top_now.h"
 #include "top_settings.h"
+#include "top_status.h"
 #include "top_strip.h"
 #include "view_downloads.h"
 
@@ -44,7 +45,8 @@ bool top_init(void)
 {
 	drawn_valid = false;
 	if (!top_now_init() || !top_detail_init() || !top_about_init() ||
-	    !top_settings_init() || !top_strip_init() || !top_mini_init()) {
+	    !top_settings_init() || !top_strip_init() || !top_mini_init() ||
+	    !top_status_init()) {
 		top_exit();
 		return false;
 	}
@@ -53,6 +55,7 @@ bool top_init(void)
 
 void top_exit(void)
 {
+	top_status_exit();
 	top_mini_exit();
 	top_strip_exit();
 	top_settings_exit();
@@ -91,6 +94,13 @@ void top_set_status_bar(bool on)
 {
 	bar_on = on;
 	top_detail_set_bar(on);
+	if (on)
+		top_status_invalidate();
+}
+
+void top_set_status(const status_sample *s)
+{
+	top_status_set(s);
 }
 
 void top_set_settings(top_settings_level level)
@@ -120,7 +130,8 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 	    spinning != drawn_spinning ||
 	    (spinning && spinner_step() != drawn_step) ||
 	    strip_on != drawn_strip_on || (strip_on && top_strip_dirty(&strip)) ||
-	    mini != drawn_mini || (mini && top_mini_dirty(art)))
+	    mini != drawn_mini || (mini && top_mini_dirty(art)) ||
+	    (bar_on && top_status_dirty()))
 		return true;
 	switch (mode) {
 	case TOP_NOW_CARD:
@@ -193,6 +204,9 @@ void top_draw(app_tab tab, artwork_state *art)
 	if (mini)
 		top_mini_draw(art, mini_rect(mode), spinning ? spinner_step() : -1);
 	drawn_mini = mini;
+	/* Over everything but the spinner, which turns at the centre. */
+	if (bar_on)
+		top_status_draw();
 	/* Otherwise over whatever is below, on any tab. */
 	if (spinning && !mini)
 		ui_spinner(SCREEN_TOP_W / 2, SCREEN_H / 2, spinner_step());

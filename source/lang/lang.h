@@ -367,6 +367,10 @@ typedef enum {
 	STR_SETTINGS_SUMMARY_GENERAL,
 	STR_SETTINGS_SUMMARY_PLAYBACK,
 
+	/* The status bar (STYLES.md 5.22) and its switch in General. */
+	STR_SETTINGS_STATUS_BAR,
+	STR_SETTINGS_DESC_STATUS_BAR,
+
 	STR_COUNT
 } str_id;
 

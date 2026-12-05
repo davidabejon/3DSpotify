@@ -31,6 +31,7 @@
 #include "search_results.h"
 #include "spinner_logic.h"
 #include "status_layout.h"
+#include "status_logic.h"
 #include "stream_chunks.h"
 #include "sync_logic.h"
 #include "autosync_logic.h"
@@ -3428,11 +3429,19 @@ static void test_settings_model(void)
 	       STR_SETTINGS_DESC_MONO);
 	assert(settings_choice_desc(SETTINGS_ID_LANGUAGE, 0) == STR_COUNT);
 
-	/* General: the language, the tab on start, the lid and the recent
-	 * searches, which fit the page whole; deleting them asks twice. */
+	/* General: the language, the tab on start, the status bar, the lid
+	 * and the recent searches; deleting them asks twice, and comes last. */
 	settings_page_entries(SETTINGS_PAGE_GENERAL, &n);
-	assert(n == 4);
+	assert(n == 5 && n <= SETTINGS_PAGE_MAX);
 	assert(settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_LANGUAGE) == 0);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_STATUS_BAR) ==
+	       settings_index_of(SETTINGS_PAGE_GENERAL, SETTINGS_ID_START_TAB) + 1);
+	assert(settings_index_of(SETTINGS_PAGE_GENERAL,
+	                         SETTINGS_ID_CLEAR_SEARCHES) == n - 1);
+	assert(settings_find(SETTINGS_ID_STATUS_BAR, NULL)->kind ==
+	       SETTINGS_KIND_TOGGLE);
+	assert(settings_find(SETTINGS_ID_STATUS_BAR, NULL)->desc ==
+	       STR_SETTINGS_DESC_STATUS_BAR);
 	assert(settings_choice_count(SETTINGS_ID_START_TAB) ==
 	       SETTINGS_START_COUNT);
 	assert(settings_choice_count(SETTINGS_ID_LID) == SETTINGS_LID_COUNT);
@@ -4940,6 +4949,54 @@ static void test_status_layout(void)
 		}
 	}
 	assert(settings_top_title_cy(true) - settings_top_title_cy(false) == 8);
+
+	/* The bar's own row: icons and text centred on it, inside it. */
+	assert(STATUS_CY == 10 && STATUS_ICON_Y == 2);
+	assert(STATUS_ICON_Y + ICON_S <= STATUS_H);
+	assert(STATUS_RIGHT == 388 && STATUS_LEFT == 12);
+}
+
+/* What the status bar shows (status_logic.h, STYLES.md 5.22). */
+static void test_status_logic(void)
+{
+	/* The clock: the wall clock's hour and minute from time(NULL). */
+	status_sample a = status_sample_none(), b;
+	assert(a.hour == -1 && a.minute == -1);
+	/* 2026-12-05 21:47:00 */
+	const long long t = 1796507220LL;
+	status_set_clock(&a, t);
+	assert(a.hour == 21 && a.minute == 47);
+	status_set_clock(&a, 0);
+	assert(a.hour == 0 && a.minute == 0);
+	status_set_clock(&a, 86399);
+	assert(a.hour == 23 && a.minute == 59);
+	status_set_clock(&a, -1);
+	assert(a.hour == -1 && a.minute == -1);
+
+	/* A frame for a new minute, none for a new second. */
+	status_set_clock(&a, t);
+	b = a;
+	status_set_clock(&b, t + 59);
+	assert(status_same(&a, &b));
+	status_set_clock(&b, t + 60);
+	assert(!status_same(&a, &b));
+	status_set_clock(&b, t + 3600);
+	assert(!status_same(&a, &b));
+	b = status_sample_none();
+	assert(!status_same(&a, &b));
+
+	/* Placing: right to left from 388, e2 apart; nothing for a 0 wide
+	 * element. */
+	int w[3] = { 30, 0, 16 }, x[3];
+	int left = status_place_right(w, 3, STATUS_RIGHT, x);
+	assert(x[0] == 358 && x[0] + w[0] == 388);
+	assert(x[1] == -1);
+	assert(x[2] == 358 - SP_2 - 16 && left == x[2]);
+	int right = status_place_left(w, 3, STATUS_LEFT, x);
+	assert(x[0] == 12 && x[1] == -1 && x[2] == 12 + 30 + SP_2);
+	assert(right == x[2] + 16);
+	int none[2] = { 0, 0 };
+	assert(status_place_right(none, 2, STATUS_RIGHT, x) == STATUS_RIGHT);
 	assert(settings_top_desc_y(true, true) - settings_top_desc_y(false, true) ==
 	       8);
 }
@@ -6313,6 +6370,7 @@ int main(void)
 	test_settings_focus_and_stack();
 	test_settings_top_layout();
 	test_status_layout();
+	test_status_logic();
 	test_player_layout();
 	test_stream_chunks();
 	test_player_shared_helpers();
