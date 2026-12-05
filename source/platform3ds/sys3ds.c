@@ -38,6 +38,12 @@ void sys3ds_battery_pct_exit(void)
 	mcu_ready = false;
 }
 
+int sys3ds_wifi_bars(void)
+{
+	u8 bars = osGetWifiStrength();
+	return bars > 3 ? 3 : bars;
+}
+
 int sys3ds_battery_pct(void)
 {
 	u8 pct = 0;

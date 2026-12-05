@@ -5066,6 +5066,34 @@ static void test_status_logic(void)
 	assert(STATUS_ICON_Y + STATUS_BATTERY_FILL_Y + STATUS_BATTERY_FILL_H <=
 	       STATUS_H);
 	assert(STATUS_CHIP_Y + STATUS_CHIP_H <= STATUS_H);
+
+	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
+	 * through whatever the strength; connected, its arcs, one at least
+	 * even when the strength reads 0. */
+	s = status_sample_none();
+	assert(status_wifi_icon(&s) == STATUS_WIFI_NONE);
+	for (int bars = 0; bars <= 3; bars++) {
+		s.wifi_bars = bars;
+		s.wifi_on = false;
+		assert(status_wifi_icon(&s) == STATUS_WIFI_OFF);
+		s.wifi_on = true;
+		assert(status_wifi_icon(&s) ==
+		       (bars <= 1 ? STATUS_WIFI_1
+		        : bars == 2 ? STATUS_WIFI_2 : STATUS_WIFI_3));
+	}
+	/* A frame when the icon changes, not when the strength goes from 0
+	 * to 1 under it. */
+	a = status_sample_none();
+	a.wifi_on = true;
+	a.wifi_bars = 0;
+	b = a;
+	b.wifi_bars = 1;
+	assert(status_same(&a, &b));
+	b.wifi_bars = 2;
+	assert(!status_same(&a, &b));
+	b = a;
+	b.wifi_on = false;
+	assert(!status_same(&a, &b));
 	assert(settings_top_desc_y(true, true) - settings_top_desc_y(false, true) ==
 	       8);
 }

@@ -14,7 +14,14 @@
 #define TEXT_GLYPHS 32
 
 /* The console's group, right to left from x 388. */
-enum { R_BATTERY, R_CLOCK, R_COUNT };
+enum { R_BATTERY, R_CLOCK, R_WIFI, R_COUNT };
+
+static const icon_id WIFI_ICON[] = {
+	[STATUS_WIFI_OFF] = ICON_OFFLINE,
+	[STATUS_WIFI_1] = ICON_WIFI_1,
+	[STATUS_WIFI_2] = ICON_WIFI_2,
+	[STATUS_WIFI_3] = ICON_WIFI_3,
+};
 
 static C2D_TextBuf text_buf;
 static C2D_Text clock_text, pct_text;
@@ -138,7 +145,12 @@ void top_status_draw(void)
 		                                cls == STATUS_BATTERY_CRITICAL);
 	if (current.hour >= 0)
 		w[R_CLOCK] = text_w(&clock_text, TXT_CUERPO);
+	status_wifi wifi = status_wifi_icon(&current);
+	if (wifi != STATUS_WIFI_NONE)
+		w[R_WIFI] = ICON_S;
 	status_place_right(w, R_COUNT, STATUS_RIGHT, x);
+	if (x[R_WIFI] >= 0)
+		icon(WIFI_ICON[wifi], x[R_WIFI], COL_TEXTO);
 	if (x[R_BATTERY] >= 0)
 		draw_battery(x[R_BATTERY], w[R_BATTERY], cls, pct_w);
 	if (x[R_CLOCK] >= 0)

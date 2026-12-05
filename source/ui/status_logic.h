@@ -36,6 +36,16 @@ typedef enum {
 /* The fill inside the battery icon, in whole pixels (status_layout.h). */
 #define STATUS_BATTERY_FILL_W 8
 
+/* The Wi-Fi's icon: the fan struck through without a connection, else one
+ * to three arcs. */
+typedef enum {
+	STATUS_WIFI_NONE,         /* unknown: not drawn */
+	STATUS_WIFI_OFF,
+	STATUS_WIFI_1,
+	STATUS_WIFI_2,
+	STATUS_WIFI_3,
+} status_wifi;
+
 typedef struct {
 	/* The wall clock, 24 h; -1 while unknown (nothing shows). */
 	int hour, minute;
@@ -44,12 +54,16 @@ typedef struct {
 	int battery_pct;
 	/* The charger is plugged in, charging or full. */
 	bool adapter;
+	/* The radio's strength, 0..3 (-1 unknown), and whether AC has a
+	 * connection. */
+	int wifi_bars;
+	bool wifi_on;
 } status_sample;
 
 /* An empty sample: nothing known yet. */
 static inline status_sample status_sample_none(void)
 {
-	status_sample s = { -1, -1, -1, -1, false };
+	status_sample s = { -1, -1, -1, -1, false, -1, false };
 	return s;
 }
 
@@ -110,6 +124,18 @@ static inline int status_battery_pct_shown(const status_sample *s)
 	return s->battery_pct > 100 ? 100 : s->battery_pct;
 }
 
+/* The Wi-Fi's icon. Connected with no bars (the strength can read 0 with
+ * a connection up), one arc: only AC says when there is none. */
+static inline status_wifi status_wifi_icon(const status_sample *s)
+{
+	if (s->wifi_bars < 0)
+		return STATUS_WIFI_NONE;
+	if (!s->wifi_on)
+		return STATUS_WIFI_OFF;
+	return s->wifi_bars >= 3 ? STATUS_WIFI_3
+	     : s->wifi_bars == 2 ? STATUS_WIFI_2 : STATUS_WIFI_1;
+}
+
 /* Whether `a` and `b` look the same on the bar: only what is drawn. A new
  * second, or the level when the percentage shows instead, asks for no
  * frame. */
@@ -120,7 +146,8 @@ static inline bool status_same(const status_sample *a, const status_sample *b)
 	       status_battery_fill(a) == status_battery_fill(b) &&
 	       status_battery_pct_shown(a) == status_battery_pct_shown(b) &&
 	       (status_battery_known(a) ? a->adapter : false) ==
-	       (status_battery_known(b) ? b->adapter : false);
+	       (status_battery_known(b) ? b->adapter : false) &&
+	       status_wifi_icon(a) == status_wifi_icon(b);
 }
 
 #endif

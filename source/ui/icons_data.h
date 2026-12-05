@@ -35,6 +35,9 @@ typedef enum {
 	ICON_BACK,
 	ICON_BATTERY,
 	ICON_CHARGING,
+	ICON_WIFI_1,
+	ICON_WIFI_2,
+	ICON_WIFI_3,
 	ICON_COUNT
 } icon_id;
 

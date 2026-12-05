@@ -350,7 +350,8 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
   en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
   sincronizar (dos medios aros con punta de flecha), borrar (aspa), para la barra de estado
-  (§5.22) pila (contorno con su borne, que la app rellena) y cargando (rayo), y cruceta
+  (§5.22) pila (contorno con su borne, que la app rellena), cargando (rayo) y Wi-Fi (un
+  punto y de uno a tres arcos), y cruceta
   izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
   glifo de la barra de botones). La lista es la de `gen_icons.py`.
 - Embeberlos como arrays C generados (mismo patrón que `ca_bundle.c`).
@@ -713,7 +714,7 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
 ```
  SUPERIOR (400×240), barra visible
  ┌──────────────────────────────────────────────────────────┐
- │                                         21:47  ⚡▮▮▮▯ 87 % │ 0..20  barra (cy 10)
+ │                                   ◠◠◠  21:47  ⚡▮▮▮▯ 87 % │ 0..20  barra (cy 10)
  │                                                          │ 20..24 e1
  │ ┌──────────┐  Título (t_titulo)                          │ 24..   contenido
 ```
@@ -740,6 +741,14 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
     | Baja | ≤ 20 % / nivel 1, sin cargador | Pila y porcentaje en un chip plano `ambar` (y 1..19, `e1` a cada lado) con contorno 1 px `tinta` y contenido `tinta`, como un segmento de §5.17 |
     | Crítica | ≤ 10 % / nivel 0, sin cargador | Igual, en `coral` |
     | Con cargador | cargando o llena | Rayo; nunca chip |
+- Wi-Fi, a la izquierda de la hora: un punto y de uno a tres arcos según la intensidad
+  (`osGetWifiStrength`), en `texto`. Los arcos apagados no se dibujan: `texto_off` solo vale
+  sobre `capa` (§2.6) y la barra no tiene relleno. Sin conexión (AC lo dice, una vez por
+  segundo), el icono de Wi-Fi tachado. Con conexión y la intensidad a 0, un arco: la
+  intensidad puede leerse 0 con la conexión arriba.
+- La barra dice si hay **radio**; la marca de la pestaña «Búsqueda» (§7.15), si hay
+  **sesión** con Spotify. Pueden no coincidir (Wi-Fi bueno y Spotify sin responder), y por
+  eso se mantienen las dos.
 - Se muestra en todas las vistas de las pestañas, encima de lo que dibujen y debajo del
   spinner de descarga. No en el arranque ni en el emparejamiento (§7.2, §7.3).
 - Se muestra u oculta en Ajustes › General › Barra de estado (§7.8); visible por defecto.
@@ -1729,7 +1738,9 @@ a la página Descargas con el foco en «Gestor de descargas».
     rechazado), se va a la pantalla de error o a emparejar, como siempre.
   Sin credencial guardada, se empareja como siempre.
 - Indicador fijo: el icono de Wi-Fi tachado junto a la lupa de la pestaña «Búsqueda», en
-  el color del icono de la pestaña. No se anima (§9).
+  el color del icono de la pestaña. No se anima (§9). Dice que no hay sesión con Spotify; la
+  barra de estado (§5.22) dice además si hay radio. Al volver el Wi-Fi, la barra recupera
+  sus arcos al momento y esta marca sigue hasta «Reintentar conexión».
 - Inicio: solo la tesela «Descargas», bajo la etiqueta «Sin conexión: tus descargas», y en
   el sitio de «Mostrar más» el botón «Reintentar conexión».
 - Búsqueda: el aviso de error con «Para buscar hace falta conexión...» y «Reintentar», que

@@ -416,6 +416,8 @@ static bool status_pct_ready;
 static int status_pct = -1;
 static u64 status_pct_next;
 
+static bool wifi_down(void);
+
 /* Shown unless switched off. */
 static void status_bar_init(void)
 {
@@ -462,6 +464,10 @@ static void status_poll(void)
 		status_pct = sys3ds_battery_pct();
 	}
 	s.battery_pct = status_pct;
+	/* The strength is free; whether there is a connection, AC says at
+	 * once. The strength can read 0 with one up (status_wifi_icon). */
+	s.wifi_bars = sys3ds_wifi_bars();
+	s.wifi_on = !wifi_down();
 	top_set_status(&s);
 }
 

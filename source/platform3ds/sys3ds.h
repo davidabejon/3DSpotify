@@ -1,5 +1,5 @@
 /* The console's own state for the status bar (docs/STYLES.md 5.22): the
- * clock and the battery. Plain values, no ui/ types: main.c puts them in a
+ * clock, the battery and the Wi-Fi's strength. Plain values, no ui/ types: main.c puts them in a
  * status_sample (status_logic.h). Main thread only. */
 #ifndef SYS3DS_H
 #define SYS3DS_H
@@ -20,5 +20,9 @@ bool sys3ds_battery(int *level, bool *adapter);
 bool sys3ds_battery_pct_init(void);
 void sys3ds_battery_pct_exit(void);
 int sys3ds_battery_pct(void);
+
+/* The Wi-Fi's strength, 0..3, from shared memory: no IPC. It says nothing
+ * of a connection; main.c asks AC for that (wifi_down). */
+int sys3ds_wifi_bars(void);
 
 #endif
