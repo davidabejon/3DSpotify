@@ -15,9 +15,12 @@
  * Every text is anchored to the top: none moves when the mini player
  * comes or goes; the description loses a line.
  *
- * With the status bar (`bar`, status_layout.h) the panel starts at 24 and
- * every text 8 px lower; the description ends SP_2 above the panel's
- * bottom instead of SP_4, so it keeps its four lines (three over the mini
+ * With the status bar (`bar`, status_layout.h) the panel starts at 36, as
+ * far under the bar as its bottom is above the screen's (16); inside it,
+ * SP_3 over the title and SP_1 either side of the rule: the title is 16 px
+ * lower (60), the rule 12 (76), the rest 8 (label 91, value 110,
+ * description 123..). The description ends SP_2 above the panel's bottom
+ * instead of SP_4, so it keeps its four lines (three over the mini
  * player). */
 #ifndef SETTINGS_TOP_LAYOUT_H
 #define SETTINGS_TOP_LAYOUT_H
@@ -42,7 +45,7 @@ static inline ui_rect settings_top_panel_rect(bool mini, bool bar)
 {
 	int bottom = mini ? now_mini_clear_bottom(now_mini_panel_rect())
 	                  : SCREEN_H - SP_4;
-	int top = top_panel_y(bar);
+	int top = top_page_y(bar);
 	ui_rect r = { SP_4, top, SCREEN_TOP_W - 2 * SP_4, bottom - top };
 	return r;
 }
@@ -60,14 +63,21 @@ static inline int settings_top_text_w(void)
 
 static inline int settings_top_title_cy(bool bar)
 {
-	return settings_top_panel_rect(false, bar).y + SP_4 +
+	return settings_top_panel_rect(false, bar).y + top_page_pad(bar) +
 	       SETTINGS_TOP_TITLE_H / 2;
+}
+
+/* Over and under the rule. */
+static inline int settings_top_rule_gap(bool bar)
+{
+	return bar ? SP_1 : SP_2;
 }
 
 static inline ui_rect settings_top_rule_rect(bool bar)
 {
 	ui_rect r = { settings_top_text_x(),
-	              settings_top_title_cy(bar) + SETTINGS_TOP_TITLE_H / 2 + SP_2,
+	              settings_top_title_cy(bar) + SETTINGS_TOP_TITLE_H / 2 +
+	              settings_top_rule_gap(bar),
 	              settings_top_text_w(), OUTLINE_W };
 	return r;
 }
@@ -75,7 +85,8 @@ static inline ui_rect settings_top_rule_rect(bool bar)
 static inline int settings_top_label_cy(bool bar)
 {
 	ui_rect rule = settings_top_rule_rect(bar);
-	return rule.y + rule.h + SP_2 + SETTINGS_TOP_LABEL_H / 2;
+	return rule.y + rule.h + settings_top_rule_gap(bar) +
+	       SETTINGS_TOP_LABEL_H / 2;
 }
 
 static inline int settings_top_value_cy(bool bar)

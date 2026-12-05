@@ -4932,14 +4932,16 @@ static void test_status_layout(void)
 	assert(about_rule_rect(true).y == about_rule_rect(false).y);
 	assert(about_notice_y(true) == about_notice_y(false));
 
-	/* Settings and the manager: from 24, the description keeping its four
-	 * lines (three over the mini player), with and without a value. */
+	/* Settings and the manager: from 36, as far under the bar as their
+	 * bottom is above the screen's, the description keeping its four lines
+	 * (three over the mini player), with and without a value. */
 	for (int m = 0; m < 2; m++) {
 		ui_rect a = settings_top_panel_rect(m, true);
 		ui_rect b = dlv_top_panel_rect(m, true);
 		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
-		assert(a.y == 24);
+		assert(a.y == 36);
 		assert(a.y + a.h == (m ? 176 : 224));
+		assert(settings_top_panel_rect(m, false).y == top_page_y(false));
 		for (int v = 0; v < 2; v++) {
 			int n = settings_top_desc_lines(m, true, v);
 			assert(n == (m ? 3 : 4));
@@ -4948,7 +4950,18 @@ static void test_status_layout(void)
 			assert(last <= a.y + a.h - SP_2);
 		}
 	}
-	assert(settings_top_title_cy(true) - settings_top_title_cy(false) == 8);
+	ui_rect page = settings_top_panel_rect(false, true);
+	assert(page.y - STATUS_H == SCREEN_H - (page.y + page.h));
+	page = settings_top_panel_rect(false, false);
+	assert(page.y == SCREEN_H - (page.y + page.h));
+	assert(settings_top_title_cy(true) == 60);
+	assert(settings_top_rule_rect(true).y == 76);
+	assert(settings_top_label_cy(true) - settings_top_label_cy(false) == 8);
+	assert(settings_top_value_cy(true) - settings_top_value_cy(false) == 8);
+	/* The manager's lines come 8 px lower too: the card starts 20 lower
+	 * and loses 12 over them. */
+	assert(top_page_pad(false) + dlv_top_title_gap(false) -
+	       top_page_pad(true) - dlv_top_title_gap(true) == 12);
 
 	/* The bar's own row: icons and text centred on it, inside it. */
 	assert(STATUS_CY == 10 && STATUS_ICON_Y == 2);

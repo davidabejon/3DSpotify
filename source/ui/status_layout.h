@@ -9,7 +9,9 @@
  *
  *                       hidden   shown
  *   top_card_y            12       24   now playing card, whole biography
- *   top_panel_y           16       24   account card, Settings, manager
+ *   top_panel_y           16       24   the account card (Settings' root)
+ *   top_page_y            16       36   a Settings page's panel, manager
+ *   top_page_pad          16       12   inside it, over its title
  *   top_panel_pad_bottom  16        8   under a panel's description
  *   top_art_big          216      200   the big cover
  *   about_row_pitch       20       18   the credits' rows
@@ -143,6 +145,20 @@ static inline int top_card_y(bool bar)
 static inline int top_panel_y(bool bar)
 {
 	return bar ? STATUS_H + SP_1 : SP_4;
+}
+
+/* A Settings page's panel (and the manager's card) ends e4 above the
+ * screen's bottom; it starts as far under the bar, e4 under its line, so
+ * the gaps above and below match. The 12 px it loses come out of its
+ * insides: e3 over the title instead of e4, and the page's own gaps. */
+static inline int top_page_y(bool bar)
+{
+	return bar ? STATUS_H + SP_4 : SP_4;
+}
+
+static inline int top_page_pad(bool bar)
+{
+	return bar ? SP_3 : SP_4;
 }
 
 static inline int top_panel_pad_bottom(bool bar)

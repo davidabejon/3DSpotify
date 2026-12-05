@@ -721,6 +721,9 @@ Una opción de Ajustes (§7.8), con su tipo a la vista.
  │ ┌──────────┐  Título (t_titulo)                          │ 24..   contenido
 ```
 
+En las páginas de Ajustes y el gestor, el panel empieza en y 36: `e4` bajo la línea, el
+mismo hueco que deja abajo con el borde de la pantalla (§7.8, §7.13).
+
 - Banda a todo el ancho, y 0..20 (`STATUS_H`): un panel no interactivo (§5.1), relleno
   `capa` en y 0..19 y su borde de 1 px `tinta` en y 19, el lado que toca la vista. Sin
   relieve ni sombra: no es un control. Es el reflejo de la barra de pestañas de la inferior
@@ -1276,7 +1279,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       Inicio explica por qué), se entra en Inicio.
     - Barra de estado: muestra u oculta la barra de §5.22. Visible por defecto y guardada
       en la configuración (`statusbar`). Cambia al momento, sin parar la música: el panel
-      de la superior salta 8 px y la barra aparece o se va, que sirve de vista previa. Al
+      de la superior se encoge o crece por arriba y la barra aparece o se va, que sirve de vista previa. Al
       cambiar, toda la superior se recoloca una vez (la biografía completa abierta incluida,
       con su desplazamiento recortado si se pasa).
     - Al cerrar la tapa: Seguir sonando (por defecto: con auriculares, las pantallas se
@@ -1421,8 +1424,11 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
     cuarta línea de la descripción. Las descripciones se escriben para caber en tres
     (unos 120 caracteres); si alguna no cabe, la última línea acaba en «...».
   - Se redibuja solo al cambiar el foco, la página, el valor, el idioma o el mini (§9).
-  - Con la barra de estado (§5.22): panel 24..224 (24..176 con el mini) y todo 8 px más
-    abajo; la descripción acaba a `e2` del borde inferior del panel en lugar de `e4`, así
+  - Con la barra de estado (§5.22): panel 36..224 (36..176 con el mini), a `e4` bajo la
+    línea de la barra como su borde inferior lo está del de la pantalla: el mismo hueco
+    arriba y abajo. Lo que pierde sale de dentro: `e3` sobre el título en lugar de `e4` y
+    `e1` a cada lado de la regla en lugar de `e2`. Título 16 px más abajo, regla 12 y el
+    resto 8; la descripción acaba a `e2` del borde inferior del panel en lugar de `e4`, así
     que conserva sus 4 líneas (3 con el mini).
 
 ### 7.9 Detalles: navegación común
@@ -1725,8 +1731,10 @@ a la página Descargas con el foco en «Gestor de descargas».
   inferior en los del panel (x 184..384, y 184..224), y el panel acaba a `e2` sobre él, en
   y 176. Los textos van anclados arriba y no se mueven; el estado de la cola acaba hacia
   y 162, a 14 px del borde. Sin nada en reproducción, el panel es el de siempre. Con la
-  barra de estado (§5.22), el panel empieza en y 24 y todo baja 8 px: el estado de la cola
-  acaba hacia y 170 con el mini, a 6 px del borde.
+  barra de estado (§5.22), el panel empieza en y 36, a `e4` de la línea de la barra como
+  su borde inferior del de la pantalla; dentro, `e3` sobre el título y `e2` entre el
+  título y las líneas (en lugar de `e4` y `e4`): las líneas bajan 8 px y el estado de la
+  cola acaba hacia y 170 con el mini, a 6 px del borde.
 - Solo pide frame al pulsar, al cambiar las descargas y con el porcentaje (§9).
 
 ### 7.14 Descargas en Inicio
