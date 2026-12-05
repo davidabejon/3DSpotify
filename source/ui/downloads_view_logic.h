@@ -457,12 +457,14 @@ static inline void dlv_format_size(uint64_t bytes, char decimal, char *out,
 }
 
 /* The manager's card on the top screen (STYLES.md 7.13): e4 from the
- * edges, or ending e2 above the mini player while it shows (5.18). */
-static inline ui_rect dlv_top_panel_rect(bool mini)
+ * edges, or ending e2 above the mini player while it shows (5.18); under
+ * the status bar (5.22) from y 24. */
+static inline ui_rect dlv_top_panel_rect(bool mini, bool bar)
 {
 	int bottom = mini ? now_mini_clear_bottom(now_mini_panel_rect())
 	                  : SCREEN_H - SP_4;
-	ui_rect r = { SP_4, SP_4, SCREEN_TOP_W - 2 * SP_4, bottom - SP_4 };
+	int top = top_panel_y(bar);
+	ui_rect r = { SP_4, top, SCREEN_TOP_W - 2 * SP_4, bottom - top };
 	return r;
 }
 

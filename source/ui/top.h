@@ -58,6 +58,11 @@ void top_set_settings(top_settings_level level);
  * top_shows_strip says no. Copied. */
 void top_set_results(const results_strip *strip);
 
+/* Whether the status bar shows at the top (Settings > General, STYLES.md
+ * 5.22). Every view of the top screen moves under it; hidden, they are
+ * as they always were. A change asks for a frame. */
+void top_set_status_bar(bool on);
+
 bool top_dirty(app_tab tab, const artwork_state *art);
 
 void top_draw(app_tab tab, artwork_state *art);

@@ -30,6 +30,7 @@
 #include "search_path.h"
 #include "search_results.h"
 #include "spinner_logic.h"
+#include "status_layout.h"
 #include "stream_chunks.h"
 #include "sync_logic.h"
 #include "autosync_logic.h"
@@ -3937,7 +3938,7 @@ static void test_now_layout(void)
 
 		/* 7.5: 160x160 cover, e3 from the top and left edges, its 3 px
 		 * shadow included on screen. */
-		ui_rect art = now_art_rect();
+		ui_rect art = now_art_rect(false);
 		assert(art.x == SP_3 && art.y == SP_3);
 		assert(art.w == ART_SIZE && art.h == ART_SIZE);
 		ui_rect shadow = ui_rect_offset(art, ART_SHADOW_OFF,
@@ -3947,27 +3948,27 @@ static void test_now_layout(void)
 		/* The text column: right of the cover and its shadow, up to
 		 * e3 from the right edge. */
 		ui_rect text = { now_text_x(), SP_3, now_text_w(),
-		                 now_album_cy(title_h, body_h) + body_h / 2 + 1 -
+		                 now_album_cy(false, title_h, body_h) + body_h / 2 + 1 -
 		                 SP_3 };
 		assert(text.x == SP_3 + ART_SIZE + SP_4);
 		assert(text.x + text.w == SCREEN_TOP_W - SP_3);
 		assert(!overlaps(text, shadow) && on_top_screen(text, SP_3));
-		int title_bottom = now_title_cy(title_h) + (title_h + 1) / 2;
-		int artist_top = now_artist_cy(title_h, body_h) - body_h / 2;
+		int title_bottom = now_title_cy(false, title_h) + (title_h + 1) / 2;
+		int artist_top = now_artist_cy(false, title_h, body_h) - body_h / 2;
 		assert(artist_top - title_bottom >= SP_1 - 1);
-		assert(now_album_cy(title_h, body_h) -
-		       now_artist_cy(title_h, body_h) == body_h);
+		assert(now_album_cy(false, title_h, body_h) -
+		       now_artist_cy(false, title_h, body_h) == body_h);
 		assert(text.y + text.h <= art.y + art.h);
 		/* The detail card's lines follow on, one t_cuerpo line each, and
 		 * all NOW_LINES of them still end beside the cover. */
-		assert(now_line_cy(title_h, body_h, 0) ==
-		       now_artist_cy(title_h, body_h));
-		assert(now_line_cy(title_h, body_h, 1) ==
-		       now_album_cy(title_h, body_h));
+		assert(now_line_cy(false, title_h, body_h, 0) ==
+		       now_artist_cy(false, title_h, body_h));
+		assert(now_line_cy(false, title_h, body_h, 1) ==
+		       now_album_cy(false, title_h, body_h));
 		for (int n = 1; n < NOW_LINES; n++)
-			assert(now_line_cy(title_h, body_h, n) -
-			       now_line_cy(title_h, body_h, n - 1) == body_h);
-		assert(now_line_cy(title_h, body_h, NOW_LINES - 1) + body_h / 2 + 1 <=
+			assert(now_line_cy(false, title_h, body_h, n) -
+			       now_line_cy(false, title_h, body_h, n - 1) == body_h);
+		assert(now_line_cy(false, title_h, body_h, NOW_LINES - 1) + body_h / 2 + 1 <=
 		       art.y + art.h);
 
 		/* The detail card: the cover centred on the screen's height,
@@ -3979,8 +3980,8 @@ static void test_now_layout(void)
 		                                    ART_SHADOW_OFF), SP_3));
 		for (int count = 0; count <= NOW_LINES; count++) {
 			int dy = now_detail_text_dy(title_h, body_h, count);
-			int top = now_title_cy(title_h) + dy - title_h / 2;
-			int bottom = count ? now_line_cy(title_h, body_h, count - 1) +
+			int top = now_title_cy(false, title_h) + dy - title_h / 2;
+			int bottom = count ? now_line_cy(false, title_h, body_h, count - 1) +
 			                     dy + body_h / 2
 			                   : top + title_h;
 			int above = top - dart.y, below = dart.y + dart.h - bottom;
@@ -3990,10 +3991,10 @@ static void test_now_layout(void)
 
 		/* Times e4 under the cover, the bar below with its handle
 		 * clear of their line, everything inside e3. */
-		int times_top = now_times_cy(meta_h) - meta_h / 2;
+		int times_top = now_times_cy(false, meta_h) - meta_h / 2;
 		assert(times_top == art.y + art.h + SP_4);
 		assert(times_top > shadow.y + shadow.h);
-		ui_rect bar = now_progress_rect(meta_h);
+		ui_rect bar = now_progress_rect(false, meta_h);
 		assert(bar.h == PROGRESS_H);
 		assert(bar.x == SP_3 && bar.x + bar.w == SCREEN_TOP_W - SP_3);
 		ui_rect handle = { bar.x, bar.y + bar.h / 2 - HANDLE_H / 2,
@@ -4003,7 +4004,7 @@ static void test_now_layout(void)
 	}
 
 	/* The big cover: centred, e3 above and below. */
-	ui_rect big = now_big_art_rect();
+	ui_rect big = now_big_art_rect(false);
 	assert(big.w == ART_BIG && big.h == ART_BIG);
 	assert(big.x == 92 && big.y == SP_3);
 	assert(big.x * 2 + big.w == SCREEN_TOP_W);
@@ -4089,7 +4090,7 @@ static void test_mini_player_layout(void)
 	/* Under the manager's card, on its panel's edges. */
 	ui_rect panel = now_mini_panel_rect();
 	assert(panel.x == 184 && panel.y == 184);
-	ui_rect mgr = dlv_top_panel_rect(false);
+	ui_rect mgr = dlv_top_panel_rect(false, false);
 	assert(panel.x + panel.w == mgr.x + mgr.w);
 	assert(panel.y + panel.h == mgr.y + mgr.h);
 	ui_rect places[] = { card, strip, panel };
@@ -4098,7 +4099,7 @@ static void test_mini_player_layout(void)
 
 	/* Over it, the card's text hangs from the cover's top: the title's
 	 * line starts on it, with or without the strip. */
-	assert(now_title_cy(23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
+	assert(now_title_cy(false, 23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
 	       art_y);
 	assert(now_detail_text_dy_top_at(RESULTS_CARD_Y) -
 	       now_detail_text_dy_top_at(art_y) == RESULTS_CARD_Y - art_y);
@@ -4146,7 +4147,7 @@ static void test_mini_player_layout(void)
 	 * still e3 inside, laid out as view_downloads_draw_top does with the
 	 * nominal 23/15 and t_cabeza's 18. */
 	assert(mgr.x == 16 && mgr.y == 16 && mgr.w == 368 && mgr.h == 208);
-	ui_rect short_mgr = dlv_top_panel_rect(true);
+	ui_rect short_mgr = dlv_top_panel_rect(true, false);
 	assert(short_mgr.x == mgr.x && short_mgr.y == mgr.y &&
 	       short_mgr.w == mgr.w);
 	assert(short_mgr.y + short_mgr.h == now_mini_clear_bottom(panel));
@@ -4302,12 +4303,12 @@ static void test_settings_top_layout(void)
 {
 	/* The manager's panel, mini player and all. */
 	for (int mini = 0; mini < 2; mini++) {
-		ui_rect a = settings_top_panel_rect(mini);
-		ui_rect b = dlv_top_panel_rect(mini);
+		ui_rect a = settings_top_panel_rect(mini, false);
+		ui_rect b = dlv_top_panel_rect(mini, false);
 		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
 	}
-	ui_rect panel = settings_top_panel_rect(false);
-	ui_rect short_panel = settings_top_panel_rect(true);
+	ui_rect panel = settings_top_panel_rect(false, false);
+	ui_rect short_panel = settings_top_panel_rect(true, false);
 	ui_rect mini = now_mini_panel_rect();
 	assert(panel.x == SP_4 && panel.y == SP_4 &&
 	       panel.x + panel.w == SCREEN_TOP_W - SP_4 &&
@@ -4319,32 +4320,32 @@ static void test_settings_top_layout(void)
 	       panel.x + panel.w - SP_4);
 
 	/* From the top: title, rule, label, value, description. */
-	assert(settings_top_title_cy() == 44);
-	assert(settings_top_rule_rect().y == 64 &&
-	       settings_top_rule_rect().h == 1);
-	assert(settings_top_label_cy() == 83);
-	assert(settings_top_value_cy() == 102);
-	assert(settings_top_desc_y(true) == 115);
-	assert(settings_top_desc_y(false) == 97);
+	assert(settings_top_title_cy(false) == 44);
+	assert(settings_top_rule_rect(false).y == 64 &&
+	       settings_top_rule_rect(false).h == 1);
+	assert(settings_top_label_cy(false) == 83);
+	assert(settings_top_value_cy(false) == 102);
+	assert(settings_top_desc_y(false, true) == 115);
+	assert(settings_top_desc_y(false, false) == 97);
 
 	/* Four lines alone, three over the mini player, and none of them
 	 * under its panel's bottom margin or over the mini player. */
-	assert(settings_top_desc_lines(false, true) == 4);
-	assert(settings_top_desc_lines(false, false) == 4);
-	assert(settings_top_desc_lines(true, true) == 3);
-	assert(settings_top_desc_lines(true, false) == 3);
+	assert(settings_top_desc_lines(false, false, true) == 4);
+	assert(settings_top_desc_lines(false, false, false) == 4);
+	assert(settings_top_desc_lines(true, false, true) == 3);
+	assert(settings_top_desc_lines(true, false, false) == 3);
 	for (int m = 0; m < 2; m++)
 		for (int v = 0; v < 2; v++) {
-			ui_rect p = settings_top_panel_rect(m);
-			int n = settings_top_desc_lines(m, v);
-			int last = settings_top_desc_cy(v, n - 1) +
+			ui_rect p = settings_top_panel_rect(m, false);
+			int n = settings_top_desc_lines(m, false, v);
+			int last = settings_top_desc_cy(false, v, n - 1) +
 			           SETTINGS_TOP_LINE_H / 2;
 			assert(last <= p.y + p.h - SP_4);
 			if (m)
 				assert(last < mini.y);
 		}
 	/* Anchored to the top: the mini player moves no text. */
-	assert(settings_top_desc_cy(true, 0) == 115 + SETTINGS_TOP_LINE_H / 2);
+	assert(settings_top_desc_cy(false, true, 0) == 115 + SETTINGS_TOP_LINE_H / 2);
 }
 
 static void test_http_redirects(void)
@@ -4830,8 +4831,8 @@ static void test_text_compose(void)
 static void test_about_layout(void)
 {
 	/* The card: inside the margins, the picture inside it. */
-	ui_rect card = about_card_rect();
-	ui_rect avatar = about_avatar_rect();
+	ui_rect card = about_card_rect(false);
+	ui_rect avatar = about_avatar_rect(false);
 	assert(card.x == ABOUT_MARGIN && card.y == ABOUT_MARGIN);
 	assert(card.x * 2 + card.w == SCREEN_TOP_W);
 	assert(avatar.x > card.x && avatar.y > card.y);
@@ -4842,20 +4843,105 @@ static void test_about_layout(void)
 
 	/* The credits: under the card, evenly spaced, in two columns that
 	 * end at the right margin. */
-	assert(about_row_cy(0) - ABOUT_ROW_PITCH / 2 >= card.y + card.h + SP_2);
+	assert(about_row_cy(false, 0) - ABOUT_ROW_PITCH / 2 >= card.y + card.h + SP_2);
 	for (int i = 1; i < ABOUT_ROWS; i++)
-		assert(about_row_cy(i) - about_row_cy(i - 1) == ABOUT_ROW_PITCH);
+		assert(about_row_cy(false, i) - about_row_cy(false, i - 1) == ABOUT_ROW_PITCH);
 	assert(about_value_x() > about_label_x());
 	assert(about_value_x() + about_value_w() ==
 	       SCREEN_TOP_W - ABOUT_MARGIN);
 
 	/* The rule under the last row, and room for three lines of notice
 	 * (t_meta, 14 px) above the bottom edge. */
-	ui_rect rule = about_rule_rect();
-	assert(rule.y > about_row_cy(ABOUT_ROWS - 1) + ABOUT_ROW_PITCH / 2 - 1);
-	assert(about_notice_y() > rule.y);
-	assert(about_notice_y() + 3 * 14 <= SCREEN_H);
+	ui_rect rule = about_rule_rect(false);
+	assert(rule.y > about_row_cy(false, ABOUT_ROWS - 1) + ABOUT_ROW_PITCH / 2 - 1);
+	assert(about_notice_y(false) > rule.y);
+	assert(about_notice_y(false) + 3 * 14 <= SCREEN_H);
 	assert(about_notice_w() == card.w);
+}
+
+/* The top screen with the status bar hidden and shown (STYLES.md 5.22):
+ * hidden, every measure as before the bar, written as numbers; shown,
+ * nothing above y 24 and the plan's column. */
+static void test_status_layout(void)
+{
+	const int title_h = 23, body_h = 15, meta_h = 14;
+
+	/* Hidden: exactly as before. */
+	assert(top_card_y(false) == 12 && top_panel_y(false) == 16);
+	assert(top_panel_pad_bottom(false) == 16 && top_art_big(false) == 216);
+	assert(about_row_pitch(false) == ABOUT_ROW_PITCH);
+	ui_rect art = now_art_rect(false);
+	assert(art.x == 12 && art.y == 12 && art.w == 160 && art.h == 160);
+	assert(now_title_cy(false, title_h) == 12 + title_h / 2);
+	assert(now_times_top(false) == 188);
+	assert(now_times_cy(false, meta_h) == 195);
+	ui_rect prog = now_progress_rect(false, meta_h);
+	assert(prog.y == 205 && prog.y + prog.h == 213);
+	ui_rect big = now_big_art_rect(false);
+	assert(big.x == 92 && big.y == 12 && big.w == 216 && big.h == 216);
+	ui_rect card = about_card_rect(false);
+	assert(card.y == 16 && card.y + card.h == 80);
+	assert(about_row_cy(false, 0) - ABOUT_ROW_PITCH / 2 + SP_1 / 2 == 96);
+	assert(about_rule_rect(false).y == 180 && about_notice_y(false) == 188);
+	ui_rect panel = settings_top_panel_rect(false, false);
+	assert(panel.y == 16 && panel.y + panel.h == 224);
+	panel = settings_top_panel_rect(true, false);
+	assert(panel.y == 16 && panel.y + panel.h == 176);
+
+	/* Shown: the card 12 px lower and ending at 228 with its handle. */
+	assert(top_card_y(true) == STATUS_H + SP_1 && top_card_y(true) == 24);
+	art = now_art_rect(true);
+	assert(art.x == 12 && art.y == 24 && art.y + art.h == 184);
+	assert(now_times_top(true) == 200);
+	prog = now_progress_rect(true, meta_h);
+	assert(prog.y == 217 && prog.y + prog.h == 225);
+	int handle_top = prog.y + prog.h / 2 - HANDLE_H / 2;
+	assert(handle_top == 214 && handle_top + HANDLE_H == 228);
+	assert(handle_top >= now_times_top(true) + meta_h);
+	assert(now_title_cy(true, title_h) - title_h / 2 >= 24);
+	assert(now_artist_cy(true, title_h, body_h) -
+	       now_artist_cy(false, title_h, body_h) == 12);
+
+	/* The big cover: 200 px, e2 under the bar and e3 above the bottom. */
+	big = now_big_art_rect(true);
+	assert(big.w == ART_BIG_BAR && big.h == ART_BIG_BAR);
+	assert(big.x == 100 && big.y == 28);
+	assert(big.y == STATUS_H + SP_2 && big.y + big.h == SCREEN_H - SP_3);
+	assert(on_top_screen(ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF),
+	                     0));
+
+	/* The account: card 24..88, credits 104..176 in rows of 18, the rule
+	 * and the notice where they were. */
+	card = about_card_rect(true);
+	assert(card.y == 24 && card.y + card.h == 88);
+	assert(about_avatar_rect(true).y == 32);
+	assert(about_row_cy(true, 0) - about_row_pitch(true) / 2 + SP_1 / 2 ==
+	       104);
+	for (int i = 1; i < ABOUT_ROWS; i++)
+		assert(about_row_cy(true, i) - about_row_cy(true, i - 1) == 18);
+	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 176);
+	assert(about_rule_rect(true).y == about_rule_rect(false).y);
+	assert(about_notice_y(true) == about_notice_y(false));
+
+	/* Settings and the manager: from 24, the description keeping its four
+	 * lines (three over the mini player), with and without a value. */
+	for (int m = 0; m < 2; m++) {
+		ui_rect a = settings_top_panel_rect(m, true);
+		ui_rect b = dlv_top_panel_rect(m, true);
+		assert(a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h);
+		assert(a.y == 24);
+		assert(a.y + a.h == (m ? 176 : 224));
+		for (int v = 0; v < 2; v++) {
+			int n = settings_top_desc_lines(m, true, v);
+			assert(n == (m ? 3 : 4));
+			int last = settings_top_desc_cy(true, v, n - 1) +
+			           SETTINGS_TOP_LINE_H / 2;
+			assert(last <= a.y + a.h - SP_2);
+		}
+	}
+	assert(settings_top_title_cy(true) - settings_top_title_cy(false) == 8);
+	assert(settings_top_desc_y(true, true) - settings_top_desc_y(false, true) ==
+	       8);
 }
 
 /* The downloads index is big: one, static, for every test below. */
@@ -6226,6 +6312,7 @@ int main(void)
 	test_settings_layout();
 	test_settings_focus_and_stack();
 	test_settings_top_layout();
+	test_status_layout();
 	test_player_layout();
 	test_stream_chunks();
 	test_player_shared_helpers();

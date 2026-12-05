@@ -1460,8 +1460,8 @@ class BuildTests(unittest.TestCase):
                      "player_format_time(", "ui_parse_fitted(",
                      "player_sample_download(", "STR_PLAYER_FINISHED_TITLE",
                      "STR_UNTITLED", "STR_UNKNOWN_ARTIST",
-                     "artwork_draw_in(art, now_art_rect(), ART_SHADOW_OFF)",
-                     "artwork_draw_in(art, now_big_art_rect(), "
+                     "artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF)",
+                     "artwork_draw_in(art, now_big_art_rect(bar), "
                      "ART_SHADOW_OFF)"):
             self.assertIn(call, top)
         for copy in ("static float measure(", "%u:%02u", ">= 60"):
@@ -1548,8 +1548,8 @@ class BuildTests(unittest.TestCase):
                       view)
         # The downloads manager's card makes room for it.
         manager = (ui_dir / "view_downloads.c").read_text(encoding="utf-8")
-        self.assertIn("dlv_top_panel_rect(mini)", manager)
-        self.assertIn("view_downloads_draw_top(mini);", top)
+        self.assertIn("dlv_top_panel_rect(mini, bar)", manager)
+        self.assertIn("view_downloads_draw_top(mini, bar_on);", top)
 
     def test_session_start_up_runs_in_a_worker(self):
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")

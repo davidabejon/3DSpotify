@@ -17,7 +17,8 @@ void top_settings_exit(void);
 
 bool top_settings_dirty(void);
 /* With `mini` the panel ends above the mini player (5.18) and the
- * description loses a line. */
-void top_settings_draw(bool mini);
+ * description loses a line. With `bar` it starts under the status bar
+ * (settings_top_layout.h). */
+void top_settings_draw(bool mini, bool bar);
 
 #endif

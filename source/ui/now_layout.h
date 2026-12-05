@@ -13,6 +13,11 @@
  *
  * Big cover: 216 x 216 at (92, 12), e3 above and below.
  *
+ * With the status bar (`bar`, status_layout.h, STYLES.md 5.22) the card
+ * moves down 12 px (cover 24..184, times 200..214, progress 217..225, its
+ * handle 214..228) and the big cover is 200 x 200 at (100, 28). The
+ * detail card and the mini player are the same either way.
+ *
  * Mini player (STYLES.md 5.18), 200 x 40, in the bottom right corner
  * while the top screen shows something else, its corner on what it sits
  * by: the detail card's cover bottom (188..388 x 160..200, or 176..216
@@ -27,11 +32,12 @@
 
 #include "layout.h"
 #include "player_logic.h"
+#include "status_layout.h"
 #include "theme.h"
 
-static inline ui_rect now_art_rect(void)
+static inline ui_rect now_art_rect(bool bar)
 {
-	ui_rect r = { SP_3, SP_3, ART_SIZE, ART_SIZE };
+	ui_rect r = { SP_3, top_card_y(bar), ART_SIZE, ART_SIZE };
 	return r;
 }
 
@@ -47,28 +53,28 @@ static inline int now_text_w(void)
 }
 
 /* Line centres, from the line heights of t_titulo and t_cuerpo. */
-static inline int now_title_cy(int title_h)
+static inline int now_title_cy(bool bar, int title_h)
 {
-	return SP_3 + title_h / 2;
+	return top_card_y(bar) + title_h / 2;
 }
 
-static inline int now_artist_cy(int title_h, int body_h)
+static inline int now_artist_cy(bool bar, int title_h, int body_h)
 {
-	return SP_3 + title_h + SP_1 + body_h / 2;
+	return top_card_y(bar) + title_h + SP_1 + body_h / 2;
 }
 
 /* Line `n` of t_cuerpo under the title, 0 being the artist's. The card
  * of a detail uses up to NOW_LINES of them. */
 #define NOW_LINES 4
 
-static inline int now_line_cy(int title_h, int body_h, int n)
+static inline int now_line_cy(bool bar, int title_h, int body_h, int n)
 {
-	return now_artist_cy(title_h, body_h) + n * body_h;
+	return now_artist_cy(bar, title_h, body_h) + n * body_h;
 }
 
-static inline int now_album_cy(int title_h, int body_h)
+static inline int now_album_cy(bool bar, int title_h, int body_h)
 {
-	return now_line_cy(title_h, body_h, 1);
+	return now_line_cy(bar, title_h, body_h, 1);
 }
 
 /* The detail card has no times nor bar: its cover is centred on the
@@ -152,29 +158,32 @@ static inline int now_detail_text_dy_top_at(int art_y)
 }
 
 /* The times line, e4 under the cover; `meta_h` is t_meta's line. */
-static inline int now_times_top(void)
+static inline int now_times_top(bool bar)
 {
-	return SP_3 + ART_SIZE + SP_4;
+	return top_card_y(bar) + ART_SIZE + SP_4;
 }
 
-static inline int now_times_cy(int meta_h)
+static inline int now_times_cy(bool bar, int meta_h)
 {
-	return now_times_top() + meta_h / 2;
+	return now_times_top(bar) + meta_h / 2;
 }
 
 /* Under the times, so the handle (5.4) just clears their line. */
-static inline ui_rect now_progress_rect(int meta_h)
+static inline ui_rect now_progress_rect(bool bar, int meta_h)
 {
 	ui_rect r = { SP_3,
-	              now_times_top() + meta_h + (HANDLE_H - PROGRESS_H) / 2,
+	              now_times_top(bar) + meta_h + (HANDLE_H - PROGRESS_H) / 2,
 	              SCREEN_TOP_W - 2 * SP_3, PROGRESS_H };
 	return r;
 }
 
-static inline ui_rect now_big_art_rect(void)
+/* Centred on the screen; under the status bar, e2 below it and e3 above
+ * the screen's bottom. */
+static inline ui_rect now_big_art_rect(bool bar)
 {
-	ui_rect r = { (SCREEN_TOP_W - ART_BIG) / 2, (SCREEN_H - ART_BIG) / 2,
-	              ART_BIG, ART_BIG };
+	int size = top_art_big(bar);
+	int y = bar ? STATUS_H + SP_2 : (SCREEN_H - size) / 2;
+	ui_rect r = { (SCREEN_TOP_W - size) / 2, y, size, size };
 	return r;
 }
 

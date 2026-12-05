@@ -30,7 +30,9 @@ void top_now_invalidate(void);
  * artwork_dirty, which only drawing clears. */
 bool top_now_dirty(bool big, const artwork_state *art);
 
-void top_now_draw_card(artwork_state *art);
+/* `bar`: whether the status bar shows above (status_layout.h): the card
+ * then starts lower, and the big cover is smaller. */
+void top_now_draw_card(artwork_state *art, bool bar);
 
 /* The card's head, shared with the detail card (top_detail.h): the cover
  * from `art` at 160x160 with its hard shadow, `title` in t_titulo and up
@@ -47,14 +49,15 @@ void top_now_draw_card(artwork_state *art);
  * whole string, not fitted). `meta`, centred only (NULL, 0 for none): up
  * to ARTIST_BIO_LINES t_meta lines SP_2 under the rest, already wrapped
  * to now_text_w(), which never roll; a centred block is centred with
- * them. */
+ * them. `bar`, not centred only: the status bar shows above
+ * (status_layout.h). */
 void top_now_draw_header(artwork_state *art, bool centred, bool top,
-                         int art_y,
+                         int art_y, bool bar,
                          const C2D_Text *title, const C2D_Text *const *lines,
                          int count, const int *rolls, int icon,
                          const C2D_Text *const *meta, int meta_count);
 /* `icon` shows in the cover's place while it loads, or when there is none
  * (centred only: the card of what plays shows a note). */
-void top_now_draw_big(artwork_state *art);
+void top_now_draw_big(artwork_state *art, bool bar);
 
 #endif

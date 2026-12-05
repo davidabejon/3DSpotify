@@ -148,11 +148,11 @@ bool top_about_dirty(const about_account *account, const artwork_state *art)
 /* --- Drawing ----------------------------------------------------------- */
 
 /* The card's lines, centred as a block on the picture's height. */
-static void draw_card(artwork_state *art)
+static void draw_card(artwork_state *art, bool bar)
 {
-	ui_rect card = about_card_rect();
+	ui_rect card = about_card_rect(bar);
 	ui_panel(card);
-	ui_rect avatar = about_avatar_rect();
+	ui_rect avatar = about_avatar_rect(bar);
 	artwork_draw_or(art, avatar, 0, ICON_USER);
 
 	int heights[CARD_LINES];
@@ -178,7 +178,8 @@ static void draw_card(artwork_state *art)
 	}
 }
 
-void top_about_draw(const about_account *account, artwork_state *art)
+void top_about_draw(const about_account *account, artwork_state *art,
+                    bool bar)
 {
 	if (stale(account)) {
 		parse(account);
@@ -192,18 +193,18 @@ void top_about_draw(const about_account *account, artwork_state *art)
 	logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);
 	ui_fill((ui_rect){ 0, 0, SCREEN_TOP_W, SCREEN_H }, ABOUT_VEIL_COLOR);
 
-	draw_card(art);
+	draw_card(art, bar);
 
 	/* On the veil, darker than `capa`: its text colours apply (2.6). */
 	for (int i = 0; i < ABOUT_ROWS; i++) {
-		int cy = about_row_cy(i);
+		int cy = about_row_cy(bar, i);
 		ui_text(&label_text[i], about_label_x(), cy, TXT_META,
 		        COL_CLOROFILA);
 		ui_text(&value_text[i], about_value_x(), cy, TXT_CUERPO,
 		        COL_TEXTO);
 	}
-	ui_fill(about_rule_rect(), COL_CAPA_LUZ);
-	ui_text_wrapped(&notice_text, ABOUT_MARGIN, about_notice_y(), TXT_META,
+	ui_fill(about_rule_rect(bar), COL_CAPA_LUZ);
+	ui_text_wrapped(&notice_text, ABOUT_MARGIN, about_notice_y(bar), TXT_META,
 	                COL_TEXTO_2, about_notice_w());
 
 	drawn_valid = true;
