@@ -137,7 +137,7 @@ icon:
 | House | **Home** | Your recent playlists, your downloads, and a shortcut to search. |
 | Magnifying glass | **Search** | The latest results, the search in progress, or its error. |
 | Equalizer | **Playing** | The current track and its controls. |
-| Gear | **Settings** | Four categories: General (language, tab on start, what closing the lid does, clearing recent searches), Playback (stereo or mono sound, streaming quality, sleep timer), Downloads (the manager, syncing playlists on start and download quality) and Account (reconnect, pair another account). |
+| Gear | **Settings** | Four categories: General (language, tab on start, the status bar, what closing the lid does, clearing recent searches), Playback (stereo or mono sound, streaming quality, sleep timer), Downloads (the manager, syncing playlists on start and download quality) and Account (reconnect, pair another account). |
 
 - Tap a tab to open it (it switches when you lift the stylus inside it).
 - **L/R** move to the previous or next tab from any screen; **ZL/ZR** (New 3DS only) do the
@@ -148,6 +148,11 @@ icon:
 
 ### Top screen
 
+- A status bar across the top shows the time, the battery (its level, the percentage
+  when the console gives it, a bolt while charging, amber then red when it runs low) and
+  the Wi-Fi signal; headphones when they are in; and, on the left, the sleep timer's
+  minutes left and how many downloads are waiting. Everything else moves down under it.
+  Turn it off in **Settings → General → Status bar** and the top screen is as it was.
 - With nothing playing, or after a playback error, every tab shows the logo.
 - While a track loads, plays (paused too) or has just finished, **Home** and
   **Search** show the now-playing card: cover, title, artist, album, the time and
@@ -374,6 +379,8 @@ tap; each page says on the top screen what the highlighted option does.
 
 - **General → Language** — the app's language (so does **SELECT** from any tab).
 - **General → Tab on start** — Home (the default), Search or Playing.
+- **General → Status bar** — a switch, on by default: the time, battery and Wi-Fi at the
+  top of the top screen. Off, nothing is read for it and the top screen is as before.
 - **General → When the lid closes** — with music on: keep playing with the screens off
   (the default; with headphones only), or sleep like any game, which stops the music until
   you open it.
@@ -424,6 +431,7 @@ problem.
 | `probe_search` | Search by type through the service Spotify's web player uses: finding its query hash on open.spotify.com, the headers it accepts, the shape and timing of every kind of result, a stale hash, and today's search for comparison. Writes `probe_search.log` and the replies (`probe_search_*.json`, with the username blotted out) beside the `.3dsx`. |
 | `probe_artist` | What an artist's metadata carries for its detail view: size and fields of the reply, the biography, the albums, singles and compilations with their names, dates and order, and two candidate sources of monthly listeners with their timings. Reads up to three more artists from `probe_artist.txt` (an id, URI or link per line). Writes `probe_artist.log` and the replies (`probe_artist_*.json`, `probe_artist_1_metadata.bin`, with the username blotted out) beside the `.3dsx`. |
 | `probe_sync` | What syncing a downloaded playlist relies on: the playlist's revision and whether it changes with its contents, the cost of its whole track list in one request and in pages, the list against the downloads index, and deleting a downloaded file while it is open (on a copy). Reads the playlist from `probe_sync.txt` (a URI or link, or `liked`); without it, the first playlist downloaded. Asks for an edit on another device and measures again. Writes `probe_sync.log` beside the `.3dsx`. |
+| `probe_status` | What the status bar reads, once a second and timed: the clock, ptm's battery level, charge and charger, the MCU's battery percentage (if `mcu::HWC` opens), the Wi-Fi strength and AC's status, and the headphones. **A** marks the log, **START** quits. Writes `sdmc:/3ds/3DSpotify/probe_status.log`. |
 
 Build one with `--app`, for example:
 

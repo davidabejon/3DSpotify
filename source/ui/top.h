@@ -11,8 +11,10 @@
  * decides which. While a track's download is still at 0%, a spinner
  * (spinner_logic.h) turns in the mini player's icon place when it shows,
  * else at the centre of the screen, over any of them and on any tab.
- * Before the session (start-up, pairing, errors) the top screen is
- * view_login.h's.
+ * Over all of it but the spinner, the status bar (top_status.h) while it
+ * shows; every view then starts under it (status_layout.h). Before the
+ * session (start-up, pairing, errors) the top screen is view_login.h's,
+ * with no bar.
  *
  * Per STYLES.md 9 it only asks for a frame when what it shows changes: the
  * spinner adds one every LOADER_STEP frames while it turns, the mini
