@@ -1749,8 +1749,13 @@ class BuildTests(unittest.TestCase):
                     app.index("static int free_wave_index(")]
         self.assertLess(begin.index('"%s", prep.error'),
                         begin.index("prepare_reap();"))
+        # The server's own text wins over a generic message; only the
+        # account-wide refusal (0x0001) is replaced, by its explanation.
+        self.assertIn("else if (error[0])\n\t\t\tplayer_fail(error);", begin)
         self.assertIn(
-            'if (!error[0])\n\t\t\tsnprintf(error, sizeof(error), "%s",',
+            "if (rc == AP_KEY_REFUSED && key_code == "
+            "AP_KEY_REFUSED_ACCOUNT_CODE)\n"
+            "\t\t\tplayer_fail_id(STR_ERR_KEY_REFUSED_ACCOUNT);",
             begin,
         )
         self.assertNotIn("if (rc == AP_KEY_REFUSED)", begin)
