@@ -44,9 +44,9 @@ ROMFS = ROOT.parent / "romfs"
 APP_TITLE = "3DSpotify"
 APP_DESCRIPTION = "Native Spotify client for Nintendo 3DS"
 APP_PUBLISHER = "David Abejon"
-# The .cia's title version, as installers show it (FBI: "1.3.0 (v1072)").
+# The .cia's title version, as installers show it (FBI: "1.3.1 (v1073)").
 # Bump it with every release; the .cia says 0.0.0 otherwise.
-APP_VERSION = (1, 3, 0)
+APP_VERSION = (1, 3, 1)
 # The Home Menu plays at most ~3 s of banner audio; a longer clip makes the
 # banner too large and can hang the menu.
 BANNER_AUDIO_SECONDS = 2.9
