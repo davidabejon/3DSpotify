@@ -766,6 +766,10 @@ typedef struct {
 	unsigned serial;        /* bumped by every player_play */
 	str_id stage;           /* while loading */
 	char error[256];        /* when failed */
+	/* When failed with one of the app's own messages: shown through tr()
+	 * at every frame, so it follows a change of language. STR_COUNT when
+	 * `error` is the text itself (a server's, or one with numbers). */
+	str_id error_id;
 	bool paused;            /* by the user */
 	bool held;              /* by the app, while the keyboard is open */
 	spotify_session *session;
@@ -807,6 +811,7 @@ typedef struct {
 	downloads_local local_src;
 	track_stream stream;     /* out, taken by the player when it is used */
 	char error[256];
+	str_id error_id;         /* `error` is this message, or STR_COUNT */
 	int rc;                  /* 0, AP_KEY_REFUSED or -1 */
 	int key_rc;              /* the key request's own: -1 when not asked */
 	int key_code;            /* the refusal's code, when refused */
@@ -875,6 +880,7 @@ static void prepare_worker(void *arg)
 {
 	prepare_job *job = arg;
 	job->key_rc = -1;
+	job->error_id = STR_COUNT;
 	if (job->local) {
 		/* Downloaded: the key is on the card, wrapped, and the file too.
 		 * It also saves the data and the access point's handshake when
@@ -903,8 +909,7 @@ static void prepare_worker(void *arg)
 	}
 	/* Without a connection there is nowhere else to get it from. */
 	if (!job->session->online) {
-		snprintf(job->error, sizeof(job->error), "%s",
-		         tr(STR_ERR_OFFLINE_NOT_DOWNLOADED));
+		job->error_id = STR_ERR_OFFLINE_NOT_DOWNLOADED;
 		job->rc = -1;
 		__sync_synchronize();
 		job->done = true;
@@ -998,7 +1003,15 @@ static void player_fail(const char *error)
 {
 	player_release();
 	snprintf(player.error, sizeof(player.error), "%s", error);
+	player.error_id = STR_COUNT;
 	player.phase = PLAYER_PHASE_FAILED;
+}
+
+/* Fails with one of the app's own messages, kept as its id. */
+static void player_fail_id(str_id id)
+{
+	player_fail(tr(id));
+	player.error_id = id;
 }
 
 static const sp_track *player_track(void)
@@ -1056,7 +1069,7 @@ static void player_play(spotify_session *session, int pos)
 	artwork_request(&cover_art, playback_queue[index].art_large);
 	artwork_set_preview(&cover_art, playback_queue[index].art_small);
 	if (none)
-		player_fail(tr(STR_ERR_OFFLINE_NOT_DOWNLOADED));
+		player_fail_id(STR_ERR_OFFLINE_NOT_DOWNLOADED);
 }
 
 /* Starts the track's preparation thread. Not while a skipped track's is
@@ -1078,7 +1091,7 @@ static void player_start_prepare(void)
 	prep.thread = threadCreate(prepare_worker, &prep, PREPARE_STACK,
 	                           background_priority(), -2, false);
 	if (!prep.thread) {
-		player_fail(tr(STR_ERR_DOWNLOAD_THREAD));
+		player_fail_id(STR_ERR_DOWNLOAD_THREAD);
 		return;
 	}
 	player.s.preparing = true;
@@ -1093,22 +1106,30 @@ static void player_begin_audio(void)
 	/* `done` was seen: the worker's writes before it are visible. */
 	__sync_synchronize();
 	int rc = prep.rc;
+	int key_code = prep.key_code;
+	str_id error_id = prep.error_id;
 	snprintf(error, sizeof(error), "%s", prep.error);
 	/* The stream is the player's from here: player_release frees it. */
 	dl.stream = prep.stream;
 	memset(&prep.stream, 0, sizeof(prep.stream));
 	prepare_reap();
 	if (rc != 0) {
-		if (!error[0])
-			snprintf(error, sizeof(error), "%s",
-			         tr(rc == AP_KEY_REFUSED ? STR_ERR_KEY_REFUSED
-			                                 : STR_ERR_AP_SESSION));
-		player_fail(error);
+		/* 0x0001: Spotify withholds every key from some accounts, newer
+		 * ones apparently (librespot#1649). Said plainly, not as a code. */
+		if (rc == AP_KEY_REFUSED && key_code == AP_KEY_REFUSED_ACCOUNT_CODE)
+			player_fail_id(STR_ERR_KEY_REFUSED_ACCOUNT);
+		else if (error_id != STR_COUNT)
+			player_fail_id(error_id);
+		else if (error[0])
+			player_fail(error);
+		else
+			player_fail_id(rc == AP_KEY_REFUSED ? STR_ERR_KEY_REFUSED
+			                                    : STR_ERR_AP_SESSION);
 		return;
 	}
 
 	if (!audio_open()) {
-		player_fail(tr(STR_ERR_NDSP));
+		player_fail_id(STR_ERR_NDSP);
 		return;
 	}
 	s->ndsp_ready = true;
@@ -1117,7 +1138,7 @@ static void player_begin_audio(void)
 	s->input = malloc(PLAYER_INPUT_CAPACITY);
 	s->audio = linearAlloc(PLAYER_FRAMES_PER_BUFFER * 4 * PLAYER_WAVE_BUFFERS);
 	if (!s->input || !s->audio) {
-		player_fail(tr(STR_ERR_AUDIO_MEMORY));
+		player_fail_id(STR_ERR_AUDIO_MEMORY);
 		return;
 	}
 	for (int i = 0; i < PLAYER_WAVE_BUFFERS; i++) {
@@ -1132,7 +1153,7 @@ static void player_begin_audio(void)
 	dl.thread = threadCreate(download_worker, &dl, 32 * 1024,
 	                         background_priority(), -2, false);
 	if (!dl.thread) {
-		player_fail(tr(STR_ERR_DOWNLOAD_THREAD));
+		player_fail_id(STR_ERR_DOWNLOAD_THREAD);
 		return;
 	}
 
@@ -1189,6 +1210,13 @@ static pump_step pump_end(bool success, const char *error)
 	} else {
 		player_fail(error);
 	}
+	return PUMP_END;
+}
+
+/* Failed with one of the app's own messages. */
+static pump_step pump_fail_id(str_id id)
+{
+	player_fail_id(id);
 	return PUMP_END;
 }
 
@@ -1332,7 +1360,7 @@ static pump_step pump_once(void)
 		                                      NULL);
 		if (s->decoder) {
 			if (consumed < 0 || (size_t)consumed > s->input_len)
-				return pump_end(false, tr(STR_ERR_DECODER_OFFSET));
+				return pump_fail_id(STR_ERR_DECODER_OFFSET);
 			memmove(s->input, s->input + consumed,
 			        s->input_len - (size_t)consumed);
 			s->input_len -= (size_t)consumed;
@@ -1392,14 +1420,14 @@ static pump_step pump_once(void)
 		               s->decoder, s->input, (int)s->input_len, &channels,
 		               &s->decoded, &samples);
 		if (used < 0 || (size_t)used > s->input_len)
-			return pump_end(false, tr(STR_ERR_DECODER_BLOCK));
+			return pump_fail_id(STR_ERR_DECODER_BLOCK);
 		if (used > 0) {
 			memmove(s->input, s->input + used, s->input_len - (size_t)used);
 			s->input_len -= (size_t)used;
 		}
 		if (samples > 0) {
 			if (channels != s->info.channels)
-				return pump_end(false, tr(STR_ERR_CHANNELS_CHANGED));
+				return pump_fail_id(STR_ERR_CHANNELS_CHANGED);
 			s->decoded_samples = samples;
 			s->decoded_offset = 0;
 			if (s->seek_sync)
@@ -1425,13 +1453,13 @@ static pump_step pump_once(void)
 			return pump_end(false, error);
 		}
 		if (!s->decoder_open)
-			return pump_end(false, tr(STR_ERR_NO_VORBIS));
+			return pump_fail_id(STR_ERR_NO_VORBIS);
 		s->input_len = 0;
 		s->eof = true;
 	}
 
 	if (s->input_len == PLAYER_INPUT_CAPACITY)
-		return pump_end(false, tr(STR_ERR_VORBIS_TOO_LARGE));
+		return pump_fail_id(STR_ERR_VORBIS_TOO_LARGE);
 	if (s->eof && s->pcm_frames == 0 && !s->final_wave_submitted)
 		s->final_wave_submitted = true;
 	if (s->eof && s->pcm_frames > 0 && !s->final_wave_submitted) {
@@ -1629,7 +1657,8 @@ static player_info player_snapshot(void)
 		            player.s.decoder_open && !dl_abandoned &&
 		            dl.stream.dl_done &&
 		            dl.stream.len > SPOTIFY_OGG_HEADER && duration > 0,
-		.error = player.error,
+		.error = player.error_id != STR_COUNT ? tr(player.error_id)
+		                                      : player.error,
 		.saved = dl_track_button(dl_known, dl_now, dl_alone, false),
 		.saved_pct = dl_pct,
 		.offline = !net_online,

@@ -168,6 +168,7 @@ const char *const lang_strings_es[STR_COUNT] = {
 	[STR_ERR_NDSP] = "No se pudo iniciar NDSP (DSP no disponible).",
 	[STR_ERR_AUDIO_MEMORY] = "No hay memoria para los búferes de audio.",
 	[STR_ERR_KEY_REFUSED] = "La cuenta no tiene acceso a la clave de esta pista.",
+	[STR_ERR_KEY_REFUSED_ACCOUNT] = "Spotify ya no da a algunas cuentas, como esta, las claves que 3DSpotify necesita para reproducir música. Es una restricción de Spotify, no un problema de tu consola. Pronto llegará un modo de control remoto para todas las cuentas. Más info en GitHub.",
 	[STR_ERR_DOWNLOAD_THREAD] = "No se pudo iniciar la descarga en segundo plano.",
 	[STR_ERR_DECODER_OFFSET] = "El decodificador devolvió un desplazamiento no válido.",
 	[STR_DL_ERR_UNAVAILABLE] = "Esta canción no se puede descargar.",

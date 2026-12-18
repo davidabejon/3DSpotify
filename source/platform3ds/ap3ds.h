@@ -104,6 +104,9 @@ void ap_close(ap_session *s);
  * Returns 0, AP_KEY_REFUSED with the server's code in `refused_code` (-1 if
  * absent), or -1 for a transport/protocol error. */
 #define AP_KEY_REFUSED (-2)
+/* The refusal code seen when Spotify withholds every key from an account
+ * (librespot#1649), as opposed to 0x0002, too many keys in a row. */
+#define AP_KEY_REFUSED_ACCOUNT_CODE 0x0001
 
 int  ap_audio_key(ap_session *s, const uint8_t file_id[20],
                   const uint8_t track_gid[16], uint8_t key_out[16],

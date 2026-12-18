@@ -3,6 +3,7 @@
 #include "draw.h"
 #include "icons.h"
 #include "list_logic.h"
+#include "login_logic.h"    /* login_notice_height */
 #include "player_logic.h"
 #include "press_logic.h"
 #include "theme.h"
@@ -857,8 +858,15 @@ void view_player_draw_bottom(void)
 		break;
 	case PLAYER_PHASE_FAILED: {
 		C2D_Image icon = icon_image(ICON_ERROR);
-		ui_notice(player_notice_rect(), true, &icon, &failed_title,
-		          &failed_body);
+		/* As tall as it always was, taller for a long explanation. */
+		ui_rect notice = player_notice_rect();
+		int fitted = login_notice_height(
+			ui_px_ceil(ui_text_width(&failed_body, TXT_CUERPO)),
+			notice.w - 2 * SP_3, ui_line_height(TXT_CUERPO),
+			player_notice_max_h());
+		if (fitted > notice.h)
+			notice.h = fitted;
+		ui_notice(notice, true, &icon, &failed_title, &failed_body);
 		break;
 	}
 	case PLAYER_PHASE_LOADING: {
