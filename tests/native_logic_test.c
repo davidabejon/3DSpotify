@@ -3813,6 +3813,9 @@ static void test_player_layout(void)
 	ui_rect notice = player_notice_rect();
 	assert(notice.y == TAB_H + SP_4);
 	assert(notice.y + notice.h + SHADOW_OFF < player_hints_rect().y);
+	assert(player_notice_max_h() >= notice.h);
+	assert(notice.y + player_notice_max_h() + SHADOW_OFF <
+	       player_hints_rect().y);
 
 	/* Fractions. */
 	assert(player_permille(0, 0) == 0);

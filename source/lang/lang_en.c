@@ -167,6 +167,7 @@ const char *const lang_strings_en[STR_COUNT] = {
 	[STR_ERR_NDSP] = "Could not start NDSP (DSP unavailable).",
 	[STR_ERR_AUDIO_MEMORY] = "Out of memory for the audio buffers.",
 	[STR_ERR_KEY_REFUSED] = "The account cannot access this track's key.",
+	[STR_ERR_KEY_REFUSED_ACCOUNT] = "Spotify no longer gives some accounts, like this one, the keys 3DSpotify needs to play songs. It's a Spotify restriction, not a problem with your console. A remote control mode that works with every account is on the way. Check GitHub for more info.",
 	[STR_ERR_DOWNLOAD_THREAD] = "Could not start the background download.",
 	[STR_ERR_DECODER_OFFSET] = "The decoder returned an invalid offset.",
 	[STR_DL_ERR_UNAVAILABLE] = "This track cannot be downloaded.",

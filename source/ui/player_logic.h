@@ -202,6 +202,13 @@ static inline ui_rect player_notice_rect(void)
 	return r;
 }
 
+/* The tallest the notice grows for a long explanation: down to SP_2 above
+ * the button bar. */
+static inline int player_notice_max_h(void)
+{
+	return SCREEN_H - BAR_H - SP_2 - player_notice_rect().y;
+}
+
 static inline ui_rect player_hints_rect(void)
 {
 	ui_rect r = { 0, SCREEN_H - BAR_H, SCREEN_BOTTOM_W, BAR_H };
