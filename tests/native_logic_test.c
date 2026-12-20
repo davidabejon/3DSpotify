@@ -35,6 +35,7 @@
 #include "stream_chunks.h"
 #include "sync_logic.h"
 #include "autosync_logic.h"
+#include "cfg_logic.h"
 #include "spotify_id.h"
 #include "settings_nav_logic.h"
 #include "settings_top_layout.h"
@@ -6656,8 +6657,24 @@ static void test_http_head_safe(void)
 	assert(!http_head_safe("h", "/", "", NULL, NULL, NULL, NULL));
 }
 
+static void test_cfg_entry_ok(void)
+{
+	assert(cfg_entry_ok("profile", "Name\x1fpremium\x1f" "ES"));
+	assert(cfg_entry_ok("profile_art", "https://i.scdn.co/image/ab67"));
+	assert(cfg_entry_ok("searches", NULL));
+
+	/* A line break would write a key of its own. */
+	assert(!cfg_entry_ok("profile", "Name\nrefresh_token=evil"));
+	assert(!cfg_entry_ok("profile_art", "https://i.scdn.co/x\r\nscope=y"));
+	assert(!cfg_entry_ok("a=b", "v"));
+	assert(!cfg_entry_ok("#key", "v"));
+	assert(!cfg_entry_ok("", "v"));
+	assert(!cfg_entry_ok(NULL, "v"));
+}
+
 int main(void)
 {
+	test_cfg_entry_ok();
 	test_proto_length_bounds();
 	test_http_grow_size();
 	test_http_dechunk();

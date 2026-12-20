@@ -1,4 +1,5 @@
 #include "cfg3ds.h"
+#include "cfg_logic.h"
 
 #include <3ds.h>
 
@@ -103,7 +104,7 @@ static bool get_unlocked(const char *key, char *out, size_t outlen)
  * The temp-file-plus-rename is the step that cannot half-happen. */
 static bool set_unlocked(const char *key, const char *value)
 {
-	if (!key || (value && !value[0]))
+	if (!key || (value && !value[0]) || !cfg_entry_ok(key, value))
 		return false;
 
 	/* Collect the existing pairs, replacing the one being set. Static,
@@ -295,7 +296,7 @@ static s32 writer_priority(void)
 /* Queues `value` for `key`, or with NULL its removal. */
 static void queue_async(const char *key, const char *value)
 {
-	if (!key || (value && !value[0]) ||
+	if (!key || (value && !value[0]) || !cfg_entry_ok(key, value) ||
 	    strlen(key) >= sizeof(pending[0].key) ||
 	    (value && strlen(value) >= sizeof(pending[0].value)))
 		return;
