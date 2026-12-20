@@ -36,6 +36,34 @@ static inline unsigned download_retry_delay_ms(int failures)
 	return 1000u << (failures - 1);
 }
 
+/* The capacity a body buffer of `cap` bytes, holding `have`, needs for
+ * `extra` more plus a NUL: `cap` itself when that fits, else the first
+ * doubling from 8 KB that does. False when that would pass `limit`. Every
+ * sum is checked first: `extra` comes from the server (Content-Length, a
+ * chunk size) and on the console size_t is 32 bits, so a size near 4 GB
+ * would wrap and look like it fits. */
+static inline bool http_grow_size(size_t cap, size_t have, size_t extra,
+                                  size_t limit, size_t *want_out)
+{
+	if (have > limit || extra > limit - have || limit - have - extra < 1)
+		return false;
+	size_t need = have + extra + 1;
+	if (need <= cap) {
+		*want_out = cap;
+		return true;
+	}
+	size_t want = cap ? cap : 8192;
+	while (want < need) {
+		if (want > limit / 2)
+			return false;
+		want *= 2;
+	}
+	if (want > limit)
+		return false;
+	*want_out = want;
+	return true;
+}
+
 /* Resolves a Location header value against the https URL that answered it,
  * into an absolute https URL. `location` may run on to the end of its header
  * line. Plain http is refused: there is no TLS-less transport here. */

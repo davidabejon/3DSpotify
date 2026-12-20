@@ -6575,9 +6575,33 @@ static void test_proto_length_bounds(void)
 	assert(!pb_dig(nested, sizeof(nested), path, 2, &v));
 }
 
+static void test_http_grow_size(void)
+{
+	const size_t limit = 512 * 1024;
+	size_t want = 0;
+
+	/* What fits stays; the first grow is 8 KB, then doublings. */
+	assert(http_grow_size(8192, 100, 200, limit, &want) && want == 8192);
+	assert(http_grow_size(0, 0, 10, limit, &want) && want == 8192);
+	assert(http_grow_size(8192, 8000, 1000, limit, &want) && want == 16384);
+	assert(http_grow_size(0, 0, limit - 1, limit, &want) && want == limit);
+
+	/* Over the limit, by a little or by a wrap. */
+	assert(!http_grow_size(0, 0, limit, limit, &want));
+	assert(!http_grow_size(8192, 100, SIZE_MAX, limit, &want));
+	assert(!http_grow_size(0, 0, SIZE_MAX, limit, &want));
+	assert(!http_grow_size(8192, 100, (size_t)0xFFFFFFFFu, limit, &want));
+	assert(!http_grow_size(0, 0, (size_t)0x80000000u, limit, &want));
+	assert(!http_grow_size(8192, limit + 1, 0, limit, &want));
+
+	/* A huge limit (the audio's) still never doubles into zero. */
+	assert(!http_grow_size(8192, 0, SIZE_MAX / 2 + 2, SIZE_MAX, &want));
+}
+
 int main(void)
 {
 	test_proto_length_bounds();
+	test_http_grow_size();
 	test_login_qr_url();
 	test_login_qr_fits();
 	test_login_layout();

@@ -654,15 +654,13 @@ static int sess_exact(http_session *s, char *dst, size_t n)
 static int sess_grow(char **buf, size_t *cap, size_t have, size_t extra,
                      size_t limit, char *err, size_t errlen)
 {
-	if (have + extra + 1 <= *cap)
-		return 0;
-	size_t want = *cap ? *cap : 8192;
-	while (want < have + extra + 1)
-		want *= 2;
-	if (want > limit) {
+	size_t want;
+	if (!http_grow_size(*cap, have, extra, limit, &want)) {
 		snprintf(err, errlen, "response over %u bytes", (unsigned)limit);
 		return -1;
 	}
+	if (want == *cap)
+		return 0;
 	char *bigger = realloc(*buf, want);
 	if (!bigger) {
 		snprintf(err, errlen, "out of memory");
