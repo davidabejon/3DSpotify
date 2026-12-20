@@ -1435,6 +1435,15 @@ class BuildTests(unittest.TestCase):
                                         Path("app.cia"), romfs)
         self.assertIn(f"-DAPP_ROMFS={romfs.as_posix()}", makerom)
         self.assertTrue(Path(romfs.as_posix()).is_absolute())
+        # The title version installers show, not 0.0.0.
+        self.assertEqual(makerom[makerom.index("-ver") + 1],
+                         str(build.title_version()))
+        old = build.APP_VERSION
+        try:
+            build.APP_VERSION = (1, 3, 0)
+            self.assertEqual(build.title_version(), 1072)
+        finally:
+            build.APP_VERSION = old
 
         rsf = (build.ASSETS / "template.rsf").read_text(encoding="utf-8")
         self.assertRegex(rsf, r"(?m)^RomFs:\s*\n\s*(#.*\n\s*)*"
@@ -1442,6 +1451,30 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(build.ROMFS, build.ROOT.parent / "romfs")
         source = (build.ROOT / "build.py").read_text(encoding="utf-8")
         self.assertIn("require_romfs(ROMFS) if app == \"3dspotify\"", source)
+
+    def test_cia_version_lands_in_ticket_and_tmd(self):
+        import struct
+        # Header 0x2020, certs 0xA00, ticket 0x350 and TMD 0x208 (one
+        # content), each starting on a 64-byte boundary, as makerom lays
+        # them out; ticket and TMD signed with RSA-2048 and SHA-256.
+        header, certs, ticket_size, tmd_size = 0x2020, 0xA00, 0x350, 0x208
+        align = lambda n: (n + 63) // 64 * 64
+        ticket = align(header) + align(certs)
+        tmd = ticket + align(ticket_size)
+        cia = bytearray(tmd + align(tmd_size))
+        struct.pack_into("<IHHIII", cia, 0, header, 0, 0, certs,
+                         ticket_size, tmd_size)
+        struct.pack_into(">I", cia, ticket, 0x10004)
+        struct.pack_into(">I", cia, tmd, 0x10004)
+        before = bytes(cia)
+
+        build.set_cia_version(cia, 1072)
+        self.assertEqual(struct.unpack_from(">H", cia, ticket + 0x140 + 0xA6)[0],
+                         1072)
+        self.assertEqual(struct.unpack_from(">H", cia, tmd + 0x140 + 0x9C)[0],
+                         1072)
+        changed = [i for i in range(len(cia)) if cia[i] != before[i]]
+        self.assertEqual(len(changed), 4)
 
     def test_romfs_is_mounted_around_the_renderer(self):
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")

@@ -1,6 +1,12 @@
 blank_issues_enabled: false
 
 contact_links:
+  - name: "\"Audio key refused (0x0001)\" on every song"
+    url: https://github.com/librespot-org/librespot/issues/1649
+    about: Known Spotify-side restriction on some Premium accounts. It is not a bug in 3DSpotify.
+  - name: Security vulnerability
+    url: https://github.com/davidabejon/3DSpotify/security/advisories/new
+    about: Report security problems (for example, a way to leak the stored token) privately, never in a public issue.
   - name: Contribution Guidelines
     url: https://github.com/davidabejon/3DSpotify/blob/main/CONTRIBUTING.md
     about: Please read the contribution guidelines before opening an issue.

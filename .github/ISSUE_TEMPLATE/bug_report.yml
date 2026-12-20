@@ -1,0 +1,150 @@
+name: Bug report
+description: Something in 3DSpotify crashes, freezes or does not work as expected.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem.
+
+        **Every song fails with `Audio key refused (0x0001)`?** That is a known
+        Spotify-side restriction on some Premium accounts, not a bug in the app.
+        See the [account compatibility note](https://github.com/davidabejon/3DSpotify#readme)
+        and [librespot#1649](https://github.com/librespot-org/librespot/issues/1649)
+        before opening an issue.
+
+        **Never paste credentials.** Remove refresh tokens, access tokens, pairing
+        codes, account names and anything read from `SD:/3ds/3DSpotify/` from logs
+        and screenshots.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the [existing issues](https://github.com/davidabejon/3DSpotify/issues) and this is not a duplicate.
+          required: true
+        - label: I am using the [latest release](https://github.com/davidabejon/3DSpotify/releases/latest) or a build from the latest `main`.
+          required: true
+        - label: My Spotify account is Premium.
+          required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the Search tab
+        2. Search for "..."
+        3. Press A on the first song
+        4. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of the app is affected?
+      options:
+        - Sign-in / pairing
+        - Search
+        - Playback / audio
+        - Downloads / offline mode
+        - Playlist sync
+        - Home / library
+        - Settings
+        - UI / display / artwork
+        - Installation / launch
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 3DSpotify version
+      description: The release you downloaded, or the commit you built from.
+      placeholder: "v1.3.1 or commit abc1234"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you launch the app?
+      options:
+        - ".cia from the HOME Menu"
+        - ".3dsx from the Homebrew Launcher"
+        - "3dslink"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console model
+      options:
+        - Old 3DS
+        - Old 3DS XL
+        - New 3DS
+        - New 3DS XL
+        - 2DS
+        - New 2DS XL
+        - Emulator (Citra/Azahar/...)
+    validations:
+      required: true
+
+  - type: input
+    id: firmware
+    attributes:
+      label: System version
+      description: Shown at the bottom right of System Settings.
+      placeholder: "11.17.0-50E"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Always
+        - Sometimes
+        - Only once
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and error messages
+      description: |
+        The exact error text shown on screen, if any. For network problems, run the
+        probes in order (`probe_tls`, `probe_pair`, `probe_ap`, `probe_meta`,
+        `probe_audio`, `probe_play`) and paste the output of the first one that
+        fails; for search problems, `probe_search`. Remove any credentials first.
+      render: text
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots and additional context
+      description: Photos of the screen, the song/playlist involved, Wi-Fi conditions, anything else that helps.
