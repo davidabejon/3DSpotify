@@ -19,6 +19,11 @@
 #define ARTWORK_MAX_BYTES (1024 * 1024)
 #define ARTWORK_MAX_DIMENSION 1024
 #define STBI_MAX_DIMENSIONS ARTWORK_MAX_DIMENSION
+/* Covers are JPEG (some PNG) and the logo is a PNG; PNG also brings the
+ * zlib pf_hash.c needs. The other formats would only be more decoder for
+ * bytes from the network and the card to reach. */
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_PNG
 #define STB_IMAGE_IMPLEMENTATION
 #include "../../include/stb_image.h"
 
