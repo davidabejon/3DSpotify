@@ -6598,10 +6598,33 @@ static void test_http_grow_size(void)
 	assert(!http_grow_size(8192, 0, SIZE_MAX / 2 + 2, SIZE_MAX, &want));
 }
 
+static void test_http_dechunk(void)
+{
+	/* Two chunks and the terminator. */
+	char ok[] = "4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n";
+	size_t n = http_dechunk(ok, strlen(ok));
+	assert(n == 9 && strcmp(ok, "Wikipedia") == 0);
+
+	/* A size past the end, by a little or near 4 GB: what came before
+	 * stays, nothing is copied from beyond. */
+	char over[] = "3\r\nabc\r\n10\r\nde\r\n";
+	n = http_dechunk(over, strlen(over));
+	assert(n == 3 && strcmp(over, "abc") == 0);
+
+	char huge[] = "2\r\nab\r\nfffffff0\r\ncd\r\n";
+	n = http_dechunk(huge, strlen(huge));
+	assert(n == 2 && strcmp(huge, "ab") == 0);
+
+	char wrap[] = "ffffffffffffffff\r\nxy\r\n";
+	n = http_dechunk(wrap, strlen(wrap));
+	assert(n == 0 && wrap[0] == '\0');
+}
+
 int main(void)
 {
 	test_proto_length_bounds();
 	test_http_grow_size();
+	test_http_dechunk();
 	test_login_qr_url();
 	test_login_qr_fits();
 	test_login_layout();

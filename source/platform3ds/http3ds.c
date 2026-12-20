@@ -130,30 +130,6 @@ static char *slurp(tls_conn *c, size_t *len, size_t limit, char *err, size_t err
 	return buf;
 }
 
-/* Rewrites a chunked body in place; returns the decoded length. */
-static size_t dechunk(char *p, size_t len)
-{
-	char *out = p, *in = p;
-	const char *end = p + len;
-	while (in < end) {
-		char *nl = memchr(in, '\n', end - in);
-		if (!nl)
-			break;
-		unsigned long size = strtoul(in, NULL, 16);
-		in = nl + 1;
-		if (size == 0 || in + size > end)
-			break;
-		memmove(out, in, size);
-		out += size;
-		in += size;
-		/* Step over the CRLF that closes the chunk. */
-		while (in < end && (*in == '\r' || *in == '\n'))
-			in++;
-	}
-	*out = '\0';
-	return (size_t)(out - p);
-}
-
 static int finish(tls_conn *c, size_t limit, http_reply *out)
 {
 	size_t total = 0;
@@ -181,7 +157,7 @@ static int finish(tls_conn *c, size_t limit, http_reply *out)
 	/* Compared case-insensitively: edges title-case header names differently. */
 	bool chunked = header_present(raw, "transfer-encoding: chunked");
 	if (chunked)
-		blen = dechunk(body, blen);
+		blen = http_dechunk(body, blen);
 
 	/* 429s carry how long the quota wants us to wait; surface it so callers
 	 * can retry on the server's clock instead of a guessed backoff. */

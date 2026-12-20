@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* How many Location hops one request follows before giving up. */
@@ -62,6 +63,34 @@ static inline bool http_grow_size(size_t cap, size_t have, size_t extra,
 		return false;
 	*want_out = want;
 	return true;
+}
+
+/* Rewrites a chunked body in place and returns the decoded length. `p` holds
+ * `len` bytes and a NUL after them, which bounds strtoul and leaves room for
+ * the one written at the end. A chunk size is the server's: it is compared
+ * against what is left, never added to a pointer, so a size near 4 GB stops
+ * the decoding instead of wrapping past the end. */
+static inline size_t http_dechunk(char *p, size_t len)
+{
+	char *out = p, *in = p;
+	const char *end = p + len;
+	while (in < end) {
+		char *nl = memchr(in, '\n', (size_t)(end - in));
+		if (!nl)
+			break;
+		unsigned long size = strtoul(in, NULL, 16);
+		in = nl + 1;
+		if (size == 0 || size > (size_t)(end - in))
+			break;
+		memmove(out, in, size);
+		out += size;
+		in += size;
+		/* Step over the CRLF that closes the chunk. */
+		while (in < end && (*in == '\r' || *in == '\n'))
+			in++;
+	}
+	*out = '\0';
+	return (size_t)(out - p);
 }
 
 /* Resolves a Location header value against the https URL that answered it,
