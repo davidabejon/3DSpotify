@@ -19,8 +19,9 @@ endorsed by Spotify. Contributions must respect that (see
 
 ## Reporting bugs and requesting features
 
-Issues use the template in `.github/ISSUE_TEMPLATE/default.md`. Fill in every
-section that applies. For bugs, include:
+Issues use the forms in `.github/ISSUE_TEMPLATE/`: **Bug report**, **Feature
+request**, **Translation** and **Task**. Fill in every section that applies.
+For bugs, include:
 
 - What you did, what you expected and what happened instead.
 - Console model (Old/New 3DS, 2DS, XL) and system version.

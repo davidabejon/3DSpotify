@@ -1,6 +1,8 @@
 ---
-name: General Issue
-about: Report a bug, request a feature, or track a task.
+name: Task
+about: Track development work (refactors, maintenance, research). For bugs and ideas, use the other templates.
+title: "[Task]: "
+labels: ["task"]
 ---
 
 ## Description
