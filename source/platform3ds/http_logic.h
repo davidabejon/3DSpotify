@@ -37,6 +37,84 @@ static inline unsigned download_retry_delay_ms(int failures)
 	return 1000u << (failures - 1);
 }
 
+/* What goes into a request's head is checked before it is written: paths
+ * and header values are built from IDs, URIs and URLs the services hand
+ * back, and one carrying CR or LF would add headers, or a whole second
+ * request, to one that carries the Bearer. */
+
+/* A host name: letters, digits, '-', '.' and a ':port'. */
+static inline bool http_host_safe(const char *host)
+{
+	if (!host || !host[0])
+		return false;
+	for (const unsigned char *p = (const unsigned char *)host; *p; p++)
+		if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+		      (*p >= '0' && *p <= '9') || *p == '-' || *p == '.' ||
+		      *p == ':'))
+			return false;
+	return true;
+}
+
+/* A request target: '/' and then printable ASCII with no space, which
+ * anything outside that has to be percent-encoded as anyway. */
+static inline bool http_path_safe(const char *path)
+{
+	if (!path || path[0] != '/')
+		return false;
+	for (const unsigned char *p = (const unsigned char *)path; *p; p++)
+		if (*p <= 0x20 || *p >= 0x7F)
+			return false;
+	return true;
+}
+
+/* A header value, or a method: no control characters but a tab. NULL is
+ * a header left out, which is fine. */
+static inline bool http_value_safe(const char *value)
+{
+	if (!value)
+		return true;
+	for (const unsigned char *p = (const unsigned char *)value; *p; p++)
+		if ((*p < 0x20 && *p != '\t') || *p == 0x7F)
+			return false;
+	return true;
+}
+
+/* Extra header lines: empty, or whole "Name: value\r\n" lines, none of
+ * them blank (that would end the head early) and no bare CR or LF. */
+static inline bool http_extra_safe(const char *extra)
+{
+	if (!extra)
+		return true;
+	const char *line = extra;
+	while (*line) {
+		const char *crlf = strstr(line, "\r\n");
+		if (!crlf || crlf == line)
+			return false;
+		const char *colon = memchr(line, ':', (size_t)(crlf - line));
+		if (!colon || colon == line)
+			return false;
+		for (const unsigned char *p = (const unsigned char *)line;
+		     p < (const unsigned char *)crlf; p++)
+			if ((*p < 0x20 && *p != '\t') || *p == 0x7F)
+				return false;
+		line = crlf + 2;
+	}
+	return true;
+}
+
+/* All of a request's head at once. */
+static inline bool http_head_safe(const char *host, const char *path,
+                                  const char *method, const char *bearer,
+                                  const char *ctype, const char *accept,
+                                  const char *extra)
+{
+	return http_host_safe(host) && http_path_safe(path) &&
+	       method && method[0] && http_value_safe(method) &&
+	       !strchr(method, ' ') && http_value_safe(bearer) &&
+	       http_value_safe(ctype) && http_value_safe(accept) &&
+	       http_extra_safe(extra);
+}
+
 /* The capacity a body buffer of `cap` bytes, holding `have`, needs for
  * `extra` more plus a NUL: `cap` itself when that fits, else the first
  * doubling from 8 KB that does. False when that would pass `limit`. Every

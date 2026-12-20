@@ -214,6 +214,10 @@ int http_request_ex(const char *host, const char *path, const char *method,
 		limit = BODY_MAX;
 	if (!extra)
 		extra = "";
+	if (!http_head_safe(host, path, method, bearer, ctype, accept, extra)) {
+		snprintf(out->err, sizeof(out->err), "unsafe request head refused");
+		return -1;
+	}
 	tls_conn *c = tls_connect(host, 443, 20000, NULL, out->err, sizeof(out->err));
 	if (!c)
 		return -1;
@@ -378,6 +382,10 @@ static int stream_once(const char *url, size_t offset,
 	}
 	memcpy(host, p, hlen);
 	host[hlen] = '\0';
+	if (!http_head_safe(host, slash, "GET", NULL, NULL, NULL, NULL)) {
+		snprintf(err, errlen, "unsafe url refused");
+		return -1;
+	}
 
 	tls_conn *c = tls_connect(host, 443, 20000, NULL, err, errlen);
 	if (!c)
@@ -658,6 +666,10 @@ static int sess_attempt(http_session *s, const char *path, const char *method,
                         size_t limit, http_reply *out, bool *stale)
 {
 	*stale = false;
+	if (!http_head_safe(s->host, path, method, bearer, ctype, accept, extra)) {
+		snprintf(out->err, sizeof(out->err), "unsafe request head refused");
+		return -1;
+	}
 	s->reused_last = s->c != NULL;
 	if (!s->c) {
 		s->carry_len = 0;

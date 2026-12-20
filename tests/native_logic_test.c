@@ -6620,11 +6620,48 @@ static void test_http_dechunk(void)
 	assert(n == 0 && wrap[0] == '\0');
 }
 
+static void test_http_head_safe(void)
+{
+	/* What the client sends today passes. */
+	assert(http_head_safe("spclient.wg.spotify.com",
+	                      "/playlist/v2/playlist/37i9dQZF1DXcBWIGoYBM5M"
+	                      "?decorate=attributes,length&from=0&length=24",
+	                      "GET", "BQDtoken-_.", NULL,
+	                      "application/x-protobuf", NULL));
+	assert(http_head_safe("api-partner.spotify.com", "/pathfinder/v2/query",
+	                      "POST", "tok", "application/json;charset=UTF-8",
+	                      "application/json",
+	                      "User-Agent: Mozilla/5.0 (Windows NT 10.0)\r\n"));
+	assert(http_head_safe("lrclib.net",
+	                      "/api/get?artist_name=Bj%C3%B6rk&track_name=Jo%C3%B0a",
+	                      "GET", NULL, NULL, NULL, ""));
+	assert(http_head_safe("audio-ak.example.net:443", "/a/b?sig=x%2By", "GET",
+	                      NULL, NULL, NULL, NULL));
+
+	/* CR, LF, spaces or controls where they could split the head. */
+	assert(!http_path_safe("/x HTTP/1.1\r\nHost: evil\r\n\r\nGET /"));
+	assert(!http_path_safe("/x\ny"));
+	assert(!http_path_safe("/a b"));
+	assert(!http_path_safe("relative"));
+	assert(!http_path_safe("/caf\xc3\xa9"));
+	assert(!http_value_safe("token\r\nX-Evil: 1"));
+	assert(!http_host_safe("host\r\nX: y"));
+	assert(!http_host_safe("a/b"));
+	assert(!http_host_safe(""));
+	assert(!http_extra_safe("X-A: 1"));            /* no CRLF */
+	assert(!http_extra_safe("X-A: 1\r\n\r\n"));    /* blank line */
+	assert(!http_extra_safe("X-A: 1\nX-B: 2\r\n")); /* bare LF */
+	assert(!http_extra_safe("NoColon\r\n"));
+	assert(!http_head_safe("h", "/", "GET X", NULL, NULL, NULL, NULL));
+	assert(!http_head_safe("h", "/", "", NULL, NULL, NULL, NULL));
+}
+
 int main(void)
 {
 	test_proto_length_bounds();
 	test_http_grow_size();
 	test_http_dechunk();
+	test_http_head_safe();
 	test_login_qr_url();
 	test_login_qr_fits();
 	test_login_layout();
