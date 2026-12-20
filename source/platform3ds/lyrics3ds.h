@@ -3,7 +3,11 @@
  *
  * The doc is flat storage owned by the caller: at 400 lines of 208 bytes it
  * is ~83 KB, so it lives wherever the caller puts it (a global), never on a
- * thread stack. */
+ * thread stack.
+ *
+ * Privacy: every lookup sends the track's title, artist, album and length
+ * to lrclib.net, a third party, not Spotify. Nothing calls this yet; when
+ * the lyrics are wired into the app, both READMEs must say so. */
 #ifndef LYRICS3DS_H
 #define LYRICS3DS_H
 
