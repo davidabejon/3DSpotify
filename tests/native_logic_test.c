@@ -6540,8 +6540,44 @@ static void test_results_strip(void)
 	assert(!top_shows_strip(TAB_PLAYER, false, true));
 }
 
+static void test_proto_length_bounds(void)
+{
+	pbv v;
+	uint64_t num;
+
+	/* Field 1, bytes, length 2^64-1: the sum with the offset wraps. */
+	static const uint8_t huge[] = {
+		0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+		'x', 'y',
+	};
+	assert(!pb_get_bytes(huge, sizeof(huge), 1, &v));
+	assert(!pb_get_varint(huge, sizeof(huge), 2, &num));
+
+	/* A length one past what is there. */
+	static const uint8_t over[] = { 0x0a, 0x03, 'a', 'b' };
+	assert(!pb_get_bytes(over, sizeof(over), 1, &v));
+
+	/* A varint cut short. */
+	static const uint8_t cut[] = { 0x0a, 0x80 };
+	assert(!pb_get_bytes(cut, sizeof(cut), 1, &v));
+
+	/* Exactly what is there still reads. */
+	static const uint8_t exact[] = { 0x0a, 0x02, 'a', 'b' };
+	assert(pb_get_bytes(exact, sizeof(exact), 1, &v));
+	assert(v.len == 2 && v.p == exact + 2);
+
+	/* And a nested path through a bad length fails rather than reading on. */
+	static const uint8_t nested[] = {
+		0x0a, 0x0b,
+		0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+	};
+	static const uint32_t path[] = { 1, 1 };
+	assert(!pb_dig(nested, sizeof(nested), path, 2, &v));
+}
+
 int main(void)
 {
+	test_proto_length_bounds();
 	test_login_qr_url();
 	test_login_qr_fits();
 	test_login_layout();
