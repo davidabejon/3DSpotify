@@ -138,6 +138,12 @@ void ui_art_or(ui_rect box, const C2D_Image *image, int icon);
 
 /* A raised `capa_alta` bubble with an icon and a message (5.9). */
 void ui_bubble(ui_rect r, const C2D_Image *icon, const C2D_Text *text);
+/* An announcement (5.9) in `r` (list_announce_rect): `clorofila` with the
+ * primary button's bevel, the icon and the text centred together in
+ * `tinta` and centred both ways, and `count` (the seconds left, "(4)";
+ * NULL for none) in t_meta in its top right corner. */
+void ui_announce(ui_rect r, const C2D_Image *icon, const C2D_Text *text,
+                 const C2D_Text *count);
 float ui_bubble_content_width(const C2D_Text *text);
 /* The same bubble with the loading indicator (5.7) where the icon goes:
  * the floating "Searching..." over the top screen. */
