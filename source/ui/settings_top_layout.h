@@ -123,4 +123,33 @@ static inline int settings_top_desc_lines(bool mini, bool bar, bool value)
 	return room < 0 ? 0 : room > max ? max : room;
 }
 
+/* The Updates page (top_update.h) fills the panel with its text instead:
+ * every whole line that fits under the value, the same margins. */
+static inline int settings_top_body_lines(bool mini, bool bar)
+{
+	ui_rect panel = settings_top_panel_rect(mini, bar);
+	int room = (panel.y + panel.h - top_panel_pad_bottom(bar) -
+	            settings_top_desc_y(bar, true)) / SETTINGS_TOP_LINE_H;
+	return room < 0 ? 0 : room;
+}
+
+/* Its scroll indicator (5.11), SP_1 wide at the text column's right, as
+ * tall as the lines shown; the text leaves SP_2 beside it. */
+#define SETTINGS_TOP_SCROLL_W SP_1
+
+static inline ui_rect settings_top_scroll_track(bool mini, bool bar)
+{
+	int lines = settings_top_body_lines(mini, bar);
+	ui_rect r = { settings_top_text_x() + settings_top_text_w() -
+	              SETTINGS_TOP_SCROLL_W,
+	              settings_top_desc_y(bar, true), SETTINGS_TOP_SCROLL_W,
+	              lines * SETTINGS_TOP_LINE_H };
+	return r;
+}
+
+static inline int settings_top_body_w(void)
+{
+	return settings_top_text_w() - SETTINGS_TOP_SCROLL_W - SP_2;
+}
+
 #endif

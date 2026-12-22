@@ -22,6 +22,9 @@ typedef enum {
 	SETTINGS_PAGE_PLAYBACK,
 	SETTINGS_PAGE_DOWNLOADS,
 	SETTINGS_PAGE_ACCOUNT,
+	/* The installed version, the latest release and its notes: the top
+	 * screen is top_update.h's. */
+	SETTINGS_PAGE_UPDATES,
 	/* The options of the choice it was opened from: no table, its rows
 	 * come from settings_choice_*. */
 	SETTINGS_PAGE_PICKER,
@@ -60,6 +63,10 @@ typedef enum {
 	SETTINGS_ID_DOWNLOAD_QUALITY,
 	SETTINGS_ID_SLEEP_TIMER,
 	SETTINGS_ID_STATUS_BAR,
+	SETTINGS_ID_CAT_UPDATES,
+	SETTINGS_ID_UPDATE_CHECK,
+	SETTINGS_ID_UPDATE_NOTES,
+	SETTINGS_ID_UPDATE_AUTO,
 	SETTINGS_ID_COUNT
 } settings_id;
 
@@ -99,6 +106,10 @@ static const settings_entry settings_root_entries[] = {
 	{ SETTINGS_ID_CAT_ACCOUNT, SETTINGS_KIND_CATEGORY,
 	  STR_SETTINGS_CAT_ACCOUNT, STR_COUNT, ICON_USER,
 	  SETTINGS_PAGE_ACCOUNT, STR_COUNT },
+	/* Its summary is the version and what the check found (main.c). */
+	{ SETTINGS_ID_CAT_UPDATES, SETTINGS_KIND_CATEGORY,
+	  STR_SETTINGS_CAT_UPDATES, STR_COUNT, ICON_INFO,
+	  SETTINGS_PAGE_UPDATES, STR_COUNT },
 };
 
 static const settings_entry settings_general_entries[] = {
@@ -144,6 +155,20 @@ static const settings_entry settings_account_entries[] = {
 	  STR_SETTINGS_CONFIRM_PAIR },
 };
 
+/* Asking now, reading the notes on the top screen (the D-pad scrolls
+ * them), and whether to ask on every start. */
+static const settings_entry settings_updates_entries[] = {
+	{ SETTINGS_ID_UPDATE_CHECK, SETTINGS_KIND_ACTION,
+	  STR_SETTINGS_UPDATE_CHECK, STR_SETTINGS_DESC_UPDATE_CHECK, 0,
+	  SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_UPDATE_NOTES, SETTINGS_KIND_ACTION,
+	  STR_SETTINGS_UPDATE_NOTES, STR_SETTINGS_DESC_UPDATE_NOTES, 0,
+	  SETTINGS_PAGE_ROOT, STR_COUNT },
+	{ SETTINGS_ID_UPDATE_AUTO, SETTINGS_KIND_TOGGLE,
+	  STR_SETTINGS_UPDATE_AUTO, STR_SETTINGS_DESC_UPDATE_AUTO, 0,
+	  SETTINGS_PAGE_ROOT, STR_COUNT },
+};
+
 #define SETTINGS_COUNT_OF(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 /* The table of `page`, `*count` rows; NULL and 0 for the picker and the
@@ -173,6 +198,10 @@ static inline const settings_entry *settings_page_entries(settings_page page,
 	case SETTINGS_PAGE_ACCOUNT:
 		e = settings_account_entries;
 		n = SETTINGS_COUNT_OF(settings_account_entries);
+		break;
+	case SETTINGS_PAGE_UPDATES:
+		e = settings_updates_entries;
+		n = SETTINGS_COUNT_OF(settings_updates_entries);
 		break;
 	default:
 		break;
