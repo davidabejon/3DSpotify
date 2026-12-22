@@ -264,6 +264,12 @@ def title_version() -> int:
     return (major << 10) | (minor << 4) | micro
 
 
+def app_version_string() -> str:
+    """APP_VERSION as the app shows it and releases are tagged, without the
+    "v": "1.3.1"."""
+    return ".".join(str(part) for part in APP_VERSION)
+
+
 # Signature type -> bytes up to the signed body: type, signature, padding.
 CIA_SIGNATURE_SIZE = {0x10003: 0x240, 0x10004: 0x140, 0x10005: 0x80}
 TICKET_VERSION_OFFSET = 0xA6
@@ -373,6 +379,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%H:%M:%S")
     flags = ["-std=gnu11", "-D__3DS__", f'-DBUILD_STAMP="{stamp}"',
+             # The installed version, which the update check compares with
+             # the latest release's tag (update_logic.h).
+             f'-DAPP_VERSION_STR="{app_version_string()}"',
              "-O0" if args.debug else "-O2", "-g", "-mword-relocations",
              "-ffunction-sections", "-fdata-sections", *defines,
              # Debug-only diagnostics, such as the search trace.

@@ -446,6 +446,20 @@ static inline ui_rect list_bubble_rect(float content_width)
 	return r;
 }
 
+/* An announcement (5.9): a card floating SP_2 above where the bubbles
+ * and Home's "Show more" sit (176..208), so it covers neither: 128..168,
+ * SP_4 in from the sides, narrower than a row. Its countdown takes the
+ * top right corner; the icon and the text are centred both ways. */
+#define ANNOUNCE_CARD_H 40
+
+static inline ui_rect list_announce_rect(void)
+{
+	int bottom = SCREEN_H - BAR_H - SP_2 - TOUCH_MIN - SP_2;
+	ui_rect r = { SP_4, bottom - ANNOUNCE_CARD_H,
+	              SCREEN_BOTTOM_W - 2 * SP_4, ANNOUNCE_CARD_H };
+	return r;
+}
+
 /* Two bubbles may show at once (5.9): the search's and the language's.
  * Slot 0 is list_bubble_rect; slot 1 stacks SP_2 above it, its shadow
  * included. */

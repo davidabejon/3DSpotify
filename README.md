@@ -102,7 +102,7 @@ language on any screen.
 | **Home** | Liked Songs, your downloads and your six most recent playlists (**Show more** lists up to 24). |
 | **Search** | Songs, artists, albums and playlists, plus your last three searches. |
 | **Playing** | The current track, its controls and the volume. |
-| **Settings** | General, Playback, Downloads and Account options. |
+| **Settings** | General, Playback, Downloads, Account and Updates options. |
 
 - Tap a tab, or use **L/R** (and **ZL/ZR** on New 3DS), to switch. Music keeps
   playing on every tab.
@@ -151,6 +151,7 @@ plays only what is downloaded. **Retry connection** (Home) or **Reconnect**
 | **Playback** | Stereo or mono, streaming quality (96/160/320 kbps), sleep timer. |
 | **Downloads** | Download manager, sync playlists on start, download quality. |
 | **Account** | Reconnect, pair another account. |
+| **Updates** | Installed and latest version, check for updates, release notes, check on start. |
 
 ## Building the native client
 

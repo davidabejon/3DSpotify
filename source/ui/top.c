@@ -11,6 +11,7 @@
 #include "top_settings.h"
 #include "top_status.h"
 #include "top_strip.h"
+#include "top_update.h"
 #include "view_downloads.h"
 
 static player_phase phase = PLAYER_PHASE_IDLE;
@@ -46,7 +47,7 @@ bool top_init(void)
 	drawn_valid = false;
 	if (!top_now_init() || !top_detail_init() || !top_about_init() ||
 	    !top_settings_init() || !top_strip_init() || !top_mini_init() ||
-	    !top_status_init()) {
+	    !top_status_init() || !top_update_init()) {
 		top_exit();
 		return false;
 	}
@@ -55,6 +56,7 @@ bool top_init(void)
 
 void top_exit(void)
 {
+	top_update_exit();
 	top_status_exit();
 	top_mini_exit();
 	top_strip_exit();
@@ -146,6 +148,8 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 		return view_downloads_top_dirty();
 	case TOP_SETTINGS:
 		return top_settings_dirty();
+	case TOP_UPDATES:
+		return top_update_dirty();
 	default:
 		/* The logo never changes by itself. */
 		return false;
@@ -156,7 +160,8 @@ bool top_dirty(app_tab tab, const artwork_state *art)
  * under the strip; the manager's panel, or a Settings page's. */
 static ui_rect mini_rect(top_mode mode)
 {
-	if (mode == TOP_DOWNLOADS || mode == TOP_SETTINGS)
+	if (mode == TOP_DOWNLOADS || mode == TOP_SETTINGS ||
+	    mode == TOP_UPDATES)
 		return now_mini_panel_rect();
 	return now_mini_card_rect(strip_on ? RESULTS_CARD_Y
 	                                   : now_detail_art_rect().y);
@@ -190,6 +195,9 @@ void top_draw(app_tab tab, artwork_state *art)
 		break;
 	case TOP_SETTINGS:
 		top_settings_draw(mini, bar_on);
+		break;
+	case TOP_UPDATES:
+		top_update_draw(mini, bar_on);
 		break;
 	default:
 		logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);
