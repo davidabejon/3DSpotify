@@ -45,6 +45,7 @@
 #include "thumb_queue.h"
 #include "theme.h"
 #include "top_logic.h"
+#include "update_logic.h"
 
 #include <assert.h>
 #include <math.h>
@@ -1810,11 +1811,100 @@ static void test_downloads_manager_list(void)
 	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_ROOT) == TOP_ABOUT);
 	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_PAGE) ==
 	       TOP_SETTINGS);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_UPDATES) ==
+	       TOP_UPDATES);
+	assert(top_mode_in_settings(TOP_DETAIL, TOP_SETTINGS_UPDATES) ==
+	       TOP_DETAIL);
 	/* A detail, or another tab, keeps its own. */
 	assert(top_mode_in_settings(TOP_DETAIL, TOP_SETTINGS_MANAGER) ==
 	       TOP_DETAIL);
 	assert(top_mode_in_settings(TOP_NOW_CARD, TOP_SETTINGS_PAGE) ==
 	       TOP_NOW_CARD);
+}
+
+static void test_update_logic(void)
+{
+	/* Tags as releases are named, and what follows the numbers. */
+	app_version v;
+	assert(update_parse_version("v1.3.1", &v) && v.major == 1 &&
+	       v.minor == 3 && v.micro == 1);
+	assert(update_parse_version("V1.3", &v) && v.major == 1 &&
+	       v.minor == 3 && v.micro == 0);
+	assert(update_parse_version("2", &v) && v.major == 2 && v.minor == 0);
+	assert(update_parse_version("1.4.0-beta", &v) && v.minor == 4);
+	assert(update_parse_version(" v0.2 ", &v) && v.minor == 2);
+	assert(!update_parse_version("", &v));
+	assert(!update_parse_version("v", &v));
+	assert(!update_parse_version("latest", &v));
+	assert(!update_parse_version("v1.x", &v));
+	assert(!update_parse_version("1.3a", &v));
+	assert(!update_parse_version("v99999.0", &v));
+	assert(!update_parse_version(NULL, &v));
+
+	/* Newer by any number, compared as numbers, not as text. */
+	assert(update_is_newer("v1.3.2", "1.3.1"));
+	assert(update_is_newer("v1.4", "1.3.9"));
+	assert(update_is_newer("v2.0.0", "1.9.9"));
+	assert(update_is_newer("v1.10.0", "1.9.0"));
+	assert(!update_is_newer("v1.3.1", "1.3.1"));
+	assert(!update_is_newer("v1.3", "1.3.0"));
+	assert(!update_is_newer("v1.3", "1.3.1"));
+	assert(!update_is_newer("v1.2.9", "1.3.0"));
+	/* An unreadable tag never nags. */
+	assert(!update_is_newer("nightly", "1.3.1"));
+	assert(!update_is_newer("v9.0", "dev"));
+	app_version a = { 1, 3, 1 }, b = { 1, 3, 1 };
+	assert(update_version_cmp(a, b) == 0);
+	b.micro = 2;
+	assert(update_version_cmp(a, b) < 0 && update_version_cmp(b, a) > 0);
+	/* The host build has no build.py: 0.0.0, older than any release. */
+	assert(strcmp(update_installed(), "v" APP_VERSION_STR) == 0);
+	assert(update_parse_version(update_installed(), &v));
+
+	/* GitHub's notes, plain: headings, bullets, bold, links, emoji and
+	 * blank runs. */
+	char out[256];
+	update_notes_plain("## What's Changed\r\n\r\n### Changes\r\n\r\n"
+	                   "- **Bold** item with [a link](https://x.y/z).\r\n"
+	                   "* `code` too\r\n\r\n\r\n"
+	                   "### \xe2\x9a\xa0\xef\xb8\x8f Known issue\r\n"
+	                   "---\r\n"
+	                   "**Full Changelog**: [v1.3...v1.3.1](https://g/c)",
+	                   out, sizeof(out));
+	assert(strcmp(out, "What's Changed\n\nChanges\n\n"
+	                   "\xe2\x80\xa2 Bold item with a link.\n"
+	                   "\xe2\x80\xa2 code too\n\n"
+	                   "Known issue\n\n"
+	                   "Full Changelog: v1.3...v1.3.1") == 0);
+	/* Accents stay; a line of emoji alone goes, and so does its gap. */
+	update_notes_plain("Canci\xc3\xb3n\n\n\xf0\x9f\x8e\xb5\n\nFin", out,
+	                   sizeof(out));
+	assert(strcmp(out, "Canci\xc3\xb3n\n\nFin") == 0);
+	/* Nothing, and nothing but blanks. */
+	assert(update_notes_plain(NULL, out, sizeof(out)) == 0 && !out[0]);
+	assert(update_notes_plain("\r\n \n\n", out, sizeof(out)) == 0 && !out[0]);
+	/* What does not fit is cut at a whole line. */
+	char small[16];
+	size_t len = update_notes_plain("first line\nsecond line\n", small,
+	                                sizeof(small));
+	assert(strcmp(small, "first line") == 0 && len == 10);
+	assert(update_notes_plain("a line far too long for it", small,
+	                          sizeof(small)) == 0 && !small[0]);
+	/* An unclosed link or a lone underscore is text. */
+	update_notes_plain("see [this and snake_case", out, sizeof(out));
+	assert(strcmp(out, "see [this and snake_case") == 0);
+	update_notes_plain("line<br>break", out, sizeof(out));
+	assert(strcmp(out, "linebreak") == 0);
+
+	/* The announcement floats SP_2 above Home's "Show more" and the
+	 * bubbles, covering neither, under the tab bar, narrower than a row. */
+	ui_rect card = list_announce_rect(), more = home_more_rect();
+	ui_rect bubble = list_bubble_rect(100.0f);
+	assert(card.y + card.h + SP_2 == more.y);
+	assert(card.y + card.h + SHADOW_OFF <= bubble.y);
+	assert(card.y > TAB_H);
+	assert(card.x > more.x && card.x + card.w < more.x + more.w);
+	assert(card.x * 2 + card.w == SCREEN_BOTTOM_W);
 }
 
 static void test_offline_rows(void)
@@ -3396,12 +3486,29 @@ static void test_settings_model(void)
 	assert(settings_find(SETTINGS_ID_CAT_DOWNLOADS, NULL)->desc == STR_COUNT);
 	assert(settings_find(SETTINGS_ID_CAT_ACCOUNT, NULL)->desc == STR_COUNT);
 
-	/* Four categories, and the rows where the plan puts them. */
+	/* Five categories, and the rows where the plan puts them. */
 	assert(level[SETTINGS_PAGE_MANAGER] == 2 &&
 	       level[SETTINGS_PAGE_PICKER] == 2);
 	int n;
 	settings_page_entries(SETTINGS_PAGE_ROOT, &n);
-	assert(n == 4);
+	assert(n == 5);
+	/* Updates last, its state as its summary; checking first on its
+	 * page, the switch last. */
+	assert(settings_index_of(SETTINGS_PAGE_ROOT, SETTINGS_ID_CAT_UPDATES) ==
+	       4);
+	assert(settings_find(SETTINGS_ID_CAT_UPDATES, NULL)->desc == STR_COUNT);
+	assert(settings_find(SETTINGS_ID_CAT_UPDATES, NULL)->target ==
+	       SETTINGS_PAGE_UPDATES);
+	assert(settings_index_of(SETTINGS_PAGE_UPDATES,
+	                         SETTINGS_ID_UPDATE_CHECK) == 0);
+	assert(settings_index_of(SETTINGS_PAGE_UPDATES,
+	                         SETTINGS_ID_UPDATE_NOTES) == 1);
+	assert(settings_index_of(SETTINGS_PAGE_UPDATES,
+	                         SETTINGS_ID_UPDATE_AUTO) == 2);
+	assert(settings_find(SETTINGS_ID_UPDATE_AUTO, NULL)->kind ==
+	       SETTINGS_KIND_TOGGLE);
+	assert(settings_find(SETTINGS_ID_UPDATE_CHECK, NULL)->confirm ==
+	       STR_COUNT);
 	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
 	                         SETTINGS_ID_MANAGER) == 0);
 	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
@@ -4286,14 +4393,15 @@ static void test_top_mode(void)
 	 * artist's whole biography. */
 	static const top_mode modes[] = {
 		TOP_LOGO, TOP_NOW_CARD, TOP_ART_BIG, TOP_DETAIL, TOP_ABOUT,
-		TOP_DOWNLOADS, TOP_SETTINGS
+		TOP_DOWNLOADS, TOP_SETTINGS, TOP_UPDATES
 	};
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++)
 			for (int page = 0; page < 2; page++) {
 				bool expect = ((modes[m] == TOP_DETAIL && !page) ||
 				               modes[m] == TOP_DOWNLOADS ||
-				               modes[m] == TOP_SETTINGS) &&
+				               modes[m] == TOP_SETTINGS ||
+				               modes[m] == TOP_UPDATES) &&
 				              top_music_on(phases[i]);
 				assert(top_shows_mini(modes[m], phases[i], page) ==
 				       expect);
@@ -6549,6 +6657,7 @@ int main(void)
 	test_login_notice_and_hints();
 	test_tabs();
 	test_settings_model();
+	test_update_logic();
 	test_settings_layout();
 	test_settings_focus_and_stack();
 	test_settings_top_layout();
