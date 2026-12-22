@@ -35,6 +35,7 @@
 #include "stream_chunks.h"
 #include "sync_logic.h"
 #include "autosync_logic.h"
+#include "cfg_logic.h"
 #include "spotify_id.h"
 #include "settings_nav_logic.h"
 #include "settings_top_layout.h"
@@ -6540,8 +6541,144 @@ static void test_results_strip(void)
 	assert(!top_shows_strip(TAB_PLAYER, false, true));
 }
 
+static void test_proto_length_bounds(void)
+{
+	pbv v;
+	uint64_t num;
+
+	/* Field 1, bytes, length 2^64-1: the sum with the offset wraps. */
+	static const uint8_t huge[] = {
+		0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+		'x', 'y',
+	};
+	assert(!pb_get_bytes(huge, sizeof(huge), 1, &v));
+	assert(!pb_get_varint(huge, sizeof(huge), 2, &num));
+
+	/* A length one past what is there. */
+	static const uint8_t over[] = { 0x0a, 0x03, 'a', 'b' };
+	assert(!pb_get_bytes(over, sizeof(over), 1, &v));
+
+	/* A varint cut short. */
+	static const uint8_t cut[] = { 0x0a, 0x80 };
+	assert(!pb_get_bytes(cut, sizeof(cut), 1, &v));
+
+	/* Exactly what is there still reads. */
+	static const uint8_t exact[] = { 0x0a, 0x02, 'a', 'b' };
+	assert(pb_get_bytes(exact, sizeof(exact), 1, &v));
+	assert(v.len == 2 && v.p == exact + 2);
+
+	/* And a nested path through a bad length fails rather than reading on. */
+	static const uint8_t nested[] = {
+		0x0a, 0x0b,
+		0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+	};
+	static const uint32_t path[] = { 1, 1 };
+	assert(!pb_dig(nested, sizeof(nested), path, 2, &v));
+}
+
+static void test_http_grow_size(void)
+{
+	const size_t limit = 512 * 1024;
+	size_t want = 0;
+
+	/* What fits stays; the first grow is 8 KB, then doublings. */
+	assert(http_grow_size(8192, 100, 200, limit, &want) && want == 8192);
+	assert(http_grow_size(0, 0, 10, limit, &want) && want == 8192);
+	assert(http_grow_size(8192, 8000, 1000, limit, &want) && want == 16384);
+	assert(http_grow_size(0, 0, limit - 1, limit, &want) && want == limit);
+
+	/* Over the limit, by a little or by a wrap. */
+	assert(!http_grow_size(0, 0, limit, limit, &want));
+	assert(!http_grow_size(8192, 100, SIZE_MAX, limit, &want));
+	assert(!http_grow_size(0, 0, SIZE_MAX, limit, &want));
+	assert(!http_grow_size(8192, 100, (size_t)0xFFFFFFFFu, limit, &want));
+	assert(!http_grow_size(0, 0, (size_t)0x80000000u, limit, &want));
+	assert(!http_grow_size(8192, limit + 1, 0, limit, &want));
+
+	/* A huge limit (the audio's) still never doubles into zero. */
+	assert(!http_grow_size(8192, 0, SIZE_MAX / 2 + 2, SIZE_MAX, &want));
+}
+
+static void test_http_dechunk(void)
+{
+	/* Two chunks and the terminator. */
+	char ok[] = "4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n";
+	size_t n = http_dechunk(ok, strlen(ok));
+	assert(n == 9 && strcmp(ok, "Wikipedia") == 0);
+
+	/* A size past the end, by a little or near 4 GB: what came before
+	 * stays, nothing is copied from beyond. */
+	char over[] = "3\r\nabc\r\n10\r\nde\r\n";
+	n = http_dechunk(over, strlen(over));
+	assert(n == 3 && strcmp(over, "abc") == 0);
+
+	char huge[] = "2\r\nab\r\nfffffff0\r\ncd\r\n";
+	n = http_dechunk(huge, strlen(huge));
+	assert(n == 2 && strcmp(huge, "ab") == 0);
+
+	char wrap[] = "ffffffffffffffff\r\nxy\r\n";
+	n = http_dechunk(wrap, strlen(wrap));
+	assert(n == 0 && wrap[0] == '\0');
+}
+
+static void test_http_head_safe(void)
+{
+	/* What the client sends today passes. */
+	assert(http_head_safe("spclient.wg.spotify.com",
+	                      "/playlist/v2/playlist/37i9dQZF1DXcBWIGoYBM5M"
+	                      "?decorate=attributes,length&from=0&length=24",
+	                      "GET", "BQDtoken-_.", NULL,
+	                      "application/x-protobuf", NULL));
+	assert(http_head_safe("api-partner.spotify.com", "/pathfinder/v2/query",
+	                      "POST", "tok", "application/json;charset=UTF-8",
+	                      "application/json",
+	                      "User-Agent: Mozilla/5.0 (Windows NT 10.0)\r\n"));
+	assert(http_head_safe("lrclib.net",
+	                      "/api/get?artist_name=Bj%C3%B6rk&track_name=Jo%C3%B0a",
+	                      "GET", NULL, NULL, NULL, ""));
+	assert(http_head_safe("audio-ak.example.net:443", "/a/b?sig=x%2By", "GET",
+	                      NULL, NULL, NULL, NULL));
+
+	/* CR, LF, spaces or controls where they could split the head. */
+	assert(!http_path_safe("/x HTTP/1.1\r\nHost: evil\r\n\r\nGET /"));
+	assert(!http_path_safe("/x\ny"));
+	assert(!http_path_safe("/a b"));
+	assert(!http_path_safe("relative"));
+	assert(!http_path_safe("/caf\xc3\xa9"));
+	assert(!http_value_safe("token\r\nX-Evil: 1"));
+	assert(!http_host_safe("host\r\nX: y"));
+	assert(!http_host_safe("a/b"));
+	assert(!http_host_safe(""));
+	assert(!http_extra_safe("X-A: 1"));            /* no CRLF */
+	assert(!http_extra_safe("X-A: 1\r\n\r\n"));    /* blank line */
+	assert(!http_extra_safe("X-A: 1\nX-B: 2\r\n")); /* bare LF */
+	assert(!http_extra_safe("NoColon\r\n"));
+	assert(!http_head_safe("h", "/", "GET X", NULL, NULL, NULL, NULL));
+	assert(!http_head_safe("h", "/", "", NULL, NULL, NULL, NULL));
+}
+
+static void test_cfg_entry_ok(void)
+{
+	assert(cfg_entry_ok("profile", "Name\x1fpremium\x1f" "ES"));
+	assert(cfg_entry_ok("profile_art", "https://i.scdn.co/image/ab67"));
+	assert(cfg_entry_ok("searches", NULL));
+
+	/* A line break would write a key of its own. */
+	assert(!cfg_entry_ok("profile", "Name\nrefresh_token=evil"));
+	assert(!cfg_entry_ok("profile_art", "https://i.scdn.co/x\r\nscope=y"));
+	assert(!cfg_entry_ok("a=b", "v"));
+	assert(!cfg_entry_ok("#key", "v"));
+	assert(!cfg_entry_ok("", "v"));
+	assert(!cfg_entry_ok(NULL, "v"));
+}
+
 int main(void)
 {
+	test_cfg_entry_ok();
+	test_proto_length_bounds();
+	test_http_grow_size();
+	test_http_dechunk();
+	test_http_head_safe();
 	test_login_qr_url();
 	test_login_qr_fits();
 	test_login_layout();
