@@ -765,19 +765,19 @@ static void draw_track(const player_look *look)
 
 static void draw_controls(const player_look *look)
 {
-	static const icon_id skip_icons[PLAYER_CONTROL_COUNT] = {
-		ICON_PREV, ICON_PLAY, ICON_NEXT
+	static const icon_m_id control_icons[PLAYER_CONTROL_COUNT] = {
+		ICON_M_PREV, ICON_M_PLAY, ICON_M_NEXT
 	};
 	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++) {
 		ui_control_look button = {
 			.pressed = look->control[i],
 			.disabled = !control_enabled(i),
 		};
-		icon_id id = skip_icons[i];
+		icon_m_id id = control_icons[i];
 		if (i == PLAYER_CONTROL_PLAY &&
 		    look->phase == PLAYER_PHASE_PLAYING && !look->paused)
-			id = ICON_PAUSE;
-		C2D_Image icon = icon_image(id);
+			id = ICON_M_PAUSE;
+		C2D_Image icon = icon_m_image(id);
 		ui_icon_button(player_control_rect(i),
 		               i == PLAYER_CONTROL_PLAY ? UI_BUTTON_PRIMARY
 		                                        : UI_BUTTON_SECONDARY,

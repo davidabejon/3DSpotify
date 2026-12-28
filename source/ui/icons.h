@@ -17,5 +17,6 @@
 bool icons_init(void);
 void icons_exit(void);
 C2D_Image icon_image(icon_id id);
+C2D_Image icon_m_image(icon_m_id id);
 
 #endif

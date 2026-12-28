@@ -348,7 +348,8 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
 
 ### 5.10 Iconos
 
-- 16×16 (barras, listas) y 24×24 (controles del reproductor).
+- 16×16 (barras, listas) y 24×24 (controles del reproductor). El juego de 24 px es:
+  reproducir, pausa, anterior y siguiente (`ICONS_M` en `gen_icons.py`).
 - Trazo de 2 px, formas geométricas, extremos rectos, alineados a la rejilla de píxeles, sin
   antialiasing.
 - Iconos sobre `clorofila`, `coral`, `ambar`: `tinta`. Sobre `capa`, `capa_alta` y fondo:
@@ -1153,7 +1154,7 @@ Error:
   con flecha, o pulsar X, la descarga; una burbuja (§5.9) dice lo que pasó. La barra añade
   `[X] Descargar` mientras la flecha se ve. Borrar una descarga no se hace aquí: se hace en
   el detalle de canción (§7.10).
-- Los iconos de los controles son de 16 px mientras no exista el juego de 24 px (§5.10).
+- Los iconos de los tres controles son del juego de 24 px (§5.10).
 - Anterior y siguiente se deshabilitan (§6.1) en los extremos de la cola.
 - La cola depende de dónde se eligió la canción:
   - Canción suelta (un resultado de búsqueda, o su detalle): ella y 25 recomendaciones de
