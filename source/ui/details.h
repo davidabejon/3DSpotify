@@ -55,6 +55,22 @@ typedef enum {
 } detail_kind;
 typedef enum { DETAIL_LOADING, DETAIL_READY, DETAIL_FAILED } detail_state;
 
+/* Where a queue came from, for its page's header (STYLES.md 7.16). */
+typedef enum {
+	ORIGIN_LIST,          /* not known */
+	ORIGIN_ALBUM,
+	ORIGIN_PLAYLIST,
+	ORIGIN_LIKED,         /* Liked Songs: named in the current language */
+	ORIGIN_ARTIST,        /* its popular tracks */
+	ORIGIN_RADIO,         /* `name`: the track it grew from */
+	ORIGIN_DOWNLOADS
+} origin_kind;
+
+typedef struct {
+	origin_kind kind;
+	char name[128];
+} queue_origin;
+
 typedef struct {
 	detail_kind  kind;
 	detail_state state;
@@ -96,6 +112,8 @@ typedef struct {
 	 * search result, or the radio playing): "Play" starts a radio from it
 	 * instead of queueing the list. */
 	bool single;
+	/* DETAIL_TRACK: what the list it came with is, for a queue of it. */
+	queue_origin origin;
 	/* DETAIL_TRACK opened from a downloaded album or playlist (online, or
 	 * its copy on the card when `from_card`): its URI, so the download
 	 * button can take the track out of it. Empty otherwise. */

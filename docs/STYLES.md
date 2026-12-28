@@ -214,6 +214,11 @@ Paneles no interactivos (barra de botones, paneles de detalle) y pestañas en re
 - Alto 32 px, padding horizontal 12 px, texto `t_cuerpo`.
 - Botones del reproductor: primario 48×48, anterior y siguiente secundarios 40×40, cuadrados.
 - Máximo un botón primario por pantalla.
+- Botón que se queda encendido (aleatorio y repetir, §7.5): secundario de solo icono, 32×32.
+  Encendido se dibuja con el relleno y las bandas del primario (`clorofila`) y lleva bajo el
+  icono una marca de 12×2 px en `tinta`, a 6 px del borde inferior: el estado se ve también
+  por la forma, como en el interruptor (§5.21). No cuenta como botón primario. Pulsado (§6.3)
+  se mueve con su marca.
 
 ### 5.3 Fila de lista
 
@@ -456,8 +461,8 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
 
 ### 5.14 Enlace
 
-Texto que abre otra pantalla al tocarlo (título, artista y álbum en «Reproducción», §7.5). Un
-enlace no es un botón:
+Texto que abre otra pantalla al tocarlo (título, artista, álbum y posición en la cola en
+«Reproducción», §7.5). Un enlace no es un botón:
 
 - Zona táctil de 32 px de alto (§4.4) alrededor del texto, que se dibuja en su sitio de
   siempre y con su estilo de siempre.
@@ -1071,7 +1076,8 @@ Error:
   como vista previa, igual que hace «Inicio» con sus teselas; las dos juntas, centradas en
   la altura (§5.17). La ficha cambia con el foco; su
   imagen grande se pide cuando el foco lleva `PREVIEW_DELAY` (18) frames quieto (antes, si ya
-  está en la caché), y mientras llega se ve la miniatura escalada. Si suena algo, el mini
+  está en la caché), y mientras llega se ve la miniatura escalada: la de la fila en foco desde el
+  primer frame, o el hueco de sustitución si aún no la hay, nunca la carátula de otra fila. Si suena algo, el mini
   reproductor (§5.18) va en la esquina inferior derecha.
 - Superior en los demás estados (buscando, vacío, error, antes de buscar): la de cualquier
   pestaña (el logotipo, o la ficha de lo que suena). Con un detalle abierto, su ficha, sin
@@ -1158,7 +1164,7 @@ Error:
   a 200×200 en (100, 28) (`ART_BIG_BAR`): `e2` bajo la barra y `e3` abajo. Sin barra, lo
   de siempre.
 - Inferior, bajo la barra de pestañas: título `t_cabeza` · `texto` con la posición en la cola
-  («3 de 24») en `t_meta` · `texto_2` a la derecha; debajo, artista y álbum en `t_cuerpo` ·
+  («3 de 24») en `t_meta` · `texto_2` a la derecha, en su propio hueco de 64 px; debajo, artista y álbum en `t_cuerpo` ·
   `texto_2`, cada uno en su mitad (132 px, separadas 4 px), y a su
   derecha, a 4 px, el icono de descarga en un cuadrado de 32 px; botón central
   primario 48×48 y anterior y siguiente secundarios 40×40, centrados a 16 px; tiempo
@@ -1170,7 +1176,26 @@ Error:
 - Título, artista y álbum son enlaces (§5.14) de 32 px: abren el detalle de la canción
   (§7.10, con la cola como lista), del artista o del álbum (§7.11) en la pila de
   «Reproducción». Solo mientras la pista carga, suena o ha terminado; sin URI de artista o de
-  álbum, ese enlace no responde. «3 de 24» no forma parte del enlace.
+  álbum, ese enlace no responde.
+- «3 de 24» es otro enlace (§5.14), aparte del título: abre la cola (§7.16), igual que Y. La
+  barra añade `[Y] Cola` mientras hay cola; si las acciones no caben, la última queda solo con
+  su glifo (§5.6).
+- A los lados de los controles, pegados a los márgenes, dos botones encendibles de 32×32
+  (§5.2): a la izquierda aleatorio (x 8..40), a la derecha repetir (x 280..312), ambos en y
+  116..148. Actúan en el mismo frame y no tienen botón físico.
+  - Aleatorio: el mismo ajuste que Y en las listas (§7.11); la cola se reordena desde la
+    pista que suena, que sigue. En una radio está deshabilitado: no sigue el ajuste.
+  - Repetir: cada toque pasa de apagado a repetir la cola y a repetir la canción, y vuelve a
+    apagado. Se guarda. Encendido, el icono del bucle; repitiendo la canción, el bucle con un
+    «1».
+  - Repetir la canción: al terminar vuelve a empezar; anterior y siguiente siguen cambiando
+    de pista. Empieza desde lo que ya está en memoria, sin pantalla de carga ni nada pedido a
+    la red.
+  - Repetir la cola: al terminar la última sigue la primera, y anterior y siguiente dan la
+    vuelta. Mientras aún pueden llegar pistas al final (una radio, o una playlist con páginas
+    por cargar, con conexión y sitio en la cola) no da la vuelta.
+  - «Me gusta» no está en el reproductor: no hay un servicio confirmado para guardar y quitar
+    una canción de la biblioteca.
 - El icono de descarga dice dónde está la pista: flecha (no descargada, o falló), reloj (en
   cola), su porcentaje en `t_meta` (descargándose, tomado con el reloj: una vez por segundo)
   o check en `lima` (en la SD). El icono es estático (§9). Tocarlo
@@ -1178,7 +1203,8 @@ Error:
   `[X] Descargar` mientras la flecha se ve. Borrar una descarga no se hace aquí: se hace en
   el detalle de canción (§7.10).
 - Los iconos de los tres controles son del juego de 24 px (§5.10).
-- Anterior y siguiente se deshabilitan (§6.1) en los extremos de la cola.
+- Anterior y siguiente se deshabilitan (§6.1) en los extremos de la cola, salvo si la cola
+  se repite.
 - La cola depende de dónde se eligió la canción:
   - Canción suelta (un resultado de búsqueda, o su detalle): ella y 25 recomendaciones de
     canciones parecidas, que llegan en segundo plano cuando la canción ya suena. Cuando
@@ -1189,9 +1215,12 @@ Error:
     había cargado, hasta 500 pistas, aunque se cierre el detalle. Al acabar la lista, se
     para.
   - Nada se pide a la red mientras una pista se prepara (§9).
+  - En aleatorio, las pistas de una página nueva se reparten entre las que quedan por sonar
+    sin cambiar el orden que estas ya tenían.
 - Mientras carga (carátula, clave de audio, conexión): indicador de carga (§5.7) y el paso
   actual en `t_cuerpo` · `texto` en lugar de los controles; aún no suena nada.
-- Al terminar una pista empieza sola la siguiente de la cola. Solo al final de la cola queda
+- Al terminar una pista empieza sola la siguiente de la cola (o la misma, o la primera, con
+  repetir). Solo al final de la cola, sin repetir, queda
   «Pista terminada»: el botón central muestra «reproducir» y vuelve a empezarla; la barra de
   progreso queda llena y «Pista terminada» sustituye a los tiempos. Una pista con error no
   salta a la siguiente.
@@ -1912,6 +1941,67 @@ a la página Descargas con el foco en «Gestor de descargas».
   la conexión» y sin parar lo que suena desde la SD. La descarga en curso vuelve a la cola.
 - Las descargas en cola esperan: el motor no descarga sin conexión.
 - Una playlist descargada no se comprueba contra Spotify (§7.11) sin conexión.
+
+### 7.16 Cola
+
+Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o con Y (§7.5).
+
+```
+ INFERIOR
+ ┌──────────────────────────┐
+ │ [⌂] [⌕] [▓▮▮▮▓] [⚙]      │ 0..32
+ │ [<] Cola · Álbum    4 / 11│ 32..68: cabecera
+ │     The New Abnormal      │
+ │ [▮▮▮ Ode To The Mets 5:51]│ 72..113: la que suena
+ │ [▢ Selfless          3:42]│ 117..158
+ │ [▢ The Adults Are... 5:09]│ 162..203
+ │ [A] Reproducir [X] Quitar │ [B] Volver
+ └──────────────────────────┘
+```
+
+- Cabecera: panel `capa` de 36 px bajo la barra de pestañas, con una línea `tinta` abajo; las
+  filas pasan por debajo. A la izquierda, el botón de atrás de 24×24 de la cabecera de página
+  (§5.19), táctil en 40×36; B lo muestra pulsado. A su derecha, dos líneas: qué es, en
+  `t_meta` · `texto_2`, y su nombre, en `t_cuerpo` · `texto`. El nombre que no cabe rueda
+  (§5.15) en vez de recortarse, y vuelve a empezar al volver a la página.
+
+  | Origen | Primera línea | Segunda |
+  |---|---|---|
+  | Álbum | Cola · Álbum | su nombre |
+  | Playlist o Canciones que te gustan | Cola · Playlist | su nombre |
+  | Artista | Cola · Canciones populares | el artista |
+  | Canción suelta | Cola · Radio | «A partir de <canción>» |
+  | Descargas | Cola | Descargas |
+
+- Al final de la primera línea, la posición («4 / 11») y, antes, los iconos de aleatorio (si la
+  cola va en aleatorio) y de repetir (si repite; con «1» si es la canción), en `texto_2`.
+- La cola entera en el orden en que suena, en filas de lista (§5.3) con arrastre (§6.9) e
+  indicador (§5.11): 3 filas enteras. Al abrirla, la pista que suena es la primera fila
+  visible y tiene el foco: debajo está lo que viene y encima lo que ya sonó.
+- La pista que suena cambia su miniatura por tres barras quietas `clorofila` sobre
+  `capa_alta` (la marca de la pestaña «Reproducción»), su segunda línea dice «Sonando ·
+  <artista>» y en reposo su título va en `lima`. En la fila en foco las barras van en `tinta`
+  sobre la propia fila. Al cambiar de pista, la marca se mueve y el foco no.
+- Las que ya sonaron llevan, en reposo, el título en `texto_2`.
+- A, o tocar la fila en foco, salta a esa pista y la cola sigue desde ella; en la que ya
+  suena no hace nada. Tocar otra fila la enfoca. La página sigue abierta.
+- X quita la pista en foco, con una segunda pulsación sobre la misma fila mientras se ve la
+  burbuja «Pulsa X otra vez para quitar» (2 s, como en §7.13). La que suena no se puede
+  quitar y la barra no ofrece X. Lo quitado de una radio no vuelve en sus tandas siguientes
+  (se recuerdan las 64 últimas).
+- Mientras llegan las canciones de una radio, tras la última fila hay otra, sin superficie ni
+  foco, con el reloj y «Añadiendo canciones parecidas...» en `texto_2`. Quieta (§9).
+- La lista puede crecer abierta (una radio, las páginas de una playlist): el foco se queda en
+  su pista y la fila en el mismo sitio de la pantalla, también durante un arrastre.
+- Navegación como un detalle (§7.9): B o el botón de atrás la cierran, L/R cambian de
+  pestaña y al volver sigue abierta. Elegir otra cosa que sonar (una cola nueva) la cierra.
+- Superior: con el foco en la pista que suena, su ficha de reproducción (§7.5: carátula,
+  título, artista, álbum, tiempos y barra de progreso), sin mini reproductor; en las demás,
+  la ficha de la pista en foco (§7.12), como la de los resultados (§7.4): la imagen grande se
+  pide cuando el foco lleva quieto un momento y, hasta que llega, se ve su miniatura desde el
+  primer frame (o el hueco de sustitución si no la hay).
+- Solo pide frame por pulsación, cambios de la cola o de la pista que suena, miniaturas,
+  burbuja e idioma, y cada vez que el nombre que rueda avanza un píxel (§9).
 
 ## 8. Movimiento
 

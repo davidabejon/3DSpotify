@@ -46,6 +46,7 @@
 #include "view_home.h"
 #include "view_login.h"
 #include "view_player.h"
+#include "view_queue.h"
 #include "view_results.h"
 #include "view_downloads.h"
 #include "view_settings.h"
@@ -137,6 +138,8 @@ static uint32_t queue_rng;
 /* Lists play shuffled: the setting, kept in the config. It applies to a
  * queue that came from a list (an album, an artist, a playlist). */
 static bool shuffle_on;
+/* The player's repeat button, kept in the config. */
+static queue_repeat repeat_mode;
 /* Mono sound: both speakers play the same mix (Settings). */
 static bool sound_mono;
 /* Where the queue came from, which says what it grows with (queue_feed.h):
@@ -155,6 +158,14 @@ static unsigned queue_serial;
 /* After a load failed, or brought nothing, not again before this. */
 static uint64_t queue_retry_at;
 #define QUEUE_RETRY_MS 5000
+static queue_origin queue_from;           /* for its page's header */
+/* The queue's page is open on the Playing tab (view_queue.h). */
+static bool queue_open;
+/* What was removed from a radio, which its next batches must not bring
+ * back: the latest ones. */
+#define QUEUE_GONE_MAX 64
+static char queue_gone[QUEUE_GONE_MAX][SP_URI_MAX];
+static int queue_gone_count, queue_gone_next;
 static float playback_volume = 0.7f;
 /* The volume, in whole percent, is kept in the config. The bar changes it
  * every frame while dragged, so it is written once, on leaving, with
@@ -167,6 +178,7 @@ static artwork_state cover_art;
  * so going back to the same detail costs no download. */
 static artwork_state detail_art;
 static char detail_art_url[80];
+static char detail_art_small[80];
 /* The account signed in and its picture, for the Settings top screen
  * (account_start). */
 static about_account account;
@@ -397,6 +409,14 @@ static void shuffle_init(void)
 	shuffle_on = cfg_get("shuffle", value, sizeof(value)) &&
 	             strcmp(value, "1") == 0;
 	view_detail_set_shuffle(shuffle_on);
+}
+
+static void repeat_init(void)
+{
+	char value[4];
+	if (cfg_get("repeat", value, sizeof(value)) && value[0] >= '0' &&
+	    value[0] < '0' + QUEUE_REPEAT_COUNT && !value[1])
+		repeat_mode = (queue_repeat)(value[0] - '0');
 }
 
 /* Syncing the downloaded playlists on start, as it was left: off unless
@@ -1030,6 +1050,15 @@ static void player_apply_pause(void)
 		ndspChnSetPaused(0, player.paused || player.held);
 }
 
+/* A radio's batch or a playlist's page may still come to the queue's
+ * end. */
+static bool queue_wraps_now(void)
+{
+	bool more = net_online && queue_source != QUEUE_LIST &&
+	            playback_queue_count < PLAYBACK_QUEUE_MAX;
+	return queue_wraps(repeat_mode, more);
+}
+
 /* Offline: the first position from `pos` (itself included) going
  * `direction` whose track is on the card, or -1. */
 static int offline_playable(int pos, int direction)
@@ -1040,12 +1069,15 @@ static int offline_playable(int pos, int direction)
 		playable[i] = downloads_local_track(playback_queue[i].uri, &local);
 	secure_clear(&local, sizeof(local));
 	return playback_next_playable(pos - direction, playback_queue_count,
-	                              direction, playback_order, playable);
+	                              direction, playback_order, playable,
+	                              queue_wraps_now());
 }
 
 /* Starts the track at position `pos` of the queue's order: the cover
- * first, then player_pump goes on with the audio once it has arrived. */
-static void player_play(spotify_session *session, int pos)
+ * first, then player_pump goes on with the audio once it has arrived.
+ * `direction` (-1 or +1) is the way the queue was going. */
+static void player_play_towards(spotify_session *session, int pos,
+                                int direction)
 {
 	if (pos < 0 || pos >= playback_queue_count)
 		return;
@@ -1053,7 +1085,7 @@ static void player_play(spotify_session *session, int pos)
 	 * queue was going, or none (the track asked for says so). */
 	bool none = false;
 	if (session && !session->online) {
-		int found = offline_playable(pos, pos < queue_pos ? -1 : 1);
+		int found = offline_playable(pos, direction);
 		if (found >= 0)
 			pos = found;
 		else
@@ -1073,6 +1105,11 @@ static void player_play(spotify_session *session, int pos)
 	artwork_set_preview(&cover_art, playback_queue[index].art_small);
 	if (none)
 		player_fail_id(STR_ERR_OFFLINE_NOT_DOWNLOADED);
+}
+
+static void player_play(spotify_session *session, int pos)
+{
+	player_play_towards(session, pos, pos < queue_pos ? -1 : 1);
 }
 
 /* Starts the track's preparation thread. Not while a skipped track's is
@@ -1205,8 +1242,41 @@ typedef enum {
 	PUMP_END      /* finished or failed: player.phase says which */
 } pump_step;
 
+/* Repeating the track: it is all here already, so it starts over from
+ * memory, with no key nor download to ask for again. The decoder is closed
+ * and pump_once opens a new one at the file's start. */
+static void player_rewind(void)
+{
+	player_stream *s = &player.s;
+	stb_vorbis_close(s->decoder);
+	s->decoder = NULL;
+	s->decoder_open = false;
+	ndspChnWaveBufClear(0);
+	for (int i = 0; i < PLAYER_WAVE_BUFFERS; i++) {
+		s->waves[i].status = NDSP_WBUF_DONE;
+		s->wave_submitted[i] = false;
+	}
+	s->decoded = NULL;
+	s->decoded_samples = s->decoded_offset = 0;
+	s->input_len = 0;
+	s->pcm_frames = 0;
+	s->eof = false;
+	s->final_wave_submitted = false;
+	s->source_pos = SPOTIFY_OGG_HEADER;
+	s->total_audio_frames = 0;
+	s->completed_audio_frames = 0;
+	s->displayed_played_frames = 0;
+	s->seek_sync = false;
+}
+
 static pump_step pump_end(bool success, const char *error)
 {
+	/* A sleep timer due at this track's end lets it finish instead. */
+	if (success && repeat_mode == QUEUE_REPEAT_TRACK && !sleep_halt &&
+	    !sleep_due && sleep_option != SETTINGS_SLEEP_TRACK) {
+		player_rewind();
+		return PUMP_AGAIN;
+	}
 	if (success) {
 		player_release();
 		player.phase = PLAYER_PHASE_FINISHED;
@@ -1535,9 +1605,10 @@ static void player_pump(void)
 		 * player waits: a radio's next batch, once it comes, starts it. A
 		 * failed track does not skip: without a connection that would
 		 * run through the whole queue. */
-		int next = queue_step(queue_pos, playback_queue_count, 1);
+		int next = queue_after_end(queue_pos, playback_queue_count,
+		                           repeat_mode, queue_wraps_now());
 		if (next >= 0)
-			player_play(player.session, next);
+			player_play_towards(player.session, next, 1);
 		return;
 	}
 	if (player.phase != PLAYER_PHASE_PLAYING)
@@ -1565,9 +1636,10 @@ static void player_toggle(void)
 
 static void player_skip(int direction)
 {
-	int next = queue_step(queue_pos, playback_queue_count, direction);
+	int next = queue_step_wrap(queue_pos, playback_queue_count, direction,
+	                           queue_wraps_now());
 	if (next >= 0)
-		player_play(player.session, next);
+		player_play_towards(player.session, next, direction);
 }
 
 /* The keyboard takes the main thread over: the DSP would run dry, so the
@@ -1586,6 +1658,7 @@ static void player_stop(void)
 	download_wait();
 	player.phase = PLAYER_PHASE_IDLE;
 	player.error[0] = '\0';
+	queue_open = false;
 }
 
 /* The track's network steps are running (token, access point, audio key):
@@ -1650,6 +1723,13 @@ static player_info player_snapshot(void)
 		.serial = player.serial,
 		.index = queue_pos,
 		.count = playback_queue_count,
+		.has_prev = queue_step_wrap(queue_pos, playback_queue_count, -1,
+		                            queue_wraps_now()) >= 0,
+		.has_next = queue_step_wrap(queue_pos, playback_queue_count, 1,
+		                            queue_wraps_now()) >= 0,
+		.shuffle = shuffle_on,
+		.shuffle_usable = queue_source != QUEUE_RADIO,
+		.repeat = repeat_mode,
 		.stage = player.stage,
 		.paused = player.paused,
 		.elapsed_s = player_elapsed(),
@@ -1697,7 +1777,8 @@ static void power_poll(void)
 	/* After a finished track the queue goes on with its next one, or with
 	 * a radio's next batch once it comes (player_pump). */
 	bool follows = !sleep_halt &&
-	               (queue_step(queue_pos, playback_queue_count, 1) >= 0 ||
+	               (queue_after_end(queue_pos, playback_queue_count,
+	                                repeat_mode, queue_wraps_now()) >= 0 ||
 	                queue_source == QUEUE_RADIO || !queue_feed_idle());
 	/* Asked to sleep with the lid, nothing keeps the console awake. */
 	bool awake = !lid_sleep &&
@@ -1724,6 +1805,31 @@ static void power_poll(void)
 		aptSetSleepAllowed(!awake);
 }
 
+/* The queue's page is what the screens show. */
+static bool queue_showing(void)
+{
+	return active_view == VIEW_TABS && active_tab == TAB_PLAYER &&
+	       queue_open && !details_active(TAB_PLAYER);
+}
+
+/* The queue as it is now, to its page. */
+static void queue_view_sync(void)
+{
+	view_queue_set(&(queue_info){
+		.tracks = playback_queue,
+		.order = playback_order,
+		.count = playback_queue_count,
+		.current = queue_pos,
+		.origin = &queue_from,
+		.shuffled = shuffle_on && queue_source != QUEUE_RADIO,
+		.repeat = repeat_mode,
+		.adding = net_online && queue_source == QUEUE_RADIO &&
+		          playback_queue_count < PLAYBACK_QUEUE_MAX &&
+		          (!queue_feed_idle() ||
+		           queue_wants_more(queue_pos, playback_queue_count)),
+	});
+}
+
 /* The detail on top of the active tab, if any, for the top screen; its
  * image is asked for when it changes. Opening a detail with no image (an
  * album still loading) drops the last one, so no other detail's picture
@@ -1736,14 +1842,25 @@ static const detail_doc *top_detail_sync(void)
 	else if (active_view == VIEW_TABS && active_tab == TAB_HOME)
 		/* The focused tile's card: a preview of what A opens. */
 		doc = view_home_preview();
+	else if (queue_showing())
+		/* The focused track's card, as in the results. */
+		doc = view_queue_preview();
 	else if (active_view == VIEW_TABS && active_tab == TAB_SEARCH)
 		/* The focused result's card, under the strip of kinds. */
 		doc = view_results_preview();
-	if (doc && strcmp(doc->art, detail_art_url) != 0) {
-		snprintf(detail_art_url, sizeof(detail_art_url), "%s", doc->art);
-		artwork_request(&detail_art, detail_art_url);
+	/* The thumbnail's URL counts too: a card whose cover is not asked for
+	 * yet (art empty) would keep showing the last row's. */
+	bool cover = doc && strcmp(doc->art, detail_art_url) != 0;
+	if (cover || (doc && strcmp(doc->art_small, detail_art_small) != 0)) {
+		if (cover) {
+			snprintf(detail_art_url, sizeof(detail_art_url), "%s",
+			         doc->art);
+			artwork_request(&detail_art, detail_art_url);
+		}
+		snprintf(detail_art_small, sizeof(detail_art_small), "%s",
+		         doc->art_small);
 		/* The list's thumbnail of it, scaled up, until it comes. */
-		artwork_set_preview(&detail_art, doc->art_small);
+		artwork_set_preview(&detail_art, detail_art_small);
 	}
 	return doc;
 }
@@ -1803,8 +1920,11 @@ static void frame(void)
 	} else {
 		player_info info = player_snapshot();
 		view_player_set(&info);
+		if (queue_showing())
+			queue_view_sync();
 		top_set(&info);
 		top_set_detail(top_detail_sync(), &detail_art);
+		top_set_queue(queue_showing());
 		results_strip strip;
 		bool listed = view_results_strip(&strip);
 		top_set_results(top_shows_strip(active_tab,
@@ -1830,7 +1950,10 @@ static void frame(void)
 			changed |= view_results_dirty();
 			break;
 		case TAB_PLAYER:
-			changed |= view_player_dirty();
+			if (queue_open)
+				changed |= view_queue_dirty();
+			else
+				changed |= view_player_dirty();
 			break;
 		default:
 			changed |= view_settings_in_manager() ? view_downloads_dirty()
@@ -1864,7 +1987,10 @@ static void frame(void)
 			view_results_draw_bottom();
 			break;
 		case TAB_PLAYER:
-			view_player_draw_bottom();
+			if (queue_open)
+				view_queue_draw_bottom();
+			else
+				view_player_draw_bottom();
 			break;
 		default:
 			if (view_settings_in_manager())
@@ -2304,6 +2430,9 @@ static void queue_play(spotify_session *session, const sp_track *tracks,
 	queue_serial++;
 	queue_retry_at = 0;
 	queue_feed_cancel();
+	/* A new queue starts on the player, with nothing removed from it. */
+	queue_open = false;
+	queue_gone_count = queue_gone_next = 0;
 	queue_rng ^= (uint32_t)svcGetSystemTick();
 	bool shuffled = source != QUEUE_RADIO && shuffle_on;
 	/* A new queue: offline, the search for a downloaded track goes on
@@ -2313,9 +2442,40 @@ static void queue_play(spotify_session *session, const sp_track *tracks,
 	                                       shuffled, &queue_rng));
 }
 
+/* What the list of `doc` is, for a queue made of it. */
+static queue_origin origin_of(const detail_doc *doc)
+{
+	bool liked = strcmp(doc->uri, SP_LIKED_URI) == 0;
+	queue_origin o = { .kind = ORIGIN_LIST };
+	switch (doc->kind) {
+	case DETAIL_TRACK:
+		return doc->origin;
+	case DETAIL_ALBUM:
+		o.kind = ORIGIN_ALBUM;
+		break;
+	case DETAIL_PLAYLIST:
+		o.kind = liked ? ORIGIN_LIKED : ORIGIN_PLAYLIST;
+		break;
+	case DETAIL_ARTIST:
+		o.kind = ORIGIN_ARTIST;
+		break;
+	case DETAIL_DOWNLOADS:
+		o.kind = ORIGIN_DOWNLOADS;
+		break;
+	case DETAIL_OFFLINE_COLLECTION:
+		o.kind = doc->offline_album ? ORIGIN_ALBUM
+		         : liked ? ORIGIN_LIKED : ORIGIN_PLAYLIST;
+		break;
+	}
+	snprintf(o.name, sizeof(o.name), "%s", doc->title);
+	return o;
+}
+
 /* A single track, and a radio from it to follow. */
 static void queue_play_radio(spotify_session *session, const sp_track *track)
 {
+	queue_from.kind = ORIGIN_RADIO;
+	snprintf(queue_from.name, sizeof(queue_from.name), "%s", track->name);
 	queue_play(session, track, 1, 0, QUEUE_RADIO);
 }
 
@@ -2324,6 +2484,7 @@ static void queue_play_radio(spotify_session *session, const sp_track *track)
 static void queue_play_list(spotify_session *session, const detail_doc *doc)
 {
 	bool pages = doc->kind == DETAIL_PLAYLIST && doc->more;
+	queue_from = origin_of(doc);
 	queue_play(session, doc->tracks, doc->count, doc->selected,
 	           pages ? QUEUE_PLAYLIST : QUEUE_LIST);
 	if (pages) {
@@ -2349,8 +2510,10 @@ static void queue_play_rows(spotify_session *session, const detail_doc *doc)
 			at = n;
 		list[n++] = doc->tracks[i];
 	}
-	if (n > 0)
+	if (n > 0) {
+		queue_from = origin_of(doc);
 		queue_play(session, list, n, at, QUEUE_LIST);
+	}
 	free(list);
 }
 
@@ -2360,8 +2523,11 @@ static void queue_take(const queue_feed_result *r)
 {
 	int n = r->count;
 	if (queue_source == QUEUE_RADIO)
-		n = queue_drop_known(playback_queue, playback_queue_count, r->tracks,
-		                     n);
+		n = queue_drop_uris(
+			r->tracks,
+			queue_drop_known(playback_queue, playback_queue_count,
+			                 r->tracks, n),
+			queue_gone, queue_gone_count);
 	int room = PLAYBACK_QUEUE_MAX - playback_queue_count;
 	if (n > room)
 		n = room;
@@ -2385,6 +2551,43 @@ static void queue_take(const queue_feed_result *r)
 	} else {
 		queue_seed_back = 0;
 	}
+}
+
+/* A row of the queue's page: that track plays, the queue going on from it.
+ * The one already playing goes on. */
+static void queue_jump(int track)
+{
+	int at = queue_position_of(playback_order, playback_queue_count, track);
+	if (at < 0 || (at == queue_pos &&
+	               (player.phase == PLAYER_PHASE_LOADING ||
+	                player.phase == PLAYER_PHASE_PLAYING)))
+		return;
+	view_results_allow_thumbs(false);
+	player_play(player.session, at);
+}
+
+/* A track leaves the queue. Never the one playing. */
+static void queue_remove(int track)
+{
+	int at = queue_position_of(playback_order, playback_queue_count, track);
+	if (at < 0 || at == queue_pos)
+		return;
+	if (queue_source == QUEUE_RADIO) {
+		snprintf(queue_gone[queue_gone_next], SP_URI_MAX, "%s",
+		         playback_queue[track].uri);
+		queue_gone_next = (queue_gone_next + 1) % QUEUE_GONE_MAX;
+		if (queue_gone_count < QUEUE_GONE_MAX)
+			queue_gone_count++;
+	}
+	queue_order_remove(playback_order, playback_queue_count, at);
+	memmove(playback_queue + track, playback_queue + track + 1,
+	        (size_t)(playback_queue_count - track - 1) *
+	            sizeof(playback_queue[0]));
+	playback_queue_count--;
+	if (at < queue_pos)
+		queue_pos--;
+	if (track < player.index)
+		player.index--;
 }
 
 /* Once per frame: takes what a load brought, and starts the next one the
@@ -2477,8 +2680,10 @@ static void play_from_detail(spotify_session *session, app_tab tab)
 		else
 			queue_play_list(session, doc);
 	}
-	/* The Playing tab shows the player, not a detail left open there; the
-	 * queue is copied, so this may be the document just played. */
+	/* The Playing tab shows the player, not a detail or the queue left
+	 * open there; the queue is copied, so this may be the document just
+	 * played. */
+	queue_open = false;
 	details_clear(TAB_PLAYER);
 	switch_tab(TAB_PLAYER);
 }
@@ -2542,6 +2747,8 @@ static void open_playing_detail(detail_kind kind)
 	default:
 		details_open_track(TAB_PLAYER, playback_queue, playback_queue_count,
 		                   player.index, queue_source == QUEUE_RADIO);
+		if (details_top(TAB_PLAYER))
+			details_top(TAB_PLAYER)->origin = queue_from;
 		break;
 	}
 	switch_tab(TAB_PLAYER);
@@ -2720,6 +2927,7 @@ static void detail_input(spotify_session *session, u32 down)
 				snprintf(opened->from_coll, sizeof(opened->from_coll), "%s",
 				         coll);
 				opened->from_card = card && held;
+				opened->origin = origin_of(doc);
 			}
 		}
 		switch_tab(active_tab);
@@ -2811,7 +3019,10 @@ static void switch_tab(app_tab tab)
 		view_results_enter();
 		break;
 	case TAB_PLAYER:
-		view_player_enter();
+		if (queue_open)
+			view_queue_enter();
+		else
+			view_player_enter();
 		break;
 	default:
 		if (view_settings_in_manager())
@@ -2874,7 +3085,10 @@ static void tabs_notice(str_id text, bool ok)
 		view_home_notice(text, ok);
 		break;
 	case TAB_PLAYER:
-		view_player_notice(text, ok);
+		if (queue_open)
+			view_queue_notice(text, ok);
+		else
+			view_player_notice(text, ok);
 		break;
 	default:
 		break;
@@ -3550,6 +3764,27 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 			break;
 		}
 		case TAB_PLAYER:
+			if (queue_open) {
+				queue_view_sync();
+				switch (view_queue_update(down)) {
+				case QUEUE_VIEW_PLAY:
+					queue_jump(view_queue_track());
+					break;
+				case QUEUE_VIEW_REMOVE:
+					queue_remove(view_queue_track());
+					break;
+				case QUEUE_VIEW_BACK:
+					queue_open = false;
+					switch_tab(TAB_PLAYER);
+					break;
+				case QUEUE_VIEW_LANGUAGE:
+					switch_language();
+					break;
+				default:
+					break;
+				}
+				break;
+			}
 			switch (view_player_update(down)) {
 			case PLAYER_ACTION_TOGGLE:
 				player_toggle();
@@ -3560,6 +3795,15 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 			case PLAYER_ACTION_NEXT:
 				player_skip(1);
 				break;
+			case PLAYER_ACTION_SHUFFLE:
+				toggle_shuffle();
+				break;
+			case PLAYER_ACTION_REPEAT: {
+				repeat_mode = queue_repeat_next(repeat_mode);
+				char kept[2] = { (char)('0' + repeat_mode), '\0' };
+				cfg_set_async("repeat", kept);
+				break;
+			}
 			case PLAYER_ACTION_VOLUME_UP:
 				set_playback_volume(playback_volume + 0.1f);
 				break;
@@ -3589,6 +3833,10 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				break;
 			case PLAYER_ACTION_DOWNLOAD:
 				download_playing();
+				break;
+			case PLAYER_ACTION_OPEN_QUEUE:
+				queue_open = true;
+				view_queue_open();
 				break;
 			default:
 				break;
@@ -4439,7 +4687,8 @@ int main(int argc, char **argv)
 	 * Korean and Chinese, in the background while the session starts. */
 	ui_font_start();
 	if (!view_home_init() || !view_results_init() ||
-	    !view_player_init() || !view_settings_init() || !view_login_init() ||
+	    !view_player_init() || !view_queue_init() ||
+	    !view_settings_init() || !view_login_init() ||
 	    !view_detail_init() || !view_downloads_init() || !top_init() ||
 	    !announce_init()) {
 		announce_exit();
@@ -4448,6 +4697,7 @@ int main(int argc, char **argv)
 		view_login_exit();
 		view_settings_exit();
 		view_downloads_exit();
+		view_queue_exit();
 		view_player_exit();
 		view_results_exit();
 		view_home_exit();
@@ -4464,6 +4714,7 @@ int main(int argc, char **argv)
 	cfg_set_path(NULL);
 	language_init();
 	shuffle_init();
+	repeat_init();
 	autosync_init();
 	status_bar_init();
 	sound_init();
@@ -4599,6 +4850,7 @@ done:
 	view_login_exit();
 	view_settings_exit();
 	view_downloads_exit();
+	view_queue_exit();
 	view_player_exit();
 	view_results_exit();
 	view_home_exit();

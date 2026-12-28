@@ -22,6 +22,7 @@ static artwork_state *detail_art;
 static const about_account *account;
 static artwork_state *account_art;
 static top_settings_level settings_level;
+static bool queue_page;
 static results_strip strip;
 static bool strip_on, drawn_strip_on;
 /* The mini player (top_mini.h): whether it was drawn last time. */
@@ -110,6 +111,11 @@ void top_set_settings(top_settings_level level)
 	settings_level = level;
 }
 
+void top_set_queue(bool on)
+{
+	queue_page = on;
+}
+
 void top_set_results(const results_strip *s)
 {
 	strip_on = s != NULL;
@@ -129,8 +135,10 @@ static bool shows_mini(top_mode mode)
 
 bool top_dirty(app_tab tab, const artwork_state *art)
 {
-	top_mode mode = top_mode_in_settings(
-		top_mode_for(tab, phase, detail != NULL), settings_level);
+	top_mode mode = top_mode_in_queue(
+		top_mode_in_settings(top_mode_for(tab, phase, detail != NULL),
+		                     settings_level),
+		queue_page);
 	bool mini = shows_mini(mode);
 	if (!drawn_valid || mode != drawn_mode || bar_on != drawn_bar_on ||
 	    spinning != drawn_spinning ||
@@ -179,8 +187,10 @@ static int logo_cy(void)
 
 void top_draw(app_tab tab, artwork_state *art)
 {
-	top_mode mode = top_mode_in_settings(
-		top_mode_for(tab, phase, detail != NULL), settings_level);
+	top_mode mode = top_mode_in_queue(
+		top_mode_in_settings(top_mode_for(tab, phase, detail != NULL),
+		                     settings_level),
+		queue_page);
 	bool mini = shows_mini(mode);
 	switch (mode) {
 	case TOP_NOW_CARD:

@@ -103,17 +103,20 @@ typedef struct {
 	int top;
 	int rows;
 	int lead;
+	/* Slots after the last row, which scroll with the rows: the queue's
+	 * "Adding similar songs..." */
+	int tail;
 } list_frame;
 
 static inline list_frame list_frame_full(void)
 {
-	list_frame f = { TAB_H, RESULTS_PER_PAGE, 0 };
+	list_frame f = { TAB_H, RESULTS_PER_PAGE, 0, 0 };
 	return f;
 }
 
 static inline list_frame list_frame_led(void)
 {
-	list_frame f = { TAB_H, RESULTS_PER_PAGE, 1 };
+	list_frame f = { TAB_H, RESULTS_PER_PAGE, 1, 0 };
 	return f;
 }
 
@@ -124,6 +127,36 @@ static inline ui_rect list_lead_button_rect(int scroll)
 {
 	ui_rect r = { SP_2, TAB_H + SP_1 + SP_1 - scroll,
 	              SCREEN_BOTTOM_W - 2 * SP_2, TOUCH_MIN };
+	return r;
+}
+
+/* The queue (7.16): its header under the tab bar, and 3 rows under it. */
+#define LIST_QUEUE_HEADER_H 36
+
+static inline list_frame list_queue_frame(void)
+{
+	list_frame f = { TAB_H + LIST_QUEUE_HEADER_H, 3, 0, 0 };
+	return f;
+}
+
+static inline ui_rect list_queue_header_rect(void)
+{
+	ui_rect r = { 0, TAB_H, SCREEN_BOTTOM_W, LIST_QUEUE_HEADER_H };
+	return r;
+}
+
+/* The header's back button, centred in it, and where the stylus takes it:
+ * TOUCH_MIN wide, the header's height. */
+static inline ui_rect list_queue_back_rect(void)
+{
+	ui_rect r = { SP_2, TAB_H + (LIST_QUEUE_HEADER_H - SP_6) / 2, SP_6,
+	              SP_6 };
+	return r;
+}
+
+static inline ui_rect list_queue_back_zone(void)
+{
+	ui_rect r = { 0, TAB_H, SP_2 + TOUCH_MIN, LIST_QUEUE_HEADER_H };
 	return r;
 }
 
@@ -162,7 +195,7 @@ static inline int list_text_x(ui_rect row)
 /* The furthest the list scrolls: its last row at the bottom. */
 static inline int list_max_scroll_in(list_frame f, int count)
 {
-	int slots = count + f.lead;
+	int slots = count + f.lead + f.tail;
 	return slots > f.rows ? (slots - f.rows) * LIST_PITCH : 0;
 }
 
@@ -462,7 +495,7 @@ static inline ui_rect list_scroll_thumb_in(list_frame f, int scroll,
                                            int count)
 {
 	ui_rect track = list_scroll_track_in(f);
-	int slots = count + f.lead;
+	int slots = count + f.lead + f.tail;
 	if (slots <= f.rows)
 		return track;
 	int h = track.h * f.rows / slots;

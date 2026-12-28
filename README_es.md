@@ -118,7 +118,7 @@ Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 | **A** | Abrir playlist | Reproducir canción / abrir resultado | Pausar / reanudar | Reproducir desde esa canción |
 | **B** | — | Volver | Volver a Búsqueda | Subir un nivel |
 | **X** | — | Detalle de la canción | Descargar canción | Detalle de la canción |
-| **Y** | Buscar | Nueva búsqueda | — | Aleatorio sí/no |
+| **Y** | Buscar | Nueva búsqueda | Cola | Aleatorio sí/no |
 | **Cruceta** | Moverse | Arriba/abajo: moverse · izq./der.: tipo de resultado | Izq./der.: canción · arriba/abajo: volumen | Moverse |
 
 En **Búsqueda**, también puedes deslizar en horizontal sobre los resultados
@@ -126,7 +126,10 @@ para cambiar de tipo.
 
 En la pestaña **Reproducción**, toca el título, el artista o el álbum para
 abrir su detalle, y arrastra la barra de progreso para saltar cuando la
-canción esté descargada entera. Una canción suelta va seguida de una radio
+canción esté descargada entera. Los botones a los lados de los controles
+activan el aleatorio y cambian la repetición (no, cola, canción). Toca
+«3 de 24», o pulsa **Y**, para ver la cola: reproduce cualquier canción de
+ella, o pulsa **X** dos veces para quitarla. Una canción suelta va seguida de una radio
 infinita de canciones parecidas; un álbum o una playlist reproduce su propia
 lista, en orden o aleatoria.
 

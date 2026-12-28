@@ -1271,13 +1271,35 @@ class BuildTests(unittest.TestCase):
         self.assertIn('"search_results.c"', native)
         self.assertIn('"json3ds.c"', native)
 
+    def test_queue_page_removal_and_growth_stay_safe(self):
+        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        remove = app[app.index("static void queue_remove("):
+                     app.index("static void queue_feed_tick(")]
+        # The track playing stays; a radio remembers what was removed.
+        self.assertIn("at == queue_pos", remove)
+        self.assertIn("queue_gone[", remove)
+        take = app[app.index("static void queue_take("):
+                   app.index("static void queue_jump(")]
+        self.assertIn("queue_drop_uris(", take)
+        # A new queue shows the player, not the old queue's page.
+        play = app[app.index("static void queue_play("):
+                   app.index("static void queue_play_radio(")]
+        self.assertIn("queue_open = false;", play)
+        view = (build.ROOT / "ui" / "view_queue.c").read_text(
+            encoding="utf-8")
+        # X is asked twice.
+        self.assertIn("armed == track", view)
+        # The top screen's picture follows the focus even before the full
+        # cover is asked for: the thumbnail's URL counts as a change.
+        self.assertIn("strcmp(doc->art_small, detail_art_small)", app)
+
     def test_native_queue_boundaries_and_cleanup_order_are_explicit(self):
         app = (build.ROOT / "main.c").read_text(
             encoding="utf-8"
         )
         skip = app[app.index("static void player_skip("):
                    app.index("static void player_hold(")]
-        self.assertIn("queue_step(queue_pos, playback_queue_count", skip)
+        self.assertIn("queue_step_wrap(queue_pos, playback_queue_count", skip)
         logic = (build.ROOT / "ui" / "queue_logic.h").read_text(
             encoding="utf-8"
         )
@@ -1288,6 +1310,13 @@ class BuildTests(unittest.TestCase):
                    app.index("static void player_toggle(")]
         self.assertIn("player.phase == PLAYER_PHASE_FINISHED", pump)
         self.assertNotIn("PLAYER_PHASE_FAILED", pump)
+        # Repeating one track starts it over from memory: nothing is
+        # released, so no key nor download is asked for again.
+        rewind = app[app.index("static void player_rewind(void)"):
+                     app.index("static pump_step pump_end(")]
+        self.assertIn("s->source_pos = SPOTIFY_OGG_HEADER;", rewind)
+        self.assertNotIn("player_release", rewind)
+        self.assertNotIn("download_reap", rewind)
         cleanup = app[app.index("static void player_release(void)"):
                       app.index("static void player_fail(")]
         # The download is stopped (or abandoned) before the decoder and the

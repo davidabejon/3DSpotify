@@ -12,7 +12,8 @@
  * whole track has downloaded the progress bar does not move and a bubble
  * (5.9) says to wait for 100%. The title, the artist and
  * the album are links, touch only, to their details
- * (5.14). Per 9, a GPU frame is
+ * (5.14); "3 of 24", a link too, and Y open the queue (view_queue.h).
+ * Shuffle and repeat sit at the sides of the controls. Per 9, a GPU frame is
  * only needed when the clock's second, the volume, the pause, a press or
  * the phase changes; the download share is sampled with the clock. Right
  * of the artist and the album, an icon says where the track is in the
@@ -25,6 +26,7 @@
 #include "downloads_logic.h"
 #include "lang.h"
 #include "player_logic.h"
+#include "queue_logic.h"
 #include "spclient.h"
 
 #include <3ds.h>
@@ -36,6 +38,12 @@ typedef struct {
 	const sp_track *track;  /* NULL when idle */
 	unsigned serial;        /* changes with every track started */
 	int index, count;       /* place in the queue */
+	/* Previous and next have somewhere to go. */
+	bool has_prev, has_next;
+	/* The shuffle setting, and whether this queue follows it (a radio
+	 * does not). */
+	bool shuffle, shuffle_usable;
+	queue_repeat repeat;
 	str_id stage;           /* while loading */
 	bool paused;
 	unsigned elapsed_s;
@@ -62,6 +70,11 @@ typedef enum {
 	PLAYER_ACTION_TOGGLE,
 	PLAYER_ACTION_PREV,
 	PLAYER_ACTION_NEXT,
+	/* The side buttons: switch shuffle, cycle repeat. */
+	PLAYER_ACTION_SHUFFLE,
+	PLAYER_ACTION_REPEAT,
+	/* "3 of 24", or Y: the queue. */
+	PLAYER_ACTION_OPEN_QUEUE,
 	PLAYER_ACTION_VOLUME_UP,
 	PLAYER_ACTION_VOLUME_DOWN,
 	/* B: back to the Search tab, the audio keeps playing. */

@@ -117,13 +117,16 @@ language on any screen.
 | **A** | Open playlist | Play song / open result | Pause / resume | Play from that song |
 | **B** | — | Back | Back to Search | Back one level |
 | **X** | — | Song detail | Download track | Song detail |
-| **Y** | Search | New search | — | Shuffle on/off |
+| **Y** | Search | New search | Queue | Shuffle on/off |
 | **D-pad** | Move | Up/down: move · left/right: result type | Left/right: track · up/down: volume | Move |
 
 On **Search**, you can also swipe sideways on the results to change the type.
 
 On the **Playing** tab, tap the title, artist or album to open its detail, and
-drag the progress bar to seek once the track is fully loaded. A single song is
+drag the progress bar to seek once the track is fully loaded. The buttons at
+either side of the controls switch shuffle and cycle repeat (off, queue, song).
+Tap "3 of 24", or press **Y**, to see the queue: play any song in it, or press
+**X** twice to remove one. A single song is
 followed by an endless radio of similar songs; an album or playlist plays its
 own list, in order or shuffled.
 

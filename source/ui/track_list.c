@@ -45,6 +45,7 @@ bool track_list_init(track_list *l, track_list_style style)
 	l->stale = true;
 	l->press_index = -1;
 	l->touch.target = -1;
+	l->current = -1;
 	bool ok = true;
 	for (int i = 0; i < TRACK_LIST_WINDOW; i++) {
 		l->buf[i] = C2D_TextBufNew(ROW_GLYPHS);
@@ -90,6 +91,11 @@ void track_list_cancel_touch(track_list *l)
 	list_fling_stop(&l->fling);
 }
 
+static const sp_track *track_at(const track_list *l, int index)
+{
+	return &l->tracks[l->order ? l->order[index] : index];
+}
+
 /* Hands thumbs.c the covers of the window. Keeping ownership, so the
  * rows on screen keep theirs while the window moves. */
 static void offer_window(track_list *l, bool replace)
@@ -101,7 +107,7 @@ static void offer_window(track_list *l, bool replace)
 	if (n < 0)
 		n = 0;
 	for (int i = 0; i < n; i++)
-		urls[i] = l->tracks[l->base + i].art_small;
+		urls[i] = track_at(l, l->base + i)->art_small;
 	if (replace)
 		thumbs_client_replace(&l->thumbs, urls, n);
 	else
@@ -148,6 +154,60 @@ void track_list_set(track_list *l, const sp_track *tracks, int count,
 	l->rows = NULL;
 	l->stale = true;
 	track_list_reset_input(l);
+}
+
+void track_list_set_order(track_list *l, const int *order)
+{
+	l->order = order;
+}
+
+void track_list_resync(track_list *l, int count, int selected)
+{
+	l->count = count < 0 ? 0 : count > TRACK_LIST_MAX ? TRACK_LIST_MAX
+	                                                  : count;
+	selected = list_clamp(selected, l->count);
+	int shift = (selected - l->selected) * LIST_PITCH;
+	l->selected = selected;
+	int max = list_max_scroll_in(l->frame, l->count);
+	l->scroll += shift;
+	l->scroll = l->scroll < 0 ? 0 : l->scroll > max ? max : l->scroll;
+	l->drag.start_scroll += shift;
+	l->first = l->scroll / LIST_PITCH;
+	l->base = list_window_base(l->base, first_row(l), l->count,
+	                           TRACK_LIST_WINDOW);
+	/* The row under a press may be another one now. */
+	press_cancel(&l->press);
+	l->press_index = -1;
+	l->touch.target = -1;
+	l->stale = true;
+	if (l->style == TRACK_LIST_THUMBS) {
+		offer_window(l, true);
+		thumbs_client_window(&l->thumbs, first_row(l) - l->base);
+	}
+}
+
+void track_list_set_current(track_list *l, int current)
+{
+	if (current == l->current)
+		return;
+	/* The row that was playing and the one that is say other things. */
+	int rows[2] = { l->current, current };
+	for (int i = 0; i < 2; i++)
+		if (rows[i] >= 0 &&
+		    l->slot_row[rows[i] % TRACK_LIST_WINDOW] == rows[i])
+			l->slot_row[rows[i] % TRACK_LIST_WINDOW] = -1;
+	l->current = current;
+	l->moved = true;
+}
+
+void track_list_set_tail(track_list *l, bool tail)
+{
+	l->frame.tail = tail ? 1 : 0;
+	int max = list_max_scroll_in(l->frame, l->count);
+	if (l->scroll > max) {
+		l->scroll = max;
+		l->first = l->scroll / LIST_PITCH;
+	}
 }
 
 void track_list_set_button_active(track_list *l, bool on)
@@ -255,7 +315,7 @@ static void parse_row(track_list *l, int index, int width)
 	int w = index % TRACK_LIST_WINDOW;
 	C2D_TextBufClear(l->buf[w]);
 	l->slot_row[w] = index;
-	const sp_track *t = &l->tracks[index];
+	const sp_track *t = track_at(l, index);
 	const track_row *r = row_of(l, index);
 	char text[16];
 	if (is_header(r)) {
@@ -321,6 +381,9 @@ static void parse_row(track_list *l, int index, int width)
 			snprintf(sub, sizeof(sub),
 			         tr(album ? STR_DLH_ALBUM_FMT : STR_DLH_PLAYLIST_FMT),
 			         r->count);
+	} else if (index == l->current) {
+		snprintf(sub, sizeof(sub), tr(STR_QUEUE_PLAYING_FMT),
+		         track_artist(t));
 	} else {
 		snprintf(sub, sizeof(sub), "%s", track_artist(t));
 	}
@@ -377,6 +440,7 @@ track_list_look track_list_get_look(const track_list *l)
 		.edge = l->edge_frames > 0 ? l->edge_dir * EDGE_SHIFT : 0,
 		.thumbs = l->thumbs.serial,
 		.active = l->button_active,
+		.current = l->current,
 	};
 }
 
@@ -385,7 +449,7 @@ bool track_list_same_look(const track_list_look *a, const track_list_look *b)
 	return a->selected == b->selected && a->first == b->first &&
 	       a->scroll == b->scroll && a->pressed == b->pressed &&
 	       a->edge == b->edge && a->thumbs == b->thumbs &&
-	       a->active == b->active;
+	       a->active == b->active && a->current == b->current;
 }
 
 void track_list_tick(track_list *l)
@@ -411,6 +475,9 @@ void track_list_focus(track_list *l, int index)
 	if (row >= 0)
 		l->first = track_row_show_header(l->rows, l->count, l->selected,
 		                                 row) + l->frame.lead;
+	/* The last row brings what trails it into view. */
+	if (l->frame.tail && l->selected == l->count - 1)
+		l->first = list_max_scroll_in(l->frame, l->count) / LIST_PITCH;
 	l->scroll = l->first * LIST_PITCH;
 	follow_window(l);
 }
@@ -625,7 +692,7 @@ static void draw_collection_cover(const track_list *l, ui_rect row, int index,
 	C2D_Image image;
 	bool shown = thumbs_client_image(&l->thumbs, index - l->base, &image);
 	int badge_icon = r->kind == TRACK_ROW_ALBUM ? ICON_ALBUM : ICON_PLAYLIST;
-	bool liked = strcmp(l->tracks[index].uri, SP_LIKED_URI) == 0;
+	bool liked = strcmp(track_at(l, index)->uri, SP_LIKED_URI) == 0;
 	ui_art_or(box, shown ? &image : NULL,
 	          liked ? ICON_HEART
 	                : r->kind == TRACK_ROW_ARTIST ? ICON_USER : ICON_NOTE);
@@ -669,6 +736,24 @@ static void draw_header_row(const track_list *l, ui_rect row, int index,
 	ui_fill((ui_rect){ x, row.y + row.h - 2, tw, 2 }, COL_CLOROFILA);
 }
 
+/* 7.16: in place of the playing track's cover, three still bars, the
+ * Playing tab's mark. On the focused row they sit on its fill, in
+ * `tinta`. */
+static void draw_playing(ui_rect row, bool lit)
+{
+	static const int height[3] = { 11, 18, 8 };
+	ui_rect box = list_thumb_rect(row);
+	if (!lit) {
+		ui_fill(box, COL_TINTA);
+		ui_fill(ui_rect_inset(box, OUTLINE_W), COL_CAPA_ALTA);
+	}
+	int x = box.x + (box.w - (3 * 5 + 2 * 2)) / 2;
+	int bottom = box.y + box.h - SP_2;
+	for (int i = 0; i < 3; i++, x += 5 + 2)
+		ui_fill((ui_rect){ x, bottom - height[i], 5, height[i] },
+		        lit ? COL_TINTA : COL_CLOROFILA);
+}
+
 /* 5.3. `index` < 0 draws an empty skeleton row. */
 static void draw_row(const track_list *l, ui_rect row, int index,
                      const track_list_look *look)
@@ -684,7 +769,10 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 	u32 title_ink, meta_ink;
 	row = ui_item_frame(row, focused, pressed, &title_ink, &meta_ink);
 	const track_row *r = l ? row_of(l, index) : NULL;
-	if (is_collection(r))
+	bool playing = index >= 0 && index == look->current;
+	if (playing)
+		draw_playing(row, focused || pressed);
+	else if (is_collection(r))
 		draw_collection_cover(l, row, index, r);
 	else if (index >= 0 && l->style == TRACK_LIST_NUMBERS)
 		draw_number(l, row, index);
@@ -695,6 +783,10 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 	/* Not on the card (6.1): `texto_off`, never focused. */
 	if (r && r->off)
 		title_ink = meta_ink = COL_TEXTO_OFF;
+	/* 7.16: at rest, the playing title in `lima`, and the ones already
+	 * played in the second colour. */
+	if (!focused && !pressed && index <= look->current)
+		title_ink = playing ? COL_LIMA : meta_ink;
 
 	/* Rows on screen are always inside the window (list_window_base). */
 	int w = index % TRACK_LIST_WINDOW;
@@ -732,7 +824,7 @@ void track_list_draw(const track_list *l, const track_list_look *look)
 		                        look->scroll),
 		         look->selected, look);
 	/* 5.11: only when the list does not fit. */
-	if (l->count + l->frame.lead > l->frame.rows) {
+	if (l->count + l->frame.lead + l->frame.tail > l->frame.rows) {
 		ui_fill(list_scroll_track_in(l->frame), COL_CAPA);
 		ui_fill(list_scroll_thumb_in(l->frame, look->scroll, l->count),
 		        COL_CLOROFILA);
@@ -741,7 +833,7 @@ void track_list_draw(const track_list *l, const track_list_look *look)
 
 void track_list_draw_skeleton(list_frame frame)
 {
-	track_list_look none = { .selected = -1, .pressed = -1 };
+	track_list_look none = { .selected = -1, .pressed = -1, .current = -1 };
 	/* The lead's slots stay for what leads the list. */
 	for (int slot = frame.lead; slot < frame.rows; slot++)
 		draw_row(NULL, list_row_rect_in(frame, slot), -1, &none);

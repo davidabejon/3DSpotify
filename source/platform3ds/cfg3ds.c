@@ -12,10 +12,11 @@
 /* The app uses one data directory regardless of how it was launched. */
 #define APP_DATA_DIR "sdmc:/3ds/3DSpotify/"
 #define APP_CONFIG_PATH APP_DATA_DIR CFG_NAME
-/* The refresh token and its scope, the language, the shuffle, the volume,
- * the recent searches, the profile and its picture, the search hash
- * (pf_hash.h), with room to grow. */
-#define CFG_MAX_KEYS 16
+/* The refresh token and its scope, the language, the shuffle, the repeat, the volume,
+ * the settings, the recent searches, the profile and its picture, the
+ * search hash (pf_hash.h), with room to grow: keys past the limit are
+ * dropped by the next write. */
+#define CFG_MAX_KEYS 32
 #define CFG_VAL_MAX 512
 
 static char path[320];
