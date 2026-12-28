@@ -96,6 +96,7 @@ typedef struct {
 	bool paused;
 	unsigned elapsed, duration, download, volume;
 	int seek;               /* the handle dragged, in thousandths, or -1 */
+	bool seekable;          /* without it the bar has no handle */
 	bool control[PLAYER_CONTROL_COUNT];
 	bool link[PLAYER_LINK_COUNT];
 	bool glyph[GLYPH_COUNT];
@@ -361,6 +362,7 @@ static player_look current_look(void)
 		.elapsed = shown_elapsed(),
 		.duration = info.duration_s,
 		.seek = drag == DRAG_SEEK ? drag_value : -1,
+		.seekable = info.seekable,
 		.download = download.shown,
 		.volume = info.volume_pct,
 		.loader_step = info.phase == PLAYER_PHASE_LOADING
@@ -390,7 +392,7 @@ static bool same_look(const player_look *a, const player_look *b)
 	    a->seek != b->seek || a->loader_step != b->loader_step ||
 	    a->bubble != b->bubble || a->saved != b->saved ||
 	    a->saved_pct != b->saved_pct || a->save_pressed != b->save_pressed ||
-	    a->offline != b->offline)
+	    a->offline != b->offline || a->seekable != b->seekable)
 		return false;
 	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++)
 		if (a->control[i] != b->control[i])
@@ -801,9 +803,11 @@ static void draw_bars(const player_look *look)
 	               : player_progress_permille(
 	                     look->phase == PLAYER_PHASE_FINISHED, look->elapsed,
 	                     look->duration);
+	/* 5.4: a handle only on a bar that can be dragged. */
 	ui_progress(player_progress_rect(),
 	            player_permille(look->download, 100), progress,
-	            look->seek >= 0 ? UI_HANDLE_PRESSED : UI_HANDLE_REST);
+	            look->seek >= 0 ? UI_HANDLE_PRESSED
+	            : look->seekable ? UI_HANDLE_REST : UI_HANDLE_NONE);
 
 	ui_rect volume = player_volume_rect(volume_label_w);
 	ui_text(&volume_label, SP_2, volume.y + volume.h / 2, TXT_META,

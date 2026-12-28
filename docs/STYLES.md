@@ -272,7 +272,9 @@ Paneles no interactivos (barra de botones, paneles de detalle) y pestañas en re
 - Descarga: relleno `musgo` por delante del progreso.
 - Progreso: relleno `clorofila`.
 - Tirador: rectángulo 6×14 px `texto` con contorno 1 px `tinta`, centrado en el extremo del
-  progreso. Arrastrado con el táctil: relleno `lima` (estado pulsado, §6.3).
+  progreso. Arrastrado con el táctil: relleno `lima` (estado pulsado, §6.3). En el
+  reproductor solo se dibuja cuando se puede saltar (§5.5.1): mientras no, la barra no lo
+  lleva. La ficha de la pantalla superior, que no es táctil, lo lleva siempre.
 - Actualizar como máximo una vez por segundo, salvo mientras se arrastra: entonces sigue al
   dedo.
 
@@ -290,8 +292,9 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
 - Volumen: sigue al dedo en el mismo frame (§6.7).
 - Progreso: el tirador y el tiempo transcurrido siguen al dedo; la pista salta a ese punto al
   levantar el lápiz, no antes. Solo con la pista entera descargada (la capa de descarga
-  llena) y mientras suena o está en pausa (no cargando ni terminada); antes, tocar la barra no
-  hace nada. Si cambia la pista durante el arrastre, el arrastre se pierde.
+  llena) y mientras suena o está en pausa (no cargando ni terminada); antes, la barra no
+  tiene tirador y tocarla no mueve nada (mientras suena, una burbuja pide esperar a que se
+  descargue entera). Si cambia la pista durante el arrastre, el arrastre se pierde.
 
 ### 5.6 Barra de botones
 
