@@ -54,7 +54,7 @@
 #include "view_downloads.h"
 #include "view_settings.h"
 #include "track_list.h"
-#include "worker_priority.h"
+#include "worker.h"
 #include "lyrics_feed.h"
 #include "top_lyrics.h"
 #include "stb_vorbis.h"
@@ -99,10 +99,8 @@ typedef struct {
 
 typedef struct {
 	track_stream stream;
-	volatile bool stop;
-	volatile bool done;
 	int result;
-	Thread thread;
+	worker task;
 } download_job;
 
 typedef struct {
@@ -123,8 +121,6 @@ typedef struct {
 	int best_index;
 	int result;
 	char error[192];
-	volatile bool cancel_requested;
-	volatile bool done;
 } search_job;
 
 typedef struct {
@@ -137,7 +133,8 @@ typedef struct {
 } startup_error;
 
 static search_job search;
-static Thread search_thread;
+/* Stopping it cancels the search. */
+static worker search_task;
 /* The results (SEARCH_LIMIT) or a detail's list, a playlist's loaded pages
  * included (DETAIL_PLAYLIST_MAX, ~1 KB a track). */
 #define PLAYBACK_QUEUE_MAX DETAIL_PLAYLIST_MAX
@@ -652,10 +649,8 @@ static void download_worker(void *arg)
 	download_job *job = arg;
 	/* A download plays from the card; the same buffer, chunks and seek. */
 	job->result = job->stream.local
-	              ? track_stream_load_local(&job->stream, &job->stop)
-	              : track_stream_download(&job->stream, &job->stop);
-	__sync_synchronize();
-	job->done = true;
+	              ? track_stream_load_local(&job->stream, &job->task.stop)
+	              : track_stream_download(&job->stream, &job->task.stop);
 }
 
 /* Two workers may log in to an access point at once: the player's
@@ -910,9 +905,7 @@ typedef struct {
 	int key_rc;              /* the key request's own: -1 when not asked */
 	int key_code;            /* the refusal's code, when refused */
 	volatile str_id stage;   /* what it is doing, for the Playing tab */
-	volatile bool done;
-	bool abandoned;          /* main thread: nobody wants the result */
-	Thread thread;
+	worker task;
 } prepare_job;
 static prepare_job prep;
 #define PREPARE_STACK (64 * 1024)
@@ -926,7 +919,6 @@ static prepare_job prep;
  * The next track only starts preparing once it is gone, so there is never
  * more than one, nor two audio buffers at once. */
 static download_job dl;
-static bool dl_abandoned;
 
 static void set_playback_volume(float volume)
 {
@@ -952,23 +944,18 @@ static void player_stage(str_id stage)
  * buffer. */
 static void download_reap(void)
 {
-	__sync_synchronize();
-	if (dl.thread) {
-		threadJoin(dl.thread, U64_MAX);
-		threadFree(dl.thread);
-	}
+	worker_join(&dl.task);
 	if (dl.stream.data)
 		secure_clear(dl.stream.data, dl.stream.len);
 	track_stream_free(&dl.stream);
 	secure_clear(&dl, sizeof(dl));
-	dl_abandoned = false;
 }
 
 /* The session is going away: the download must be over. */
 static void download_wait(void)
 {
-	dl.stop = true;
-	while (dl.thread && !dl.done && aptMainLoop())
+	worker_abort(&dl.task);
+	while (worker_running(&dl.task) && !dl.task.done && aptMainLoop())
 		player_stage(STR_PLAYER_DOWNLOAD_CANCELLING);
 	download_reap();
 }
@@ -996,8 +983,6 @@ static void prepare_worker(void *arg)
 		secure_clear(&job->local_src, sizeof(job->local_src));
 		if (opened) {
 			job->rc = 0;
-			__sync_synchronize();
-			job->done = true;
 			return;
 		}
 		/* A file that went missing, or a key from another console: the
@@ -1008,8 +993,6 @@ static void prepare_worker(void *arg)
 	if (!job->session->online) {
 		job->error_id = STR_ERR_OFFLINE_NOT_DOWNLOADED;
 		job->rc = -1;
-		__sync_synchronize();
-		job->done = true;
 		return;
 	}
 	job->stage = STR_AP_AUTHENTICATING;
@@ -1036,17 +1019,13 @@ static void prepare_worker(void *arg)
 			job->key_code = job->stream.key_refused_code;
 		}
 	}
-	__sync_synchronize();
-	job->done = true;
 }
 
 /* Joins a finished preparation (it costs nothing then) and frees whatever
  * of its result nobody took. */
 static void prepare_reap(void)
 {
-	__sync_synchronize();
-	threadJoin(prep.thread, U64_MAX);
-	threadFree(prep.thread);
+	worker_join(&prep.task);
 	downloads_note_player_key(prep.key_rc, prep.key_code);
 	track_stream_free(&prep.stream);
 	secure_clear(&prep, sizeof(prep));
@@ -1056,9 +1035,9 @@ static void prepare_reap(void)
  * cleared. The only place that waits for it. */
 static void prepare_wait(void)
 {
-	while (prep.thread && !prep.done && aptMainLoop())
+	while (worker_running(&prep.task) && !prep.task.done && aptMainLoop())
 		player_stage(STR_PLAYER_DOWNLOAD_CANCELLING);
-	if (prep.thread)
+	if (worker_running(&prep.task))
 		prepare_reap();
 }
 
@@ -1068,19 +1047,18 @@ static void player_release(void)
 	player_stream *s = &player.s;
 	/* A preparation still on the network is not waited for: it is left
 	 * to finish and reaped by player_pump. */
-	if (prep.thread) {
-		if (prep.done)
+	if (worker_running(&prep.task)) {
+		if (worker_finished(&prep.task))
 			prepare_reap();
 		else
-			prep.abandoned = true;
+			worker_abandon(&prep.task);
 	}
 	/* Same for the download: asked to stop, it is reaped by player_pump
 	 * once its request in flight lets it notice. An abandoned one is not
 	 * this track's. */
-	if (!dl_abandoned) {
-		if (dl.thread && !dl.done) {
-			dl.stop = true;
-			dl_abandoned = true;
+	if (!dl.task.abandoned) {
+		if (worker_running(&dl.task) && !dl.task.done) {
+			worker_abandon(&dl.task);
 		} else {
 			download_reap();
 		}
@@ -1214,7 +1192,8 @@ static void player_play(spotify_session *session, int pos)
 static void player_start_prepare(void)
 {
 	player.stage = STR_PLAYER_AUDIO_PREPARING;
-	if (prep.thread || dl.thread || thumbs_stopping() || downloads_busy())
+	if (worker_running(&prep.task) || worker_running(&dl.task) ||
+	    thumbs_stopping() || downloads_busy())
 		return;
 	memset(&prep, 0, sizeof(prep));
 	prep.session = player.session;
@@ -1222,9 +1201,7 @@ static void player_start_prepare(void)
 	prep.format = quality_format(stream_quality);
 	prep.local = downloads_local_track(prep.track.uri, &prep.local_src);
 	prep.stage = STR_PLAYER_AUDIO_PREPARING;
-	prep.thread = threadCreate(prepare_worker, &prep, PREPARE_STACK,
-	                           background_priority(), -2, false);
-	if (!prep.thread) {
+	if (!worker_start(&prep.task, prepare_worker, &prep, PREPARE_STACK)) {
 		player_fail_id(STR_ERR_DOWNLOAD_THREAD);
 		return;
 	}
@@ -1237,8 +1214,6 @@ static void player_begin_audio(void)
 {
 	player_stream *s = &player.s;
 	char error[256];
-	/* `done` was seen: the worker's writes before it are visible. */
-	__sync_synchronize();
 	int rc = prep.rc;
 	int key_code = prep.key_code;
 	str_id error_id = prep.error_id;
@@ -1284,9 +1259,7 @@ static void player_begin_audio(void)
 
 	s->source_pos = SPOTIFY_OGG_HEADER;
 
-	dl.thread = threadCreate(download_worker, &dl, 32 * 1024,
-	                         background_priority(), -2, false);
-	if (!dl.thread) {
+	if (!worker_start(&dl.task, download_worker, &dl, 32 * 1024)) {
 		player_fail_id(STR_ERR_DOWNLOAD_THREAD);
 		return;
 	}
@@ -1481,7 +1454,7 @@ static void player_seek(int permille)
 	player_stream *s = &player.s;
 	const sp_track *track = player_track();
 	if (player.phase != PLAYER_PHASE_PLAYING || !s->decoder_open ||
-	    dl_abandoned || !dl.stream.data || !dl.stream.dl_done ||
+	    dl.task.abandoned || !dl.stream.data || !dl.stream.dl_done ||
 	    dl.stream.len <= SPOTIFY_OGG_HEADER || !track ||
 	    track->duration_ms <= 0)
 		return;
@@ -1612,7 +1585,7 @@ static pump_step pump_once(void)
 	/* The end of the file, or a download that stopped before the bytes the
 	 * decoder needs next. */
 	bool at_end = dl.stream.len && s->source_pos >= dl.stream.len;
-	bool stuck = dl.done && !at_end && available <= s->source_pos;
+	bool stuck = dl.task.done && !at_end && available <= s->source_pos;
 	bool no_more_data = (at_end || stuck) &&
 	                    (!s->decoder_open || decoder_needs_more);
 	if (no_more_data && !s->eof) {
@@ -1695,7 +1668,7 @@ static void player_resume_tick(void)
 {
 	player_stream *s = &player.s;
 	const sp_track *track = player_track();
-	if (!resume_ms || !s->decoder_open || dl_abandoned || !dl.stream.data ||
+	if (!resume_ms || !s->decoder_open || dl.task.abandoned || !dl.stream.data ||
 	    dl.stream.len <= SPOTIFY_OGG_HEADER || !track ||
 	    track->duration_ms <= 0)
 		return;
@@ -1708,7 +1681,7 @@ static void player_resume_tick(void)
 	    resume_needed(at, dl.stream.len)) {
 		s->seek_refined = false;
 		seek_to_byte(at, frame);
-	} else if (!dl.done) {
+	} else if (!dl.task.done) {
 		return;
 	}
 	resume_ms = 0;
@@ -1722,18 +1695,18 @@ static void player_pump(void)
 {
 	/* A skipped track's preparation or download that has finished: nobody
 	 * wants it. */
-	if (prep.thread && prep.abandoned && prep.done)
+	if (prep.task.abandoned && worker_finished(&prep.task))
 		prepare_reap();
-	if (dl_abandoned && dl.done)
+	if (dl.task.abandoned && worker_finished(&dl.task))
 		download_reap();
 	if (player.phase == PLAYER_PHASE_LOADING) {
 		if (artwork_pending(&cover_art))
 			return;
 		if (!player.s.preparing) {
 			player_start_prepare();
-		} else if (!prep.abandoned) {
+		} else if (!prep.task.abandoned) {
 			player.stage = prep.stage;
-			if (prep.done)
+			if (worker_finished(&prep.task))
 				player_begin_audio();
 		}
 		return;
@@ -1763,7 +1736,7 @@ static void player_pump(void)
 	if (player.phase != PLAYER_PHASE_PLAYING)
 		return;
 	/* The download fills the holes after where the decoder reads first. */
-	if (!dl_abandoned)
+	if (!dl.task.abandoned)
 		track_stream_hint(&dl.stream, player.s.source_pos);
 	for (int step = 0; step < PLAYER_PUMP_MAX_STEPS; step++)
 		if (pump_once() != PUMP_AGAIN)
@@ -1804,7 +1777,7 @@ static bool player_seekable(void)
 {
 	const sp_track *track = player_track();
 	return player.phase == PLAYER_PHASE_PLAYING && player.s.decoder_open &&
-	       !dl_abandoned && dl.stream.dl_done &&
+	       !dl.task.abandoned && dl.stream.dl_done &&
 	       dl.stream.len > SPOTIFY_OGG_HEADER && track &&
 	       track->duration_ms > 0;
 }
@@ -1900,7 +1873,7 @@ static player_info player_snapshot(void)
 {
 	const sp_track *track = player_track();
 	/* An abandoned download is the skipped track's, not this one's. */
-	const download_job *job = dl_abandoned ? NULL : &dl;
+	const download_job *job = dl.task.abandoned ? NULL : &dl;
 	/* What is there from where the decoder reads: after a seek ahead, the
 	 * bar shows how far the audio can go on, not the holes behind. */
 	size_t ahead = job ? track_stream_available(&job->stream,
@@ -1908,7 +1881,7 @@ static player_info player_snapshot(void)
 	unsigned percent = job && job->stream.total
 	                   ? (unsigned)((unsigned long long)ahead * 100 /
 	                                job->stream.total) : 0;
-	if ((job && job->done && job->stream.dl_done) ||
+	if ((job && job->task.done && job->stream.dl_done) ||
 	    player.phase == PLAYER_PHASE_FINISHED)
 		percent = 100;
 	unsigned duration = track && track->duration_ms > 0
@@ -2055,7 +2028,7 @@ static void lyrics_sync(void)
 	lyrics_feed_tick(track,
 	                 lyrics_may_ask(lyrics_setting, net_online,
 	                                player.phase == PLAYER_PHASE_PLAYING,
-	                                prep.thread != NULL));
+	                                worker_running(&prep.task)));
 	/* The document even with them off: they fade out over it. */
 	const lyrics_doc *doc = lyrics_setting ? lyrics_feed_doc() : NULL;
 	top_lyrics_set(doc, lyrics_feed_serial(),
@@ -2390,7 +2363,7 @@ static int search_typed_once(search_job *job, sp_typed_search *typed,
 {
 	int rc = sp_search_typed(job->library_token, job->query,
 	                         pf_hash_current(), typed,
-	                         &job->cancel_requested, error, errlen);
+	                         &search_task.stop, error, errlen);
 	TRACE(" top=%d tracks=%d artists=%d albums=%d playlists=%d",
 	      typed->ms[0], typed->ms[1 + RESULT_TRACKS],
 	      typed->ms[1 + RESULT_ARTISTS], typed->ms[1 + RESULT_ALBUMS],
@@ -2410,7 +2383,7 @@ static int search_pathfinder(search_job *job, char uris[][64], char *error,
 	};
 	TRACE("pathfinder");
 	int rc = search_typed_once(job, &typed, error, errlen);
-	if (rc == PF_STALE_HASH && !job->cancel_requested) {
+	if (rc == PF_STALE_HASH && !search_task.stop) {
 		u64 t0 = osGetTime();
 		bool mended = pf_hash_refresh(error, errlen) == 0;
 		TRACE(" hash=%s:%d", mended ? "mended" : "FAILED",
@@ -2445,7 +2418,7 @@ static int search_pathfinder(search_job *job, char uris[][64], char *error,
 	job->count = search_name_tracks(job, uris, n, error, errlen);
 	TRACE(" meta=%d", (int)(osGetTime() - t0));
 	(void)t0;
-	if (job->cancel_requested)
+	if (search_task.stop)
 		return PF_CANCELLED;
 	if (job->count < 0)
 		return -1;
@@ -2475,12 +2448,12 @@ static int search_fallback(search_job *job, char uris[][64], char *error,
 {
 	int n = sp_search_tracks(job->host, job->library_token, job->query,
 	                         uris, SEARCH_LIMIT, error, errlen);
-	if (job->cancel_requested)
+	if (search_task.stop)
 		return PF_CANCELLED;
 	if (n < 0)
 		return -1;
 	job->count = search_name_tracks(job, uris, n, error, errlen);
-	if (job->cancel_requested)
+	if (search_task.stop)
 		return PF_CANCELLED;
 	if (job->count < 0)
 		return -1;
@@ -2525,7 +2498,7 @@ static void search_worker(void *arg)
 
 	/* Anything but a cancel goes the old way, without a word: a search
 	 * fails only when that fails too. */
-	if (rc != 0 && rc != PF_CANCELLED && !job->cancel_requested) {
+	if (rc != 0 && rc != PF_CANCELLED && !search_task.stop) {
 		memset(job->kind_count, 0, sizeof(job->kind_count));
 		job->count = 0;
 		error[0] = '\0';
@@ -2538,7 +2511,7 @@ static void search_worker(void *arg)
 	TRACE(" | total=%d", (int)(osGetTime() - start));
 	(void)start;
 
-	if (job->cancel_requested || rc == PF_CANCELLED) {
+	if (search_task.stop || rc == PF_CANCELLED) {
 		job->result = -2;
 	} else if (rc != 0) {
 		snprintf(job->error, sizeof(job->error), "%s",
@@ -2553,8 +2526,6 @@ static void search_worker(void *arg)
 #endif
 	secure_clear(uris, sizeof(uris));
 	secure_clear(error, sizeof(error));
-	__sync_synchronize();
-	job->done = true;
 }
 
 /* What to suggest for a failed search, from the HTTP status in `error`. */
@@ -2571,9 +2542,7 @@ static str_id search_error_advice(const char *error)
 
 static void search_join(void)
 {
-	threadJoin(search_thread, U64_MAX);
-	threadFree(search_thread);
-	search_thread = NULL;
+	worker_join(&search_task);
 	secure_clear(search.library_token, sizeof(search.library_token));
 	secure_clear(search.host, sizeof(search.host));
 }
@@ -2583,9 +2552,9 @@ static void search_join(void)
  * running dry. */
 static void search_stop(void)
 {
-	if (!search_thread)
+	if (!worker_running(&search_task))
 		return;
-	search.cancel_requested = true;
+	worker_abort(&search_task);
 	view_results_cancelling();
 	bool held = player.held;
 	player_hold(true);
@@ -2608,10 +2577,7 @@ static void search_start(const spotify_session *session, const char *query)
 	/* Its details came from the results being replaced. */
 	details_clear(TAB_SEARCH);
 	view_results_searching();
-	/* Below the decoder, like every worker that can overlap playback. */
-	search_thread = threadCreate(search_worker, &search, 16 * 1024,
-	                             background_priority(), -2, false);
-	if (!search_thread) {
+	if (!worker_start(&search_task, search_worker, &search, 16 * 1024)) {
 		snprintf(search.error, sizeof(search.error), "%s",
 		         tr(STR_ERR_SEARCH_THREAD));
 		secure_clear(search.library_token, sizeof(search.library_token));
@@ -2622,11 +2588,10 @@ static void search_start(const spotify_session *session, const char *query)
 /* Once per frame: shows a finished search. */
 static void search_poll(void)
 {
-	if (!search_thread || !search.done)
+	if (!worker_finished(&search_task))
 		return;
-	__sync_synchronize();
 	search_join();
-	if (search.cancel_requested) {
+	if (search_task.stop) {
 		view_results_idle();
 		/* Cancelled from its tab: back home, as before the tabs. */
 		if (active_tab == TAB_SEARCH)
@@ -3070,7 +3035,7 @@ static str_id download_track(const sp_track *t)
 	const sp_track *playing = player_track();
 	const track_stream *ts = &dl.stream;
 	bool keyed = playing && strcmp(playing->uri, t->uri) == 0 &&
-	             player.phase == PLAYER_PHASE_PLAYING && !dl_abandoned &&
+	             player.phase == PLAYER_PHASE_PLAYING && !dl.task.abandoned &&
 	             strcmp(ts->meta.uri, t->uri) == 0;
 	return keyed ? downloads_add_track_keyed(t, ts->key, ts->file_id,
 	                                         ts->format)
@@ -3562,11 +3527,10 @@ static void sleep_timer_poll(void)
 typedef struct {
 	update_status result;   /* tag, date and notes */
 	update_fetch_result rc;
-	volatile bool done;
 } update_job;
 
 static update_job update_work;
-static Thread update_thread;
+static worker update_task;
 /* What the top screen and Settings show (top_update.h). */
 static update_status update_info;
 static bool update_auto = true;
@@ -3588,22 +3552,13 @@ static void update_worker_entry(void *arg)
 	update_job *job = arg;
 	char error[160];
 	job->rc = update_fetch_latest(&job->result, error, sizeof(error));
-	__sync_synchronize();
-	job->done = true;
-}
-
-static void update_join(void)
-{
-	threadJoin(update_thread, U64_MAX);
-	threadFree(update_thread);
-	update_thread = NULL;
 }
 
 /* Asks now: in Settings (`manual`) or when the automatic check is due. A
  * check already in flight is not asked twice. */
 static void update_start(bool manual)
 {
-	if (update_thread) {
+	if (worker_running(&update_task)) {
 		update_manual |= manual;
 		return;
 	}
@@ -3616,13 +3571,12 @@ static void update_start(bool manual)
 	}
 	memset(&update_work, 0, sizeof(update_work));
 	update_manual = manual;
-	/* Below the decoder, like every worker that can overlap playback. */
-	update_thread = threadCreate(update_worker_entry, &update_work, 16 * 1024,
-	                             background_priority(), -2, false);
+	bool started = worker_start(&update_task, update_worker_entry,
+	                            &update_work, 16 * 1024);
 	/* What an earlier answer said still shows while it asks again. */
-	update_info.state = update_thread ? UPDATE_CHECKING : UPDATE_FAILED;
+	update_info.state = started ? UPDATE_CHECKING : UPDATE_FAILED;
 	update_changed();
-	if (!update_thread && manual)
+	if (!started && manual)
 		view_settings_notice(STR_UPDATE_FAILED);
 }
 
@@ -3635,9 +3589,7 @@ static void update_poll(void)
 		update_auto_done = true;
 		update_start(false);
 	}
-	if (update_thread && update_work.done) {
-		__sync_synchronize();
-		update_join();
+	if (worker_poll(&update_task)) {
 		const update_status *r = &update_work.result;
 		str_id said = STR_COUNT;
 		switch (update_work.rc) {
@@ -3697,9 +3649,9 @@ static void update_schedule(void)
  * fail within TLS_ABORT_SLICE_MS) and asked again by the next tabs. */
 static void update_stop(void)
 {
-	if (!update_thread)
+	if (!worker_running(&update_task))
 		return;
-	update_join();
+	worker_join(&update_task);
 	if (!update_manual)
 		update_auto_done = false;
 	update_due = 0;
@@ -3857,11 +3809,10 @@ typedef struct {
 	login5_token token;
 	int rc;
 	char error[160];
-	volatile bool done;
 } renew_job;
 
 static renew_job renewal;
-static Thread renewal_thread;
+static worker renewal_task;
 static uint64_t renewal_retry_at;
 static bool renewal_rejected;
 
@@ -3875,15 +3826,6 @@ static void renewal_worker(void *arg)
 	                                  &job->token, job->error,
 	                                  sizeof(job->error));
 	secure_clear(device_id, sizeof(device_id));
-	__sync_synchronize();
-	job->done = true;
-}
-
-static void renewal_join(void)
-{
-	threadJoin(renewal_thread, U64_MAX);
-	threadFree(renewal_thread);
-	renewal_thread = NULL;
 }
 
 /* Once per frame with the tabs. */
@@ -3891,11 +3833,9 @@ static void library_token_poll(spotify_session *session)
 {
 	if (http_take_rejected())
 		renewal_rejected = true;
-	if (renewal_thread) {
-		if (!renewal.done)
+	if (worker_running(&renewal_task)) {
+		if (!worker_poll(&renewal_task))
 			return;
-		__sync_synchronize();
-		renewal_join();
 		if (renewal.rc == 0 && net_online &&
 		    renewal.epoch == session->epoch) {
 			LightLock_Lock(&session_lock);
@@ -3932,17 +3872,15 @@ static void library_token_poll(spotify_session *session)
 	renewal.reusable_len = session->reusable_len;
 	renewal.epoch = session->epoch;
 	/* The stack of the sign-in, which makes the same request. */
-	renewal_thread = threadCreate(renewal_worker, &renewal, SESSION_STACK,
-	                              background_priority(), -2, false);
-	if (!renewal_thread)
+	if (!worker_start(&renewal_task, renewal_worker, &renewal,
+	                  SESSION_STACK))
 		secure_clear(&renewal, sizeof(renewal));
 }
 
 /* Leaving the tabs, with the TLS abort on. */
 static void library_token_stop(void)
 {
-	if (renewal_thread)
-		renewal_join();
+	worker_join(&renewal_task);
 	secure_clear(&renewal, sizeof(renewal));
 	http_watch_bearer(NULL);
 	renewal_retry_at = 0;
@@ -4082,7 +4020,7 @@ static void go_offline(spotify_session *session)
 	view_home_set_offline(true);
 	view_detail_set_offline(true);
 	/* A search in flight shows the same advice when it ends. */
-	if (!search_thread)
+	if (!worker_running(&search_task))
 		view_results_error(STR_OFFLINE_SEARCH);
 	/* The track it was downloading goes back to the queue, to wait. */
 	downloads_stop();
@@ -4191,8 +4129,8 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 			queue_feed_tick(session);
 		/* Below the player: quiet while it prepares a track or downloads
 		 * the one that plays. */
-		downloads_poll(dl_player_busy(player_preparing(), dl.thread != NULL,
-		                              dl.done));
+		downloads_poll(dl_player_busy(player_preparing(),
+		                              worker_running(&dl.task), dl.task.done));
 		str_id dl_notice = downloads_take_notice();
 		if (dl_notice != STR_COUNT)
 			tabs_notice(dl_notice, false);
@@ -4273,9 +4211,9 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 			/* Feedback only while searching: cancelling is decided
 			 * here. */
 			results_action action = view_results_update(down);
-			if (search_thread && !search.cancel_requested &&
+			if (worker_running(&search_task) && !search_task.stop &&
 			    (down & KEY_B)) {
-				search.cancel_requested = true;
+				worker_abort(&search_task);
 				view_results_cancelling();
 			}
 			switch (action) {
@@ -4493,10 +4431,9 @@ typedef struct {
 	char oauth_token[1280];    /* empty: no /v1/me */
 	sp_profile profile;
 	int result;
-	volatile bool done;
 } profile_job;
 static profile_job profile;
-static Thread profile_thread;
+static worker profile_task;
 
 static void profile_worker(void *arg)
 {
@@ -4523,8 +4460,6 @@ static void profile_worker(void *arg)
 	job->result = got_view || got_me ? 0 : -1;
 	secure_clear(job->library_token, sizeof(job->library_token));
 	secure_clear(job->oauth_token, sizeof(job->oauth_token));
-	__sync_synchronize();
-	job->done = true;
 }
 
 /* "name<SEP>product<SEP>country" back into the account. */
@@ -4573,7 +4508,7 @@ static void account_start(const spotify_session *session)
 	account_set_art(cfg_load_profile_art(art, sizeof(art)) ? art : "");
 	top_set_account(&account, &account_art);
 
-	if (profile_thread || !session->username[0] || !session->online)
+	if (worker_running(&profile_task) || !session->username[0] || !session->online)
 		return;
 	memset(&profile, 0, sizeof(profile));
 	snprintf(profile.host, sizeof(profile.host), "%s", session->host);
@@ -4589,26 +4524,15 @@ static void account_start(const spotify_session *session)
 		snprintf(profile.oauth_token, sizeof(profile.oauth_token), "%s",
 		         session->oauth_token);
 	LightLock_Unlock(&session_lock);
-	profile_thread = threadCreate(profile_worker, &profile, 16 * 1024,
-	                              background_priority(), -2, false);
-	if (!profile_thread)
+	if (!worker_start(&profile_task, profile_worker, &profile, 16 * 1024))
 		secure_clear(&profile, sizeof(profile));
-}
-
-static void account_join(void)
-{
-	threadJoin(profile_thread, U64_MAX);
-	threadFree(profile_thread);
-	profile_thread = NULL;
 }
 
 /* Once per frame: takes a finished profile in, and keeps it. */
 static void account_poll(void)
 {
-	if (!profile_thread || !profile.done)
+	if (!worker_poll(&profile_task))
 		return;
-	__sync_synchronize();
-	account_join();
 	if (profile.result != 0)
 		return;   /* the cached answer stays */
 	/* Only what came: a field the requests did not bring (/v1/me said
@@ -4637,8 +4561,7 @@ static void account_poll(void)
 /* Leaving the tabs: the next session may be another account. */
 static void account_stop(void)
 {
-	if (profile_thread)
-		account_join();
+	worker_join(&profile_task);
 	secure_clear(&profile, sizeof(profile));
 	unsigned serial = account.serial;
 	secure_clear(&account, sizeof(account));
@@ -4696,8 +4619,6 @@ typedef struct {
 	volatile bool pairing;          /* a code is on screen, being polled */
 	volatile bool paired;           /* pairing ran: one more step */
 	volatile bool reason_expired;   /* pairing because the credential died */
-	volatile bool cancel;           /* main thread: give up */
-	volatile bool done;
 	bool ok;
 	startup_error error;
 	/* What the pairing screen shows, copied under `lock`. Never the
@@ -4707,7 +4628,7 @@ typedef struct {
 	char verification_uri[128];
 	char qr_url[192];
 	bool offline;                   /* the last poll did not reach Spotify */
-	Thread thread;
+	worker task;                    /* aborted: give up */
 } session_job;
 
 /* A consistent copy of the pairing data, for drawing. */
@@ -4763,10 +4684,10 @@ static void pair_snapshot(pair_view *out)
  * was cancelled. */
 static bool session_wait(int seconds)
 {
-	for (int ms = 0; ms < seconds * 1000 && !login.cancel;
+	for (int ms = 0; ms < seconds * 1000 && !login.task.stop;
 	     ms += SESSION_SLICE_MS)
 		svcSleepThread((s64)SESSION_SLICE_MS * 1000000LL);
-	return login.cancel;
+	return login.task.stop;
 }
 
 static void pair_cancelled(startup_error *error)
@@ -4811,7 +4732,7 @@ static bool pair_account(spotify_tokens *tokens, startup_error *error)
 		pair_status result = pair_poll(req, tokens, detail, sizeof(detail));
 		/* A cancel wins even over an approval that raced it: nothing is
 		 * saved, and the stored credential stays as it was. */
-		if (login.cancel) {
+		if (login.task.stop) {
 			secure_clear(tokens, sizeof(*tokens));
 			pair_cancelled(error);
 			break;
@@ -5020,21 +4941,17 @@ static void session_worker(void *arg)
 {
 	(void)arg;
 	login.ok = start_session(login.force_pair, &login.error, login.session);
-	__sync_synchronize();
-	login.done = true;
 }
 
 /* Cuts the worker's network waits short and joins it: the same pattern as
  * stop_tabs(). DNS is not cut (tls3ds.h), so this may take a moment. */
 static void session_cancel(void)
 {
-	login.cancel = true;
-	if (!login.thread)
+	worker_abort(&login.task);
+	if (!worker_running(&login.task))
 		return;
 	tls_set_abort(true);
-	threadJoin(login.thread, U64_MAX);
-	threadFree(login.thread);
-	login.thread = NULL;
+	worker_join(&login.task);
 	tls_set_abort(false);
 }
 
@@ -5046,7 +4963,7 @@ static spotify_session reconnect_session;
 
 static bool reconnect_running(void)
 {
-	return login.thread != NULL;
+	return worker_running(&login.task);
 }
 
 static void reconnect_start(void)
@@ -5056,9 +4973,7 @@ static void reconnect_start(void)
 	login.no_pair = true;
 	login.session = &reconnect_session;
 	secure_clear(&reconnect_session, sizeof(reconnect_session));
-	__sync_synchronize();
-	login.thread = threadCreate(session_worker, NULL, SESSION_STACK,
-	                            background_priority(), -2, false);
+	worker_start(&login.task, session_worker, NULL, SESSION_STACK);
 }
 
 /* Once per frame with the tabs. A session that came up waits for the
@@ -5066,14 +4981,11 @@ static void reconnect_start(void)
  * replaces the offline one under the session lock. */
 static reconnect_result reconnect_poll(spotify_session *session)
 {
-	if (!login.thread || !login.done)
+	if (!worker_finished(&login.task))
 		return RECONNECT_NONE;
-	if (login.ok && (prep.thread || player_preparing()))
+	if (login.ok && (worker_running(&prep.task) || player_preparing()))
 		return RECONNECT_NONE;
-	__sync_synchronize();
-	threadJoin(login.thread, U64_MAX);
-	threadFree(login.thread);
-	login.thread = NULL;
+	worker_join(&login.task);
 	reconnect_result result;
 	if (login.ok) {
 		LightLock_Lock(&session_lock);
@@ -5096,7 +5008,7 @@ static reconnect_result reconnect_poll(spotify_session *session)
 /* Leaving the tabs: a background start-up is cut short and joined. */
 static void reconnect_stop(void)
 {
-	if (!login.thread)
+	if (!worker_running(&login.task))
 		return;
 	session_cancel();
 	secure_clear(&reconnect_session, sizeof(reconnect_session));
@@ -5146,15 +5058,12 @@ static login_result run_login(bool force_pair, spotify_session *session,
 	show_login();
 	frame();
 
-	__sync_synchronize();
-	login.thread = threadCreate(session_worker, NULL, SESSION_STACK,
-	                            background_priority(), -2, false);
 	/* Without a thread, the start-up still works, only without a live
 	 * screen: as it always did. */
-	if (!login.thread)
-		session_worker(NULL);
+	if (!worker_start(&login.task, session_worker, NULL, SESSION_STACK))
+		worker_run_here(&login.task, session_worker, NULL);
 
-	while (!login.done) {
+	while (!login.task.done) {
 		if (!aptMainLoop()) {
 			session_cancel();
 			secure_clear(&login, sizeof(login));
@@ -5171,11 +5080,7 @@ static login_result run_login(bool force_pair, spotify_session *session,
 	}
 
 	__sync_synchronize();
-	if (login.thread) {
-		threadJoin(login.thread, U64_MAX);
-		threadFree(login.thread);
-		login.thread = NULL;
-	}
+	worker_join(&login.task);
 	login_result result = login.ok ? LOGIN_READY : LOGIN_FAILED;
 	if (!login.ok)
 		*error = login.error;

@@ -185,7 +185,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("view_login_dirty()", frame)
         self.assertIn("gspWaitForVBlank();", frame)
         # Workers that can overlap playback stay below the decoder.
-        self.assertIn("background_priority()", artwork)
+        self.assertIn("worker_start(", artwork)
         self.assertNotIn("0x18", artwork)
         self.assertNotIn("static s32 background_priority", app)
 
@@ -263,7 +263,7 @@ class BuildTests(unittest.TestCase):
             body = body[:body.index("\n}\n")]
             self.assertIn("secure_clear(job.token", body)
             self.assertIn("secure_clear(job.username", body)
-        self.assertIn("background_priority()", feed)
+        self.assertIn("worker_start(", feed)
         self.assertNotIn("api.spotify.com", feed)
         # Every new string in both languages (Spanish with its accents and
         # ñ since ef1e295: the native tests check the text is valid UTF-8).
@@ -909,7 +909,7 @@ class BuildTests(unittest.TestCase):
                         ap.index("ap_login_any("))
         self.assertNotIn("session->oauth_token, device_id", ap)
         # The engine's worker runs below the decoder and drops its token.
-        self.assertIn("background_priority()", engine)
+        self.assertIn("worker_start(", engine)
         self.assertIn("secure_clear(j->token, sizeof(j->token));",
                       body(engine, "static void job_worker(void *arg)"))
         self.assertIn("secure_clear(token, sizeof(token));",
@@ -944,9 +944,9 @@ class BuildTests(unittest.TestCase):
         # The network path is still the network's; a download takes the
         # card's, chosen by the stream itself.
         worker = body(app, "static void download_worker(void *arg)")
-        self.assertIn("track_stream_download(&job->stream, &job->stop)",
+        self.assertIn("track_stream_download(&job->stream, &job->task.stop)",
                       worker)
-        self.assertIn("track_stream_load_local(&job->stream, &job->stop)",
+        self.assertIn("track_stream_load_local(&job->stream, &job->task.stop)",
                       worker)
         # A downloaded track opens before any access point, with its key
         # unwrapped in the worker and wiped there; the network stays as the
@@ -1197,7 +1197,7 @@ class BuildTests(unittest.TestCase):
         # preparations of the player, and under the session lock.
         poll = body("static reconnect_result reconnect_poll(spotify_session "
                     "*session)\n{")
-        self.assertIn("prep.thread || player_preparing()", poll)
+        self.assertIn("worker_running(&prep.task) || player_preparing()", poll)
         self.assertLess(poll.index("LightLock_Lock(&session_lock);"),
                         poll.index("*session = reconnect_session;"))
         self.assertIn("secure_clear(&reconnect_session", poll)
@@ -1222,22 +1222,22 @@ class BuildTests(unittest.TestCase):
         self.assertIn("encoded[n++] = '+'", search_path)
         self.assertIn("encoded[n++] = '%'", search_path)
         self.assertIn("encoded[n++] = hex[c >> 4]", search_path)
-        self.assertIn("search.cancel_requested = true;", app)
+        self.assertIn("worker_abort(&search_task);", app)
         self.assertIn("(down & KEY_B)", app)
         # The search runs below the decoder: it can overlap playback.
         start = app[app.index("static void search_start("):
                     app.index("static void search_poll(")]
-        self.assertIn("background_priority()", start)
+        self.assertIn("worker_start(&search_task, search_worker", start)
         self.assertNotIn("0x18", start)
         # A cancel is looked at before the tracks are named, on both ways.
         fallback = app[app.index("static int search_fallback("):
                        app.index("static void search_worker(")]
-        self.assertLess(fallback.index("if (job->cancel_requested)"),
+        self.assertLess(fallback.index("if (search_task.stop)"),
                         fallback.index("search_name_tracks("))
         typed = app[app.index("static int search_typed_once("):
                     app.index("static int search_fallback(")]
-        self.assertIn("&job->cancel_requested", typed)
-        self.assertLess(typed.index("if (job->cancel_requested)"),
+        self.assertIn("&search_task.stop", typed)
+        self.assertLess(typed.index("if (search_task.stop)"),
                         typed.index("if (job->count < 0)"))
         self.assertTrue(
             (build.ROOT / "ui" / "player_logic.h").is_file()
@@ -1296,7 +1296,7 @@ class BuildTests(unittest.TestCase):
             encoding="utf-8")
         # The document is a global, and the lookup stays below the decoder.
         self.assertIn("static lyrics_doc doc;", feed)
-        self.assertIn("background_priority()", feed)
+        self.assertIn("worker_start(", feed)
         for name in ("README.md", "README_es.md"):
             readme = (build.ROOT.parent / name).read_text(encoding="utf-8")
             self.assertIn("lrclib.net", readme)
@@ -1356,7 +1356,7 @@ class BuildTests(unittest.TestCase):
         # The download is stopped (or abandoned) before the decoder and the
         # DSP go; its buffer is freed when the worker is reaped.
         cleanup_steps = [
-            "dl.stop = true;",
+            "worker_abandon(&dl.task);",
             "stb_vorbis_close(s->decoder);",
             "ndspChnWaveBufClear(0);",
         ]
@@ -1364,7 +1364,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(offsets, sorted(offsets))
         reap = app[app.index("static void download_reap(void)"):
                    app.index("static void download_wait(void)")]
-        self.assertLess(reap.index("threadJoin(dl.thread"),
+        self.assertLess(reap.index("worker_join(&dl.task);"),
                         reap.index("track_stream_free(&dl.stream);"))
 
     def test_playing_tab_keeps_audio_running_and_redraws_sparingly(self):
@@ -1674,8 +1674,7 @@ class BuildTests(unittest.TestCase):
         # One global job, never on a stack: the worker holds its address.
         self.assertIn("static session_job login;", app)
         self.assertIn("#define SESSION_STACK (64 * 1024)", app)
-        self.assertIn("threadCreate(session_worker, NULL, SESSION_STACK,\n"
-                      "\t                            background_priority()",
+        self.assertIn("worker_start(&login.task, session_worker, NULL, SESSION_STACK)",
                       app)
         # The worker's large locals live off its stack.
         for name in ("static spotify_tokens login_tokens;",
@@ -1696,7 +1695,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("session_wait(interval)", pair)
         self.assertIn("secure_clear(req, sizeof(*req));", pair)
         # A cancel that races an approval saves nothing.
-        self.assertLess(pair.index("if (login.cancel) {"),
+        self.assertLess(pair.index("if (login.task.stop) {"),
                         pair.index("cfg_save_refresh_token("))
         # The device code is secret: it never reaches the screen's copy.
         shared = app[app.index("typedef struct {\n\tbool force_pair;"):
@@ -1710,14 +1709,14 @@ class BuildTests(unittest.TestCase):
         cancel = app[app.index("static void session_cancel(void)"):
                      app.index("typedef enum {\n\tLOGIN_READY")]
         self.assertLess(cancel.index("tls_set_abort(true);"),
-                        cancel.index("threadJoin(login.thread"))
-        self.assertLess(cancel.index("threadFree(login.thread);"),
+                        cancel.index("worker_join(&login.task);"))
+        self.assertLess(cancel.index("worker_join(&login.task);"),
                         cancel.index("tls_set_abort(false);"))
         # The main thread keeps drawing; B cancels only a pairing, and
         # closing the app cancels whatever runs.
         loop = app[app.index("static login_result run_login("):
                    app.index("static login_action run_error(")]
-        self.assertIn("while (!login.done)", loop)
+        self.assertIn("while (!login.task.done)", loop)
         self.assertIn("frame();", loop)
         self.assertIn("action == LOGIN_ACTION_CANCEL && login.pairing", loop)
         self.assertLess(loop.index("if (!aptMainLoop()) {"),
@@ -1909,6 +1908,19 @@ class BuildTests(unittest.TestCase):
         self.assertIn("mbedtls_platform_zeroize(buf, AP_MAX_PACKET)",
                       credentials)
 
+    def test_one_shot_threads_share_the_worker(self):
+        # Only the long-lived loops (thumbnails, the config writer, DNS)
+        # start their own threads.
+        makers = sorted(
+            path.name
+            for folder in (".", "ui", "platform3ds")
+            for path in (build.ROOT / folder).glob("*.c")
+            if "threadCreate(" in path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            makers, ["cfg3ds.c", "thumbs.c", "tls3ds.c", "worker.c"])
+        worker = (build.ROOT / "ui" / "worker.c").read_text(encoding="utf-8")
+        self.assertIn("background_priority()", worker)
+
     def test_loading_a_track_never_blocks_the_main_thread(self):
         ui_dir = build.ROOT / "ui"
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")
@@ -1927,11 +1939,11 @@ class BuildTests(unittest.TestCase):
         # they come back online.
         self.assertEqual(app.count("downloads_open_ap"), 3)
         self.assertEqual(app.count("track_stream_begin_cached("), 1)
-        self.assertIn("threadCreate(prepare_worker, &prep, PREPARE_STACK,", app)
+        self.assertIn("worker_start(&prep.task, prepare_worker, &prep,", app)
         pump = app[app.index("static void player_pump(void)"):
                    app.index("static void player_toggle(void)")]
         self.assertIn("player_begin_audio();", pump)
-        self.assertIn("if (prep.done)", pump)
+        self.assertIn("if (worker_finished(&prep.task))", pump)
         begin = app[app.index("static void player_begin_audio(void)"):
                     app.index("static int free_wave_index(")]
         self.assertNotIn("player_stage(", begin)
@@ -1939,19 +1951,20 @@ class BuildTests(unittest.TestCase):
         # a session going away waits.
         release = app[app.index("static void player_release(void)"):
                       app.index("static void player_fail(")]
-        self.assertIn("prep.abandoned = true;", release)
+        self.assertIn("worker_abandon(&prep.task);", release)
         # The same for a download: skipping never waits for its request.
-        self.assertIn("dl_abandoned = true;", release)
+        self.assertIn("worker_abandon(&dl.task);", release)
         self.assertNotIn("download_wait(", release)
         self.assertNotIn("download_stop_join", app)
-        self.assertIn("if (dl_abandoned && dl.done)\n\t\tdownload_reap();",
+        self.assertIn("if (dl.task.abandoned && worker_finished(&dl.task))\n"
+                      "\t\tdownload_reap();",
                       pump)
         # The next track only prepares once the old download is gone, and
         # the thumbnails' and the downloads' requests are over.
         start = app[app.index("static void player_start_prepare(void)"):
                     app.index("static void player_begin_audio(void)")]
-        self.assertIn("if (prep.thread || dl.thread || thumbs_stopping() || "
-                      "downloads_busy())", start)
+        self.assertIn("if (worker_running(&prep.task) || worker_running(&dl.task) ||\n"
+                      "\t    thumbs_stopping() || downloads_busy())", start)
         stop = app[app.index("static void player_stop(void)"):
                    app.index("static bool player_preparing(void)")]
         self.assertIn("prepare_wait();", stop)
