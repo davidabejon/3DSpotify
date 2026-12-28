@@ -49,6 +49,7 @@
 #include "track_list.h"
 #include "worker.h"
 #include "app.h"
+#include "audio.h"
 #include "player.h"
 #include "queue.h"
 #include "search.h"
@@ -470,7 +471,7 @@ static u32 keys_down(void)
 /* --- Screens ------------------------------------------------------------ */
 
 /* Renders a GPU frame only when something changed, else just waits for
- * VBlank: rendering shares the main thread with the Vorbis decoder. While a
+ * VBlank: rendering shares the core with the audio thread. While a
  * track plays, the clock changes once a second: the Playing tab's bottom
  * screen and the top screen's "now playing" card on the other tabs show
  * it, so that is one GPU frame per second on any tab (the big cover on the
@@ -797,7 +798,7 @@ static bool ask_search_query(char query[SEARCH_QUERY_SIZE])
 	swkbdInit(&keyboard, SWKBD_TYPE_NORMAL, 1, SEARCH_QUERY_SIZE - 1);
 	swkbdSetValidation(&keyboard, SWKBD_NOTEMPTY_NOTBLANK, 0, -1);
 	swkbdSetHintText(&keyboard, tr(STR_SEARCH_HINT));
-	/* The applet blocks this thread, and with it the decoder. */
+	/* No sound comes out while the applet is open: the track waits. */
 	player_hold(true);
 	bool confirmed = swkbdInputText(&keyboard, typed, sizeof(typed)) ==
 	                 SWKBD_BUTTON_CONFIRM;
@@ -2514,7 +2515,7 @@ done:
 	icons_exit();
 	if (screens_dark)
 		set_backlights(true);
-	player_close_audio();
+	audio_close();
 	wifi_hold(false);
 	if (ndm_ready)
 		ndmuExit();

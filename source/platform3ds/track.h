@@ -140,14 +140,14 @@ int  track_stream_begin_cached(const char *sp_host, const char *token,
 int  track_stream_download(track_stream *ts, volatile bool *stop);
 void track_stream_free(track_stream *ts);
 
-/* Main thread: where the bytes the decoder can read from `pos` on end
+/* The decoder's side (audio.c): where the bytes the decoder can read from `pos` on end
  * (`pos` itself when none are there yet). */
 size_t track_stream_available(const track_stream *ts, size_t pos);
-/* Main thread: the decoder goes on reading from `at`. Unless the download
+/* The decoder's side: it goes on reading from `at`. Unless the download
  * is already writing what comes there, it is sent to the first missing
  * chunk from `at` on. */
 void track_stream_seek(track_stream *ts, size_t at);
-/* Main thread: the decoder reads from `at` now, so the holes after it are
+/* The decoder's side: it reads from `at` now, so the holes after it are
  * filled first; no reposition. */
 void track_stream_hint(track_stream *ts, size_t at);
 

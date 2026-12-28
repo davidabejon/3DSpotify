@@ -72,7 +72,7 @@ def read_png_rgba(data: bytes) -> tuple[int, int, bytes]:
 
 
 # The app's own sources, as one text: main.c and what is split out of it.
-APP_SOURCES = ("player.c", "queue.c", "session.c", "search.c", "main.c")
+APP_SOURCES = ("audio.c", "player.c", "queue.c", "session.c", "search.c", "main.c")
 
 
 def app_source():
@@ -555,11 +555,11 @@ class BuildTests(unittest.TestCase):
         # Paused while the track prepares, not for the whole download.
         self.assertIn("view_results_allow_thumbs(!player_preparing());",
                       loop)
-        # Joining a worker blocks the decoder: the track pauses meanwhile.
+        # The audio has its own thread: waiting for a worker stops nothing.
         stop_search = app[app.index("void search_stop(void)"):
                           app.index("void search_start(")]
-        self.assertLess(stop_search.index("player_hold(true);"),
-                        stop_search.index("search_join();"))
+        self.assertIn("search_join();", stop_search)
+        self.assertNotIn("player_hold", stop_search)
         stop = app[app.index("static void stop_tabs("):]
         self.assertIn("thumbs_wait();", stop[:stop.index("\n}\n")])
         results = (ui_dir / "view_results.c").read_text(encoding="utf-8")
@@ -1346,26 +1346,36 @@ class BuildTests(unittest.TestCase):
         self.assertIn("player.phase == PLAYER_PHASE_FINISHED", pump)
         self.assertIn("failure_next()", pump)
         failing = app[app.index("int failure_next(void)"):
-                      app.index("static void player_resume_tick(void)")]
+                      app.index("static void player_audio_failed(")]
         self.assertIn("player_failure_skips(net_online, fail_streak)",
                       failing)
         # Repeating one track starts it over from memory: nothing is
         # released, so no key nor download is asked for again.
-        rewind = app[app.index("static void player_rewind(void)"):
-                     app.index("static pump_step pump_end(")]
-        self.assertIn("s->source_pos = SPOTIFY_OGG_HEADER;", rewind)
+        rewind = app[app.index("static void rewind_track(void)"):
+                     app.index("static void seek_to_byte(")]
+        self.assertIn("restart_at(SPOTIFY_OGG_HEADER, 0);", rewind)
         self.assertNotIn("player_release", rewind)
         self.assertNotIn("download_reap", rewind)
         cleanup = app[app.index("static void player_release(void)"):
                       app.index("static void player_fail(")]
-        # The download is stopped (or abandoned) before the decoder and the
-        # DSP go; its buffer is freed when the worker is reaped.
+        # The audio thread lets go before anything it reads goes; the
+        # download's buffer is freed when the worker is reaped.
         cleanup_steps = [
+            "audio_unload();",
             "worker_abandon(&dl.task);",
-            "stb_vorbis_close(s->decoder);",
-            "ndspChnWaveBufClear(0);",
         ]
         offsets = [cleanup.index(step) for step in cleanup_steps]
+        self.assertEqual(offsets, sorted(offsets))
+        unload = app[app.index("void audio_unload(void)"):
+                     app.index("bool audio_loaded(void)")]
+        unload_steps = [
+            "post(AUDIO_CMD_STOP, 0);",
+            "LightEvent_Wait(&stopped);",
+            "ndspChnWaveBufClear(0);",
+            "stb_vorbis_close(track.decoder);",
+            "linearFree(track.audio);",
+        ]
+        offsets = [unload.index(step) for step in unload_steps]
         self.assertEqual(offsets, sorted(offsets))
         reap = app[app.index("static void download_reap(void)"):
                    app.index("static void download_wait(void)")]
@@ -1394,9 +1404,12 @@ class BuildTests(unittest.TestCase):
         # Pause holds the clock; the keyboard holds the track.
         elapsed = app[app.index("uint32_t player_position_ms("):
                       app.index("player_info player_snapshot(")]
-        self.assertIn("if (!player.paused && !player.held)", elapsed)
-        self.assertIn("s->displayed_played_frames = played_frames", elapsed)
-        self.assertIn("played_frames = s->displayed_played_frames", elapsed)
+        self.assertIn("return audio_read().position_ms;", elapsed)
+        clock = app[app.index("static uint32_t position_ms(void)"):
+                    app.index("static void publish(void)")]
+        self.assertIn("if (!ndspChnIsPaused(0))", clock)
+        self.assertIn("track.displayed_played_frames = played_frames", clock)
+        self.assertIn("played_frames = track.displayed_played_frames", clock)
         ask = app[app.index("static bool ask_search_query("):
                   app.index("static void keyboard_search(")]
         self.assertLess(ask.index("player_hold(true);"),
@@ -1857,7 +1870,7 @@ class BuildTests(unittest.TestCase):
     def test_player_preserves_audio_key_refusal_diagnostic(self):
         app = app_source()
         begin = app[app.index("static void player_begin_audio(void)"):
-                    app.index("static int free_wave_index(")]
+                    app.index("void player_seek(")]
         self.assertLess(begin.index('"%s", prep.error'),
                         begin.index("prepare_reap();"))
         # The server's own text wins over a generic message; only the
@@ -1915,17 +1928,30 @@ class BuildTests(unittest.TestCase):
                       credentials)
 
     def test_one_shot_threads_share_the_worker(self):
-        # Only the long-lived loops (thumbnails, the config writer, DNS)
-        # start their own threads.
+        # Only the long-lived loops (audio, thumbnails, the config writer,
+        # DNS) start their own threads.
         makers = sorted(
             path.name
             for folder in (".", "ui", "platform3ds")
             for path in (build.ROOT / folder).glob("*.c")
             if "threadCreate(" in path.read_text(encoding="utf-8"))
         self.assertEqual(
-            makers, ["cfg3ds.c", "thumbs.c", "tls3ds.c", "worker.c"])
+            makers, ["audio.c", "cfg3ds.c", "thumbs.c", "tls3ds.c", "worker.c"])
         worker = (build.ROOT / "ui" / "worker.c").read_text(encoding="utf-8")
         self.assertIn("background_priority()", worker)
+
+    def test_audio_decodes_on_its_own_thread(self):
+        audio = (build.ROOT / "audio.c").read_text(encoding="utf-8")
+        player = (build.ROOT / "player.c").read_text(encoding="utf-8")
+        # The player only sends commands: the decoder and the wave buffers
+        # are the thread's.
+        for name in ("stb_vorbis", "ndsp", "frame_pushdata"):
+            self.assertNotIn(name + "(", player)
+            self.assertNotIn(name + "_", player.replace("STR_ERR_NDSP", ""))
+        # Above the interface, and never translating or drawing.
+        self.assertIn("priority - 1", audio)
+        self.assertNotIn("tr(", audio.replace("str(", ""))
+        self.assertNotIn("frame();", audio)
 
     def test_loading_a_track_never_blocks_the_main_thread(self):
         ui_dir = build.ROOT / "ui"
@@ -1951,7 +1977,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("player_begin_audio();", pump)
         self.assertIn("if (worker_finished(&prep.task))", pump)
         begin = app[app.index("static void player_begin_audio(void)"):
-                    app.index("static int free_wave_index(")]
+                    app.index("void player_seek(")]
         self.assertNotIn("player_stage(", begin)
         # A skipped track's preparation is abandoned, not waited for; only
         # a session going away waits.
@@ -2194,22 +2220,24 @@ class BuildTests(unittest.TestCase):
         self.assertIn("player_seek(view_player_value());", app)
         # Only with the whole file downloaded.
         self.assertIn("dl.stream.dl_done &&", app)
-        seek_fn = app[app.index("void player_seek("):
-                      app.index("/* One step of download")]
-        self.assertIn("!dl.stream.dl_done", seek_fn)
+        seek_fn = app[app.index("static void seek_permille("):
+                      app.index("static void resume_tick(")]
+        self.assertIn("!ts->dl_done", seek_fn)
         # A seek drops the queued audio, flushes the decoder and sends the
         # download where it is needed.
         seek = app[app.index("static void seek_to_byte("):
-                   app.index("static size_t seek_guess(")]
-        self.assertIn("ndspChnWaveBufClear(0);", seek)
-        self.assertIn("stb_vorbis_flush_pushdata(s->decoder);", seek)
-        self.assertIn("track_stream_seek(&dl.stream, at);", seek)
+                   app.index("static long long frame_at(")]
+        self.assertIn("restart_at(at, (size_t)frame);", seek)
+        self.assertIn("stb_vorbis_flush_pushdata(track.decoder);", seek)
+        self.assertIn("track_stream_seek(track.p.stream, at);", seek)
+        restart = app[app.index("static void restart_at("):
+                      app.index("static void rewind_track(void)")]
+        self.assertIn("ndspChnWaveBufClear(0);", restart)
         # The decoder only reads bytes that are there.
         pump = app[app.index("static pump_step pump_once(void)"):
-                   app.index("void player_pump(void)")]
-        self.assertNotIn("dl.stream.downloaded", pump)
-        self.assertIn("track_stream_available(&dl.stream, s->source_pos)",
-                      pump)
+                   app.index("static uint32_t position_ms(void)")]
+        self.assertNotIn("->downloaded", pump)
+        self.assertIn("track_stream_available(ts, track.source_pos)", pump)
         # The download never writes over a chunk that is already whole.
         self.assertIn("if (span_blocked(ts)) {", track)
         self.assertIn("stream_next_missing(ts->chunk_done", track)

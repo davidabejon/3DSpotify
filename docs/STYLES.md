@@ -1281,8 +1281,8 @@ Error:
 - Con la barra solo se salta con la pista entera descargada: saltar a una parte aún sin descargar
   dejaba la pista en silencio en la consola. La descarga por bloques (`stream_chunks.h`) sigue
   preparada para ello.
-- El teclado (`swkbd`) bloquea el hilo principal: la pista se pausa mientras está abierto y
-  sigue al cerrarlo.
+- El teclado (`swkbd`) es un applet que deja la consola sin sonido mientras está abierto: la
+  pista se pausa y sigue al cerrarlo.
 
 ### 7.6 Pista terminada / error
 
@@ -2133,8 +2133,11 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
 - Con el audio sonando en otra pestaña, el reproductor no marca `dirty`: solo cuentan la
   pestaña visible y la barra de pestañas. Cambiar de pestaña redibuja las dos pantallas una
   vez.
-- El audio se alimenta en cada vuelta del bucle principal, antes de atender a la vista, sea
-  cual sea la pestaña.
+- El audio se decodifica en su propio hilo (`audio.c`), por encima de la interfaz: nada que
+  la bloquee corta el sonido. El bucle principal le manda órdenes por una cola y en cada
+  vuelta, sea cual sea la pestaña, lee cómo va (fin, fallo, posición). Con 4 o más buffers
+  en cola descansa entre uno y otro, para no parar la pantalla al empezar una pista o tras
+  un salto.
 - La búsqueda y cualquier otro hilo que pueda coincidir con la reproducción van por debajo
   de la prioridad del decodificador.
 - Miniaturas de resultados:
@@ -2148,7 +2151,7 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
     curso. Durante la descarga del audio siguen: son unos KB frente a megas de audio. Lo ya
     descargado se conserva.
   - No pararlo al salir de la pestaña «Búsqueda»: esperar a su petición en curso bloquearía
-    el hilo principal, y con él el audio. Solo pide las filas visibles y las 4 siguientes.
+    el hilo principal, y con él la interfaz. Solo pide las filas visibles y las 4 siguientes.
 - Motor de descargas:
   - Un solo hilo por debajo del decodificador, una pista (o una colección por resolver) a
     la vez. Las escrituras en la SD y el índice van en hilos de fondo, nunca en el bucle

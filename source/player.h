@@ -19,8 +19,8 @@
 extern artwork_state cover_art;
 
 /* The DSP, set up once and kept for the whole run. */
-bool audio_open(void);
-void player_close_audio(void);
+
+
 
 void volume_init(void);
 void volume_save(void);
@@ -47,7 +47,7 @@ const sp_track *player_track(void);
 int player_index(void);
 spotify_session *player_session(void);
 uint32_t player_position_ms(void);
-bool player_held(void);
+
 bool player_paused_or_held(void);
 /* The track's network steps are running. */
 bool player_preparing(void);

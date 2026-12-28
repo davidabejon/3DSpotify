@@ -313,19 +313,14 @@ static void search_join(void)
 	secure_clear(search.host, sizeof(search.host));
 }
 
-/* Cancels a running search and waits for its request in flight. The
- * wait blocks the decoder, so the track pauses meanwhile instead of
- * running dry. */
+/* Cancels a running search and waits for its request in flight. */
 void search_stop(void)
 {
 	if (!worker_running(&search_task))
 		return;
 	worker_abort(&search_task);
 	view_results_cancelling();
-	bool held = player_held();
-	player_hold(true);
 	search_join();
-	player_hold(held);
 	view_results_idle();
 }
 
