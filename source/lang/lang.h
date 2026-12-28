@@ -376,6 +376,38 @@ typedef enum {
 	/* The sleep timer's minutes left on the bar: "12 min". */
 	STR_STATUS_SLEEP_FMT,
 
+	/* Updates (update_logic.h): its page in Settings, the top screen's
+	 * card and the bubbles. */
+	STR_SETTINGS_CAT_UPDATES,
+	STR_SETTINGS_UPDATE_CHECK,
+	STR_SETTINGS_UPDATE_NOTES,
+	STR_SETTINGS_UPDATE_AUTO,
+	STR_SETTINGS_DESC_UPDATE_CHECK,
+	STR_SETTINGS_DESC_UPDATE_NOTES,
+	STR_SETTINGS_DESC_UPDATE_AUTO,
+	STR_UPDATE_IDLE,
+	STR_UPDATE_CHECKING,
+	STR_UPDATE_CURRENT,
+	/* "Version v1.4.0 is available": the tag. */
+	STR_UPDATE_AVAILABLE_FMT,
+	STR_UPDATE_FAILED,
+	STR_UPDATE_LIMITED,
+	STR_UPDATE_OFFLINE,
+	/* "Installed: v1.3.1". */
+	STR_UPDATE_INSTALLED_FMT,
+	/* "Installed: v1.3.1 · Latest: v1.4.0". */
+	STR_UPDATE_VERSIONS_FMT,
+	STR_UPDATE_PUBLISHED_FMT,
+	STR_UPDATE_HOW_TO,
+	STR_UPDATE_NO_NOTES,
+	STR_UPDATE_CHECK_FIRST,
+	/* On the tabs, once per start, when a check finds one. */
+	STR_UPDATE_BUBBLE,
+	/* The category's summary on Settings' root: "v1.3.1, up to date",
+	 * "v1.4.0 available". */
+	STR_UPDATE_SUMMARY_CURRENT_FMT,
+	STR_UPDATE_SUMMARY_AVAILABLE_FMT,
+
 	STR_COUNT
 } str_id;
 

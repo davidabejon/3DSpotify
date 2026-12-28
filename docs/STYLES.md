@@ -335,6 +335,16 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   Visible mientras dura la espera (por ejemplo, «Buscando…» en «Búsqueda»), no 60 frames.
 - Pueden convivir una burbuja de espera y una normal: la de espera ocupa el sitio de siempre
   y la otra se apila encima, a 8 px de la sombra de la primera.
+- Anuncio: para una noticia que nadie pidió y conviene leer (hoy solo «Hay una versión
+  nueva», §7.8). Una tarjeta flotante de 40 px de alto (128..168), a `e4` de los lados (x
+  16..304), `e2` por encima de donde van las burbujas y «Mostrar más» de Inicio (176..208):
+  no tapa ninguno. Relieve del botón primario (relleno `clorofila`, bandas
+  `menta`/`musgo`) con su sombra; arriba a la derecha, la cuenta atrás de los segundos que
+  le quedan, «(4)», en `t_meta`; el icono de descarga y el texto `t_cuerpo`, centrados
+  juntos en horizontal y en vertical (un texto que llegara a la cuenta atrás se corre a
+  la izquierda). Todo en `tinta`. Visible 240 frames (4 s). Lo dibuja `main.c` encima de cualquier vista (pestañas, detalles, Ajustes, el
+  gestor), por debajo de la barra de pestañas (`announce.h`); no toma la entrada: lo que
+  hay debajo sigue respondiendo.
 
 ### 5.10 Iconos
 
@@ -1229,7 +1239,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
  ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Barra de estado ◐ · Al cerrar la tapa ▸ · Borrar búsquedas
  ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Temporizador ▸
  ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐ · Calidad ▸
- └── Cuenta ............. Volver a conectar · Emparejar otra cuenta
+ ├── Cuenta ............. Volver a conectar · Emparejar otra cuenta
+ └── Actualizaciones .... Buscar actualizaciones · Novedades · Comprobar al iniciar ◐
 ```
 
 ```
@@ -1252,8 +1263,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 - Raíz: una fila de lista por categoría (§5.3, 41 px, `list_row_rect`): en lugar de la
   miniatura, un cuadrado 33×33 `capa_alta` con el icono de la categoría (16 px, `texto`),
   que sigue `capa_alta` en foco; el nombre en `t_cabeza`, debajo un resumen de su estado en
-  `t_cuerpo` · `texto_2` recortado con «...», y el chevron `>` a la derecha. Las cuatro
-  caben siempre; con más, la lista se desplaza como cualquier otra.
+  `t_cuerpo` · `texto_2` recortado con «...», y el chevron `>` a la derecha. Caben cuatro
+  enteras; la quinta, Actualizaciones, se alcanza desplazando la lista como cualquier otra.
 - Resumen de cada categoría: su estado cuando hay algo vivo que contar; si no, lo que
   contiene (sus opciones se eligen una vez y casi no se miran, y enseñar el valor de una
   sola sería arbitrario):
@@ -1264,6 +1275,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   | Reproducción | lo que contiene: «Sonido, calidad y temporizador» |
   | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
   | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
+  | Actualizaciones | «v1.3.1, al día», «v1.4.0 disponible», «Buscando actualizaciones...»; sin respuesta, la versión instalada («v1.3.1») |
 
   Se actualizan solos: la cola mientras descarga, la cuenta al perder o recuperar la
   conexión.
@@ -1310,6 +1322,31 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   - Cuenta: Volver a conectar y Emparejar otra cuenta (acciones). Detienen la reproducción
     y vuelven a la pantalla de sesión; sin conexión, volver a conectar lo intenta sin salir
     de las pestañas ni parar lo que suena (§7.15).
+  - Actualizaciones: Buscar actualizaciones y Novedades (acciones) y Comprobar al iniciar
+    (interruptor). La versión instalada es `APP_VERSION` de `build.py` (la misma que el
+    título del `.cia`); la última, la etiqueta de la última versión publicada en GitHub
+    (`/repos/davidabejon/3DSpotify/releases/latest`, que no incluye borradores ni
+    versiones previas), comparadas como números (`update_logic.h`): «v1.10» es más nueva
+    que «v1.9»; una etiqueta que no se entiende nunca avisa.
+    - Buscar actualizaciones: pregunta en segundo plano, sin parar la música; la superior
+      dice «Buscando actualizaciones...» mientras tanto. Al acabar, una burbuja si está al
+      día («Tienes la última versión»), si falló («No se pudo comprobar») o si GitHub
+      limita las peticiones («GitHub está ocupado. Prueba más tarde»); una versión nueva
+      no necesita burbuja: lo dice la superior. Sin conexión, la burbuja «Sin conexión
+      para comprobarlo».
+    - Novedades: abre las notas de la última versión en la superior. Abiertas, la cruceta
+      las desplaza (arriba/abajo una línea, izquierda/derecha una página), A o B las
+      cierran, y un toque también; barra `[▲▼] Desplazar [A] Cerrar [B] Cerrar`, como la
+      biografía (§7.11). Cambiar de pestaña o salir de la página las cierra. Sin ninguna
+      respuesta todavía, la burbuja «Busca actualizaciones primero».
+    - Comprobar al iniciar: encendido por defecto y guardado en la configuración
+      (`update_check`). Encendido, una vez por arranque, 5 s después de que las pestañas
+      tengan conexión (para que Inicio cargue antes), la app pregunta sola. Si hay una
+      versión nueva, el anuncio (§5.9) «Hay una versión nueva: mira en Ajustes», una sola
+      vez, en la pantalla en la que se esté; al día
+      o con error, nada. No se guarda nada: cada arranque pregunta de nuevo. GitHub
+      permite 60 peticiones por hora y dirección sin autenticar; solo se envía el nombre
+      y la versión de la app como `User-Agent`.
 - Confirmación: si algo suena (o carga, o está en pausa) una acción que pararía la música
   pide una segunda A sobre la misma fila mientras se ve la burbuja (2 s), el mismo patrón
   que borrar una descarga (§7.10, §7.13): «Pulsa A otra vez para volver a conectar», «Pulsa
@@ -1430,6 +1467,37 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
     `e1` a cada lado de la regla en lugar de `e2`. Título 16 px más abajo, regla 12 y el
     resto 8; la descripción acaba a `e2` del borde inferior del panel en lugar de `e4`, así
     que conserva sus 4 líneas (3 con el mini).
+- Superior en Actualizaciones (`top_update.h`): el mismo panel y las mismas medidas, pero
+  en lugar de la fila en foco, lo que encontró la comprobación:
+
+```
+ SUPERIOR (Actualizaciones)
+ ┌──────────────────────────────────────┐
+ │ ┌──────────────────────────────────┐ │
+ │ │ Actualizaciones                  │ │ t_titulo · texto
+ │ │ ──────────────────────────────── │ │ regla `capa_luz`
+ │ │ Ya está disponible la v1.4.0     │ │ t_cabeza · texto: el estado
+ │ │ Instalada v1.3.1 · Última v1.4.0 │ │ t_cuerpo · clorofila
+ │ │ Instálala con Universal Updater ▐│ │ t_cuerpo, líneas de 15 px hasta
+ │ │ o descárgala de github.com/...  ▐│ │ el borde del panel; indicador
+ │ │                                  │ │ §5.11 de `e1` si no cabe
+ │ │ Publicada el 2026-12-20          │ │
+ │ │ Novedades ...                    │ │
+ │ └──────────────────────────────────┘ │
+ └──────────────────────────────────────┘
+```
+
+  - Estado: «Sin comprobar», «Buscando actualizaciones...», «Tienes la última versión»,
+    «Ya está disponible la versión v1.4.0», «No se pudo comprobar» o «Sin conexión para
+    comprobarlo». Debajo, «Instalada: v1.3.1» y, con respuesta, «· Última: v1.4.0».
+  - Cuerpo: con una versión nueva, cómo instalarla, con «Universal Updater» en `clorofila`
+    (también si el ajuste lo parte en dos líneas); la fecha de publicación; y las notas,
+    pasadas de Markdown a texto (sin `#`, `**` ni enlaces, las listas con «•», sin emoji,
+    que las fuentes de la consola no dibujan), ajustadas por palabras. Sin respuesta
+    todavía, la descripción de la fila en foco. En `texto_2`; abiertas con Novedades, en
+    `texto`. Lo que no cabe se lee desplazándolo, nunca se recorta.
+  - Con el mini reproductor, el panel acaba encima de él y el cuerpo pierde las líneas
+    que tapa, como cualquier página.
 
 ### 7.9 Detalles: navegación común
 

@@ -103,7 +103,7 @@ Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 | **Inicio** | Canciones que te gustan, tus descargas y tus seis playlists más recientes (**Mostrar más** lista hasta 24). |
 | **Búsqueda** | Canciones, artistas, álbumes y playlists, y tus tres últimas búsquedas. |
 | **Reproducción** | La canción actual, sus controles y el volumen. |
-| **Ajustes** | Opciones de General, Reproducción, Descargas y Cuenta. |
+| **Ajustes** | Opciones de General, Reproducción, Descargas, Cuenta y Actualizaciones. |
 
 - Toca una pestaña, o usa **L/R** (y **ZL/ZR** en New 3DS), para cambiar. La
   música sigue sonando en todas las pestañas.
@@ -155,6 +155,7 @@ solo reproduce lo descargado. **Reintentar conexión** (Inicio) o
 | **Reproducción** | Estéreo o mono, calidad de streaming (96/160/320 kbps), temporizador. |
 | **Descargas** | Gestor de descargas, sincronizar playlists al iniciar, calidad de descarga. |
 | **Cuenta** | Volver a conectar, emparejar otra cuenta. |
+| **Actualizaciones** | Versión instalada y última, buscar actualizaciones, novedades, comprobar al iniciar. |
 
 ## Compilar el cliente nativo
 

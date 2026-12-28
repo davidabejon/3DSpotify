@@ -7,6 +7,7 @@
 
 #include <3ds/thread.h>
 
+#include "announce.h"
 #include "ap3ds.h"
 #include "art_cache.h"
 #include "artwork.h"
@@ -37,6 +38,8 @@
 #include "tls3ds.h"
 #include "top.h"
 #include "top_logic.h"
+#include "top_update.h"
+#include "update3ds.h"
 #include "ui.h"
 #include "ui_font.h"
 #include "view_detail.h"
@@ -1745,6 +1748,8 @@ static const detail_doc *top_detail_sync(void)
 	return doc;
 }
 
+static void update_refresh_settings(void);
+
 /* What Settings' rows summarise, and which of its actions would stop the
  * music, once per frame: compared, so only a change reaches the screen. */
 static void settings_refresh(const player_info *info)
@@ -1770,6 +1775,7 @@ static void settings_refresh(const player_info *info)
 	/* Deleting the searches asks twice, when there are any. */
 	view_settings_set_value(SETTINGS_ID_CLEAR_SEARCHES,
 	                        recent_searches.count > 0);
+	update_refresh_settings();
 }
 
 static void frame(void)
@@ -1805,10 +1811,13 @@ static void frame(void)
 		                ? &strip : NULL);
 		top_set_settings(view_settings_in_manager() ? TOP_SETTINGS_MANAGER
 		                 : view_settings_at_root() ? TOP_SETTINGS_ROOT
+		                 : view_settings_in_updates() ? TOP_SETTINGS_UPDATES
 		                 : TOP_SETTINGS_PAGE);
 		settings_refresh(&info);
 		status_poll();
-		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art);
+		announce_tick();
+		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art) ||
+		          announce_dirty();
 		if (details_active(active_tab))
 			changed |= view_detail_dirty(details_top(active_tab));
 		else switch (active_tab) {
@@ -1842,6 +1851,7 @@ static void frame(void)
 		view_login_draw_bottom();
 	} else if (details_active(active_tab)) {
 		view_detail_draw_bottom(details_top(active_tab));
+		announce_draw();
 		tabbar_draw();
 	} else {
 		switch (active_tab) {
@@ -1861,6 +1871,7 @@ static void frame(void)
 				view_settings_draw_bottom();
 			break;
 		}
+		announce_draw();
 		tabbar_draw();
 	}
 	ui_end();
@@ -2773,12 +2784,16 @@ static void detail_input(spotify_session *session, u32 down)
 
 /* --- Tabs -------------------------------------------------------------- */
 
+static void update_close_notes(void);
+
 /* Shows `tab`: its view starts with no press in progress. */
 static void switch_tab(app_tab tab)
 {
-	/* A picker left open in Settings closes. */
-	if (active_tab == TAB_SETTINGS && tab != TAB_SETTINGS)
+	/* A picker left open in Settings closes, and so do the notes. */
+	if (active_tab == TAB_SETTINGS && tab != TAB_SETTINGS) {
 		view_settings_leave();
+		update_close_notes();
+	}
 	active_tab = tab;
 	tabbar_set_active(tab);
 	/* A detail left open on the tab is still there (STYLES.md 7.9). */
@@ -2998,7 +3013,244 @@ static void sleep_timer_poll(void)
 	view_settings_set_summary(SETTINGS_ID_SLEEP_TIMER, left);
 }
 
-/* What a switch or a choice in Settings asks for (settings_model.h). */
+/* --- Updates ------------------------------------------------------------ */
+
+/* Whether a newer release is out (update3ds.h, STYLES.md 7.8). With the
+ * setting on (the default), asked once per run, UPDATE_DELAY_MS after the
+ * tabs first have a connection, so the home feed goes first; and again
+ * whenever Settings asks. A newer one found on its own says so once, in
+ * an announcement over whatever shows (announce.h). Nothing is kept:
+ * every run asks afresh. */
+#define UPDATE_DELAY_MS 5000
+
+typedef struct {
+	update_status result;   /* tag, date and notes */
+	update_fetch_result rc;
+	volatile bool done;
+} update_job;
+
+static update_job update_work;
+static Thread update_thread;
+/* What the top screen and Settings show (top_update.h). */
+static update_status update_info;
+static bool update_auto = true;
+/* This run's automatic check: when it is due (0: not yet scheduled), and
+ * whether it ran. */
+static u64 update_due;
+static bool update_auto_done;
+/* The check in flight was asked for in Settings: its outcome, a bubble
+ * there. */
+static bool update_manual;
+
+static void update_changed(void)
+{
+	update_info.serial++;
+}
+
+static void update_worker_entry(void *arg)
+{
+	update_job *job = arg;
+	char error[160];
+	job->rc = update_fetch_latest(&job->result, error, sizeof(error));
+	__sync_synchronize();
+	job->done = true;
+}
+
+static void update_join(void)
+{
+	threadJoin(update_thread, U64_MAX);
+	threadFree(update_thread);
+	update_thread = NULL;
+}
+
+/* Asks now: in Settings (`manual`) or when the automatic check is due. A
+ * check already in flight is not asked twice. */
+static void update_start(bool manual)
+{
+	if (update_thread) {
+		update_manual |= manual;
+		return;
+	}
+	if (!net_online) {
+		update_info.state = UPDATE_OFFLINE;
+		update_changed();
+		if (manual)
+			view_settings_notice(STR_UPDATE_OFFLINE);
+		return;
+	}
+	memset(&update_work, 0, sizeof(update_work));
+	update_manual = manual;
+	/* Below the decoder, like every worker that can overlap playback. */
+	update_thread = threadCreate(update_worker_entry, &update_work, 16 * 1024,
+	                             background_priority(), -2, false);
+	/* What an earlier answer said still shows while it asks again. */
+	update_info.state = update_thread ? UPDATE_CHECKING : UPDATE_FAILED;
+	update_changed();
+	if (!update_thread && manual)
+		view_settings_notice(STR_UPDATE_FAILED);
+}
+
+/* Once per frame with the tabs: the automatic check when it is due, an
+ * answer taken in, and the news announced. */
+static void update_poll(void)
+{
+	if (update_auto && !update_auto_done && update_due &&
+	    osGetTime() >= update_due && net_online) {
+		update_auto_done = true;
+		update_start(false);
+	}
+	if (update_thread && update_work.done) {
+		__sync_synchronize();
+		update_join();
+		const update_status *r = &update_work.result;
+		str_id said = STR_COUNT;
+		switch (update_work.rc) {
+		case UPDATE_FETCH_OK:
+			memcpy(update_info.tag, r->tag, sizeof(update_info.tag));
+			memcpy(update_info.date, r->date, sizeof(update_info.date));
+			memcpy(update_info.notes, r->notes, sizeof(update_info.notes));
+			update_info.state = update_is_newer(r->tag, update_installed())
+			                    ? UPDATE_AVAILABLE : UPDATE_CURRENT;
+			/* A newer one shows itself on the top screen. */
+			if (update_info.state == UPDATE_CURRENT)
+				said = STR_UPDATE_CURRENT;
+			break;
+		case UPDATE_FETCH_NONE:
+			/* No release at all: nothing newer than this. */
+			update_info.state = UPDATE_CURRENT;
+			said = STR_UPDATE_CURRENT;
+			break;
+		case UPDATE_FETCH_LIMITED:
+			update_info.state = UPDATE_FAILED;
+			said = STR_UPDATE_LIMITED;
+			break;
+		default:
+			update_info.state = UPDATE_FAILED;
+			said = STR_UPDATE_FAILED;
+			break;
+		}
+		update_changed();
+		if (update_manual && said != STR_COUNT)
+			view_settings_notice(said);
+		else if (!update_manual && update_info.state == UPDATE_AVAILABLE)
+			/* Over whatever shows, tab or detail (announce.h). */
+			announce_show(STR_UPDATE_BUBBLE);
+		update_manual = false;
+	}
+}
+
+/* With the tabs, online: the automatic check, once per run. */
+static void update_schedule(void)
+{
+	if (update_auto && !update_auto_done && !update_due && net_online)
+		update_due = osGetTime() + UPDATE_DELAY_MS;
+}
+
+/* Leaving the tabs: a check in flight is cut short (its network waits
+ * fail within TLS_ABORT_SLICE_MS) and asked again by the next tabs. */
+static void update_stop(void)
+{
+	if (!update_thread)
+		return;
+	update_join();
+	if (!update_manual)
+		update_auto_done = false;
+	update_due = 0;
+	update_manual = false;
+	update_info.state = update_info.tag[0]
+	                    ? (update_is_newer(update_info.tag, update_installed())
+	                       ? UPDATE_AVAILABLE : UPDATE_CURRENT)
+	                    : UPDATE_IDLE;
+	update_changed();
+}
+
+/* "What's new": the notes on the top screen, scrolled by the D-pad until
+ * A or B (STYLES.md 7.8); before any answer, a bubble says to ask. */
+static void update_open_notes(void)
+{
+	if (!update_info.tag[0]) {
+		view_settings_notice(STR_UPDATE_CHECK_FIRST);
+		return;
+	}
+	top_update_set_reading(true);
+	view_settings_set_reading(true);
+}
+
+static void update_close_notes(void)
+{
+	if (!top_update_reading())
+		return;
+	top_update_set_reading(false);
+	view_settings_set_reading(false);
+}
+
+/* While the notes are open: the D-pad scrolls them, a line up or down, a
+ * page left or right; A or B closes them, and so does a touch, which the
+ * page then takes as usual. What they use is taken out of `*down`. */
+static void update_notes_input(u32 *down)
+{
+	if (!top_update_reading())
+		return;
+	if (!view_settings_in_updates()) {
+		update_close_notes();
+		return;
+	}
+	u32 keys = *down;
+	int page = top_update_page_lines();
+	int step = (keys & KEY_UP) ? -1 : (keys & KEY_DOWN) ? 1
+	         : (keys & KEY_LEFT) ? -page : (keys & KEY_RIGHT) ? page : 0;
+	if (step)
+		top_update_scroll(step);
+	if (keys & (KEY_A | KEY_B | KEY_TOUCH))
+		update_close_notes();
+	*down &= ~(u32)(KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_A |
+	                KEY_B);
+}
+
+/* Settings' summary of the category: the version, and what the check
+ * found. */
+static void update_refresh_settings(void)
+{
+	char text[64];
+	switch (update_info.state) {
+	case UPDATE_AVAILABLE:
+		snprintf(text, sizeof(text), tr(STR_UPDATE_SUMMARY_AVAILABLE_FMT),
+		         update_info.tag);
+		break;
+	case UPDATE_CURRENT:
+		snprintf(text, sizeof(text), tr(STR_UPDATE_SUMMARY_CURRENT_FMT),
+		         update_installed());
+		break;
+	case UPDATE_CHECKING:
+		snprintf(text, sizeof(text), "%s", tr(STR_UPDATE_CHECKING));
+		break;
+	default:
+		snprintf(text, sizeof(text), "%s", update_installed());
+		break;
+	}
+	view_settings_set_summary(SETTINGS_ID_CAT_UPDATES, text);
+}
+
+/* Checking on start, as it was left: on unless switched off. */
+static void update_auto_init(void)
+{
+	char value[4];
+	update_auto = !(cfg_get("update_check", value, sizeof(value)) &&
+	                strcmp(value, "0") == 0);
+	view_settings_set_value(SETTINGS_ID_UPDATE_AUTO, update_auto);
+	top_update_set(&update_info);
+}
+
+/* The switch: kept at once; switched on with the tabs online and no
+ * check this run yet, it checks soon. */
+static void update_auto_set(bool on)
+{
+	update_auto = on;
+	cfg_set_async("update_check", on ? "1" : "0");
+	view_settings_set_value(SETTINGS_ID_UPDATE_AUTO, on);
+	if (on && active_view == VIEW_TABS)
+		update_schedule();
+}
 static void apply_setting(settings_id id, int value)
 {
 	switch (id) {
@@ -3030,6 +3282,9 @@ static void apply_setting(settings_id id, int value)
 	case SETTINGS_ID_STATUS_BAR:
 		status_bar_set(value != 0);
 		break;
+	case SETTINGS_ID_UPDATE_AUTO:
+		update_auto_set(value != 0);
+		break;
 	default:
 		break;
 	}
@@ -3054,6 +3309,7 @@ static void go_online(spotify_session *session)
 	                downloads_open_ap);
 	tabs_notice(STR_ONLINE_AGAIN, true);
 	autosync_start();
+	update_schedule();
 }
 
 /* The connection went while the tabs ran online: they look and behave as
@@ -3135,6 +3391,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	downloads_start(session->host, session->library_token, session->username,
 	                net_online ? downloads_open_ap : NULL);
 	autosync_start();
+	update_schedule();
 	switch_tab(first);
 	if (still_offline)
 		view_home_notice(STR_OFFLINE_STILL, false);
@@ -3157,6 +3414,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 		downloads_poll(dl_player_busy(player_preparing(), dl.thread != NULL,
 		                              dl.done));
 		account_poll();
+		update_poll();
 		if (connection_lost())
 			go_offline(session);
 		switch (reconnect_poll(session)) {
@@ -3342,7 +3600,12 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				}
 				break;
 			}
+			/* The notes open take the D-pad, A and B. */
+			update_notes_input(&down);
 			settings_event ev = view_settings_update(down);
+			/* The page they belong to went (its header was tapped). */
+			if (!view_settings_in_updates())
+				update_close_notes();
 			/* The manager's row opened it: it starts afresh. */
 			if (view_settings_in_manager())
 				view_downloads_enter();
@@ -3367,6 +3630,10 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 					return TABS_PAIR;
 				if (ev.id == SETTINGS_ID_CLEAR_SEARCHES)
 					recent_clear();
+				if (ev.id == SETTINGS_ID_UPDATE_CHECK)
+					update_start(true);
+				if (ev.id == SETTINGS_ID_UPDATE_NOTES)
+					update_open_notes();
 				break;
 			case SETTINGS_EVENT_BACK:
 				switch_tab(TAB_HOME);
@@ -3560,6 +3827,9 @@ static void stop_tabs(void)
 	 * joins below take a moment, not a whole connection's timeout. */
 	reconnect_stop();
 	tls_set_abort(true);
+	update_stop();
+	update_close_notes();
+	announce_hide();
 	player_stop();
 	search_stop();
 	details_stop();
@@ -4157,7 +4427,9 @@ int main(int argc, char **argv)
 	ui_font_start();
 	if (!view_home_init() || !view_results_init() ||
 	    !view_player_init() || !view_settings_init() || !view_login_init() ||
-	    !view_detail_init() || !view_downloads_init() || !top_init()) {
+	    !view_detail_init() || !view_downloads_init() || !top_init() ||
+	    !announce_init()) {
+		announce_exit();
 		top_exit();
 		view_detail_exit();
 		view_login_exit();
@@ -4184,6 +4456,7 @@ int main(int argc, char **argv)
 	sound_init();
 	lid_init();
 	start_tab_init();
+	update_auto_init();
 	quality_init();
 	recent_init();
 	volume_init();
@@ -4307,6 +4580,7 @@ done:
 	if (soc_ready)
 		socExit();
 	free(soc_buffer);
+	announce_exit();
 	top_exit();
 	view_detail_exit();
 	view_login_exit();

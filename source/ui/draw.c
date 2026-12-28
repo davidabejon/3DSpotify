@@ -425,6 +425,33 @@ void ui_bubble(ui_rect r, const C2D_Image *icon, const C2D_Text *text)
 	ui_text(text, x + ICON_S + SP_1, cy, TXT_CUERPO, COL_TEXTO);
 }
 
+void ui_announce(ui_rect r, const C2D_Image *icon, const C2D_Text *text,
+                 const C2D_Text *count)
+{
+	ui_rect body = ui_bevel_rect(r, COL_CLOROFILA, COL_MENTA, COL_MUSGO,
+	                             false);
+	/* Where the countdown starts: the text keeps SP_1 clear of it. */
+	int count_x = body.x + body.w - SP_3;
+	if (count) {
+		count_x = body.x + body.w - SP_2 -
+		          ui_px_ceil(ui_text_width(count, TXT_META));
+		ui_text(count, count_x,
+		        body.y + SP_1 + ui_line_height(TXT_META) / 2, TXT_META,
+		        COL_TINTA);
+	}
+	/* The icon and the text centred both ways; one long enough to reach
+	 * the countdown moves left, never past the margin. */
+	int cy = body.y + body.h / 2;
+	int w = ICON_S + SP_1 + ui_px_ceil(ui_text_width(text, TXT_CUERPO));
+	int x = body.x + (body.w - w) / 2;
+	if (x + w > count_x - SP_1)
+		x = count_x - SP_1 - w;
+	if (x < body.x + SP_3)
+		x = body.x + SP_3;
+	ui_icon(icon, x, cy - ICON_S / 2, COL_TINTA);
+	ui_text(text, x + ICON_S + SP_1, cy, TXT_CUERPO, COL_TINTA);
+}
+
 float ui_bubble_loading_content_width(const C2D_Text *text)
 {
 	return UI_LOADER_W + SP_1 + ui_text_width(text, TXT_CUERPO);

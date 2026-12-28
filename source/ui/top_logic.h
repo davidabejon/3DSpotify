@@ -29,14 +29,19 @@ typedef enum {
 	TOP_DOWNLOADS,
 	/* A page of Settings: where it is and what the focused row does
 	 * (top_settings.h). */
-	TOP_SETTINGS
+	TOP_SETTINGS,
+	/* Settings' Updates page: the versions and the release's notes
+	 * (top_update.h), in the same panel. */
+	TOP_UPDATES
 } top_mode;
 
-/* Where Settings is: its root, a page or a picker, or the manager. */
+/* Where Settings is: its root, a page or a picker, the manager, or the
+ * Updates page. */
 typedef enum {
 	TOP_SETTINGS_ROOT,
 	TOP_SETTINGS_PAGE,
-	TOP_SETTINGS_MANAGER
+	TOP_SETTINGS_MANAGER,
+	TOP_SETTINGS_UPDATES
 } top_settings_level;
 
 /* Music counts as playing while loading, playing (paused too) and once
@@ -64,13 +69,15 @@ static inline top_mode top_mode_for(app_tab tab, player_phase phase,
 }
 
 /* Settings' top screen by where it is: the account on the root, the
- * manager's card with the manager, the page's panel anywhere else. */
+ * manager's card with the manager, the versions on the Updates page, the
+ * page's panel anywhere else. */
 static inline top_mode top_mode_in_settings(top_mode mode,
                                             top_settings_level level)
 {
 	if (mode != TOP_ABOUT)
 		return mode;
 	return level == TOP_SETTINGS_MANAGER ? TOP_DOWNLOADS
+	     : level == TOP_SETTINGS_UPDATES ? TOP_UPDATES
 	     : level == TOP_SETTINGS_PAGE ? TOP_SETTINGS : TOP_ABOUT;
 }
 
@@ -93,7 +100,7 @@ static inline bool top_shows_mini(top_mode mode, player_phase phase,
 {
 	return top_music_on(phase) &&
 	       ((mode == TOP_DETAIL && !page) || mode == TOP_DOWNLOADS ||
-	        mode == TOP_SETTINGS);
+	        mode == TOP_SETTINGS || mode == TOP_UPDATES);
 }
 
 /* The spinner, centred over whatever the top screen shows, on any tab:

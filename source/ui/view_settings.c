@@ -31,10 +31,10 @@ static const char *const glyph_letters[GLYPH_COUNT] = { "A", "B", "" };
 static const u32 glyph_colors[GLYPH_COUNT] = { COL_BTN_A, COL_BTN_B, 0 };
 /* What A says, by the focused row's kind; B always goes back. */
 enum { HINT_OPEN, HINT_CHOOSE, HINT_TURN_ON, HINT_TURN_OFF, HINT_BACK,
-       HINT_CHANGE, HINT_COUNT };
+       HINT_CHANGE, HINT_SCROLL, HINT_CLOSE, HINT_COUNT };
 static const str_id hint_ids[HINT_COUNT] = {
 	STR_HINT_OPEN, STR_HINT_CHOOSE, STR_HINT_TURN_ON, STR_HINT_TURN_OFF,
-	STR_HINT_BACK, STR_HINT_CHANGE
+	STR_HINT_BACK, STR_HINT_CHANGE, STR_HINT_SCROLL, STR_HINT_CLOSE
 };
 
 /* The back button as a touch target, beside the rows' indices. */
@@ -87,6 +87,10 @@ static int armed_row = -1;
 static str_id parsed_bubble = STR_COUNT;
 static lang_id bubble_lang = LANG_COUNT;
 
+/* The release's notes are open on the top screen (main.c reads them):
+ * the bar says how to scroll and close them. */
+static bool reading;
+
 typedef struct {
 	settings_page page;
 	settings_id choice;
@@ -96,6 +100,7 @@ typedef struct {
 	unsigned rows;          /* pressed rows, a bit each */
 	bool header;
 	bool glyph[GLYPH_COUNT];
+	bool reading;
 } settings_look;
 static settings_look drawn;
 static bool drawn_valid;
@@ -291,6 +296,16 @@ bool view_settings_in_manager(void)
 	return page() == SETTINGS_PAGE_MANAGER;
 }
 
+bool view_settings_in_updates(void)
+{
+	return page() == SETTINGS_PAGE_UPDATES;
+}
+
+void view_settings_set_reading(bool on)
+{
+	reading = on;
+}
+
 void view_settings_close_manager(void)
 {
 	if (view_settings_in_manager())
@@ -427,6 +442,7 @@ static settings_look current_look(void)
 	look.bubble = bubble_frames >= 0 ? bubble_id : STR_COUNT;
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		look.glyph[i] = press_down(&press_glyph[i]);
+	look.reading = reading;
 	return look;
 }
 
@@ -851,6 +867,44 @@ static int a_hint(const settings_layout *l, int focus)
 	}
 }
 
+/* The bar (5.6): what A does on the focused row, left and right on a
+ * choice, and B. */
+static void draw_bar(const settings_layout *l, const settings_look *look)
+{
+	ui_hint hints[GLYPH_COUNT];
+	int n = 0;
+	hints[n++] = (ui_hint){ &letter_text[GLYPH_A],
+	                        &hint_text[a_hint(l, look->focus)],
+	                        glyph_colors[GLYPH_A], look->glyph[GLYPH_A], NULL };
+	C2D_Image dpad = icon_image(ICON_DPAD_LR);
+	const settings_entry *focused = entry(look->focus);
+	if (focused && focused->kind == SETTINGS_KIND_CHOICE)
+		hints[n++] = (ui_hint){ &letter_text[GLYPH_DPAD],
+		                        &hint_text[HINT_CHANGE],
+		                        glyph_colors[GLYPH_DPAD],
+		                        look->glyph[GLYPH_DPAD], &dpad };
+	hints[n++] = (ui_hint){ &letter_text[GLYPH_B], &hint_text[HINT_BACK],
+	                        glyph_colors[GLYPH_B], look->glyph[GLYPH_B], NULL };
+	ui_button_bar(settings_hints_rect(), hints, n);
+}
+
+/* With the release's notes open, as an artist's biography (7.11):
+ * [▲▼] Scroll [A] Close [B] Close. */
+static void draw_reading_bar(const settings_look *look)
+{
+	ui_hint hints[GLYPH_COUNT];
+	int n = 0;
+	C2D_Image updown = icon_image(ICON_DPAD_UD);
+	hints[n++] = (ui_hint){ &letter_text[GLYPH_DPAD], &hint_text[HINT_SCROLL],
+	                        glyph_colors[GLYPH_DPAD], look->glyph[GLYPH_DPAD],
+	                        &updown };
+	hints[n++] = (ui_hint){ &letter_text[GLYPH_A], &hint_text[HINT_CLOSE],
+	                        glyph_colors[GLYPH_A], look->glyph[GLYPH_A], NULL };
+	hints[n++] = (ui_hint){ &letter_text[GLYPH_B], &hint_text[HINT_CLOSE],
+	                        glyph_colors[GLYPH_B], look->glyph[GLYPH_B], NULL };
+	ui_button_bar(settings_hints_rect(), hints, n);
+}
+
 void view_settings_draw_bottom(void)
 {
 	ensure_parsed();
@@ -874,21 +928,10 @@ void view_settings_draw_bottom(void)
 		ui_fill(settings_scroll_thumb(&l, look.scroll), COL_CLOROFILA);
 	}
 
-	ui_hint hints[GLYPH_COUNT];
-	int n = 0;
-	hints[n++] = (ui_hint){ &letter_text[GLYPH_A],
-	                        &hint_text[a_hint(&l, look.focus)],
-	                        glyph_colors[GLYPH_A], look.glyph[GLYPH_A], NULL };
-	C2D_Image dpad = icon_image(ICON_DPAD_LR);
-	const settings_entry *focused = entry(look.focus);
-	if (focused && focused->kind == SETTINGS_KIND_CHOICE)
-		hints[n++] = (ui_hint){ &letter_text[GLYPH_DPAD],
-		                        &hint_text[HINT_CHANGE],
-		                        glyph_colors[GLYPH_DPAD],
-		                        look.glyph[GLYPH_DPAD], &dpad };
-	hints[n++] = (ui_hint){ &letter_text[GLYPH_B], &hint_text[HINT_BACK],
-	                        glyph_colors[GLYPH_B], look.glyph[GLYPH_B], NULL };
-	ui_button_bar(settings_hints_rect(), hints, n);
+	if (look.reading)
+		draw_reading_bar(&look);
+	else
+		draw_bar(&l, &look);
 
 	if (look.bubble != STR_COUNT) {
 		ensure_bubble();

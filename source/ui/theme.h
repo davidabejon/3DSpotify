@@ -89,6 +89,8 @@ enum {
 	EDGE_SHIFT = 3,
 	LOADER_STEP = 6,
 	BUBBLE_SHOW = 60,
+	/* An announcement (5.9, announce.h): long enough to be read. */
+	BUBBLE_SHOW_LONG = 240,
 };
 
 /* Escalas de texto */

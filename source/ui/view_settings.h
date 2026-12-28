@@ -82,6 +82,11 @@ bool view_settings_at_root(void);
 bool view_settings_in_manager(void);
 /* Its B: back to the Downloads page, the focus on its row. */
 void view_settings_close_manager(void);
+/* The Updates page is on screen: top_update.h draws the top screen. */
+bool view_settings_in_updates(void);
+/* "What's new" is open: main.c has the D-pad, A and B (it scrolls the
+ * notes and closes them), and the bar says so. */
+void view_settings_set_reading(bool on);
 
 bool view_settings_dirty(void);
 
