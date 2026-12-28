@@ -4,6 +4,7 @@
 #include "draw.h"
 #include "icons.h"
 #include "list_logic.h"
+#include "marquee_logic.h"
 #include "press_logic.h"
 #include "queue_logic.h"
 #include "theme.h"
@@ -18,7 +19,6 @@
 #define STATIC_GLYPHS 384
 /* The header: its two lines and the position. */
 #define HEADER_GLYPHS (UI_FIELD_SIZE + 128)
-#define SCRATCH_GLYPHS UI_FIELD_SIZE
 /* "Press X again to remove" stays, and X is waited for, this long (2 s,
  * as in the downloads manager, 7.13). */
 #define CONFIRM_FRAMES 120
@@ -37,12 +37,15 @@ static int seen[TRACK_LIST_MAX];
 static int seen_count;
 static bool opening = true;
 
-static C2D_TextBuf static_buf, header_buf, scratch_buf;
+static C2D_TextBuf static_buf, header_buf;
 static C2D_Text letter_text[GLYPH_COUNT];
 static C2D_Text hint_play, hint_remove, hint_back, bubble_text, adding_text;
 static C2D_Text kicker_text, name_text, place_text;
 /* What the header was parsed from. */
 static queue_origin origin;
+/* The list's name: its width, and when its marquee (5.15) started. */
+static int name_w;
+static u64 name_ms;
 static int place_current = -1, place_count = -1;
 static press_state press_back;
 static touch_track back_touch = { -1 };
@@ -74,6 +77,7 @@ typedef struct {
 	bool back, shuffled, adding;
 	queue_repeat repeat;
 	int current;
+	int roll;               /* the name's marquee; -1 when it fits */
 } queue_look;
 static queue_look drawn;
 static bool drawn_valid;
@@ -84,8 +88,7 @@ bool view_queue_init(void)
 {
 	static_buf = C2D_TextBufNew(STATIC_GLYPHS);
 	header_buf = C2D_TextBufNew(HEADER_GLYPHS);
-	scratch_buf = C2D_TextBufNew(SCRATCH_GLYPHS);
-	if (!static_buf || !header_buf || !scratch_buf ||
+	if (!static_buf || !header_buf ||
 	    !track_list_init(&list, TRACK_LIST_THUMBS)) {
 		view_queue_exit();
 		return false;
@@ -96,7 +99,7 @@ bool view_queue_init(void)
 
 void view_queue_exit(void)
 {
-	C2D_TextBuf *bufs[] = { &static_buf, &header_buf, &scratch_buf };
+	C2D_TextBuf *bufs[] = { &static_buf, &header_buf };
 	for (size_t i = 0; i < sizeof(bufs) / sizeof(bufs[0]); i++) {
 		if (*bufs[i])
 			C2D_TextBufDelete(*bufs[i]);
@@ -118,6 +121,8 @@ void view_queue_enter(void)
 	armed = -1;
 	stale = true;
 	drawn_valid = false;
+	/* A rolling name starts from rest again. */
+	name_ms = osGetTime();
 }
 
 void view_queue_open(void)
@@ -186,6 +191,7 @@ void view_queue_set(const queue_info *next)
 	if (info.origin->kind != origin.kind ||
 	    strcmp(info.origin->name, origin.name) != 0) {
 		origin = *info.origin;
+		name_ms = osGetTime();
 		stale = true;
 	}
 	if (info.current != place_current || count != place_count) {
@@ -237,6 +243,12 @@ static int header_text_x(void)
 	return back.x + back.w + SP_3;
 }
 
+/* The room of the list's name: up to the right margin. */
+static int name_box_w(void)
+{
+	return SCREEN_BOTTOM_W - SP_2 - header_text_x();
+}
+
 /* "Queue - Album" over the album's name, and the position. */
 static void parse_header(void)
 {
@@ -277,9 +289,10 @@ static void parse_header(void)
 		snprintf(top, sizeof(top), "%s", tr(STR_HINT_QUEUE));
 	ui_parse(&kicker_text, header_buf, top);
 	C2D_TextOptimize(&kicker_text);
-	ui_parse_fitted(&name_text, header_buf, scratch_buf,
-	                name[0] ? name : tr(STR_UNTITLED), TXT_CABEZA,
-	                SCREEN_BOTTOM_W - SP_2 - header_text_x());
+	/* Whole: a name wider than its room rolls instead of being cut. */
+	ui_parse(&name_text, header_buf, name[0] ? name : tr(STR_UNTITLED));
+	C2D_TextOptimize(&name_text);
+	name_w = ui_px_ceil(ui_text_width(&name_text, TXT_CUERPO));
 	char place[32];
 	snprintf(place, sizeof(place), "%d / %d", place_current + 1,
 	         place_count);
@@ -326,6 +339,8 @@ static queue_look current_look(void)
 		.adding = info.adding,
 		.repeat = info.repeat,
 		.current = info.current,
+		.roll = marquee_roll((unsigned)(osGetTime() - name_ms), name_w,
+		                     name_box_w()),
 	};
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		look.glyph[i] = press_down(&press_glyph[i]);
@@ -337,7 +352,8 @@ static bool same_look(const queue_look *a, const queue_look *b)
 	if (!track_list_same_look(&a->list, &b->list) || a->count != b->count ||
 	    a->bubble != b->bubble || a->back != b->back ||
 	    a->shuffled != b->shuffled || a->adding != b->adding ||
-	    a->repeat != b->repeat || a->current != b->current)
+	    a->repeat != b->repeat || a->current != b->current ||
+	    a->roll != b->roll)
 		return false;
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		if (a->glyph[i] != b->glyph[i])
@@ -523,8 +539,12 @@ static void draw_header(const queue_look *look)
 	int x = header_text_x();
 	int top_cy = r.y + SP_1 + ui_line_height(TXT_META) / 2;
 	ui_text(&kicker_text, x, top_cy, TXT_META, COL_TEXTO_2);
-	ui_text(&name_text, x, r.y + r.h - SP_1 - ui_line_height(TXT_CABEZA) / 2,
-	        TXT_CABEZA, COL_TEXTO);
+	int name_cy = r.y + r.h - SP_1 - ui_line_height(TXT_CUERPO) / 2;
+	if (look->roll < 0)
+		ui_text(&name_text, x, name_cy, TXT_CUERPO, COL_TEXTO);
+	else
+		ui_text_marquee(&name_text, x, name_cy, TXT_CUERPO, COL_TEXTO,
+		                name_box_w(), look->roll, SCREEN_BOTTOM_W);
 	int right = SCREEN_BOTTOM_W - SP_2 -
 	            ui_px_ceil(ui_text_width(&place_text, TXT_META));
 	ui_text(&place_text, right, top_cy, TXT_META, COL_TEXTO_2);

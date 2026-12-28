@@ -1961,7 +1961,8 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
 - Cabecera: panel `capa` de 36 px bajo la barra de pestañas, con una línea `tinta` abajo; las
   filas pasan por debajo. A la izquierda, el botón de atrás de 24×24 de la cabecera de página
   (§5.19), táctil en 40×36; B lo muestra pulsado. A su derecha, dos líneas: qué es, en
-  `t_meta` · `texto_2`, y su nombre, en `t_cabeza` · `texto`, recortado con «...».
+  `t_meta` · `texto_2`, y su nombre, en `t_cuerpo` · `texto`. El nombre que no cabe rueda
+  (§5.15) en vez de recortarse, y vuelve a empezar al volver a la página.
 
   | Origen | Primera línea | Segunda |
   |---|---|---|
@@ -1996,7 +1997,7 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
 - Superior: la ficha de la pista en foco (§7.12), como la de los resultados (§7.4): la imagen
   grande se pide cuando el foco lleva quieto un momento.
 - Solo pide frame por pulsación, cambios de la cola o de la pista que suena, miniaturas,
-  burbuja e idioma (§9).
+  burbuja e idioma, y cada vez que el nombre que rueda avanza un píxel (§9).
 
 ## 8. Movimiento
 
