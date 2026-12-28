@@ -58,6 +58,11 @@
 #define ABOUT_VEIL_ALPHA 0xCCu
 #define ABOUT_VEIL_COLOR (((uint32_t)COL_SOMBRA & 0x00FFFFFFu) | (ABOUT_VEIL_ALPHA << 24))
 
+/* La tercera: la carátula desenfocada tras la letra (§7.5) va bajo un velo
+ * `tinta` al 50 %: deja ver la carátula. Sobre una blanca, `lima` y
+ * `texto_2` quedan a unos 3 : 1, y el contorno de las letras las separa. */
+#define LYRICS_VEIL_ALPHA 0.50f
+
 /* Espaciado y forma (px) */
 enum {
 	SP_1 = 4, SP_2 = 8, SP_3 = 12, SP_4 = 16, SP_6 = 24,

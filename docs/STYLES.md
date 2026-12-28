@@ -101,7 +101,9 @@ Todas las combinaciones de la tabla tienen un contraste ≥ 4.5:1, también en e
   reproductor (§5.18), donde va en pequeño sobre `capa`. La pantalla superior
   de Ajustes (§7.8) oscurece el fondo y el logotipo con un velo `sombra` al 80 % de opacidad
   (`ABOUT_VEIL_*` en `theme.h`); el resultado queda más oscuro que `capa`, así que el texto
-  sobre él sigue las combinaciones de `capa` (§2.6).
+  sobre él sigue las combinaciones de `capa` (§2.6). La letra (§7.5) va sobre la carátula
+  desenfocada bajo un velo `tinta` al 50 % (`LYRICS_VEIL_ALPHA`), y funde al entrar, al
+  salir y al cambiar de verso.
 - `texto` no se usa como relleno, salvo en el código QR (§5.13): un QR necesita módulos
   oscuros sobre fondo claro para que lo lea una cámara, y es la única superficie blanca de la
   aplicación. `texto_2` solo rellena los glifos START y SELECT (§5.6) y el mando del
@@ -1201,8 +1203,17 @@ Error:
   carátula grande, y vuelve a ocultarlas; la inferior no cambia. Solo ahí: un detalle
   abierto, la cola y las demás pestañas enseñan lo de siempre. La elección dura hasta que
   se cierra la app: una pista sin letra enseña su carátula y la siguiente, su letra.
+  - Fondo: la carátula a todo el ancho (400×400, recortada arriba y abajo), desenfocada
+    (`art_blur.h`: promediada a 128×128, apenas suavizada y estirada) y bajo un velo `tinta` al
+    50 %. Sobre una carátula blanca, `lima` y `texto_2` quedan a unos 3 : 1, y las distingue el contorno. Sin carátula, el
+    degradado de siempre, sin velo.
+  - Al entrar (400 ms, frenando al final) la carátula grande crece hasta llenar la pantalla
+    mientras se desenfoca y se vela, y la letra aparece cuando el velo ya está casi puesto.
+    Al salir, al revés, desde donde estuviera. Al cambiar de pista se vuelve a la carátula
+    sin transición.
   - Columna de x 16 a 384, de y 12 (28 con la barra de estado) a 228, texto `t_cuerpo`
-    centrado. Los versos se parten por palabras y ninguno se recorta ni se enseña a medias
+    centrado, con un contorno `tinta` de 1 px que separa las letras de la carátula. Los
+    versos se parten por palabras y ninguno se recorta ni se enseña a medias
     (`lyrics_layout.h`).
   - Sincronizadas: el verso que suena, centrado en la altura, en `t_titulo` · `lima`; los
     demás en `t_cuerpo` · `texto_2`, separados `e1`. Todos se parten al ancho del tamaño
@@ -2033,7 +2044,12 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
 
 - Duraciones en frames a 60 Hz. Máximo 8 frames. Única excepción: la inercia de las listas
   al soltar un arrastre, 16 frames (§6.9).
-- Cambios de estado en un solo frame, sin interpolación ni fundidos.
+- Cambios de estado en un solo frame, sin interpolación ni fundidos, salvo las
+  transiciones elegidas a propósito y listadas aquí. Cada una muestra de dónde viene o
+  adónde va algo (no es adorno), nunca retrasa la entrada, se puede invertir a medias y
+  solo redibuja mientras dura; pueden pasar de 8 frames.
+  - La carátula que pasa a ser el fondo de la letra, y la vuelta (§7.5): 400 ms.
+  - Los versos al deslizarse al siguiente (§7.5): 300 ms.
 - Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda
   (§5.15).
 
@@ -2061,7 +2077,8 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
   la ficha de lo que suena, arriba, marcan `dirty` además cada vez que un texto que rueda
   avanza un píxel; si todo cabe, quedan quietos.
 - Las letras sincronizadas (§7.5) son la única animación de la superior en «Reproducción»:
-  300 ms a cada cambio de verso, y quietas entre uno y otro.
+  300 ms a cada cambio de verso, y quietas entre uno y otro; y el paso de 400 ms entre la
+  carátula y la letra.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
   avanza un píxel (§5.15); si todo cabe, queda quieta.

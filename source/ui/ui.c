@@ -27,7 +27,9 @@ bool ui_init(void)
 	c3d_ready = C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
 	if (!c3d_ready)
 		return false;
-	c2d_ready = C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+	/* Twice the default: a full page of lyrics, each letter drawn five
+	 * times for its outline (top_lyrics.c), would not fit in it. */
+	c2d_ready = C2D_Init(2 * C2D_DEFAULT_MAX_OBJECTS);
 	if (!c2d_ready) {
 		ui_exit();
 		return false;

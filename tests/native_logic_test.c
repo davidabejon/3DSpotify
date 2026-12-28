@@ -1,4 +1,5 @@
 #include "about_layout.h"
+#include "art_blur.h"
 #include "art_cache_logic.h"
 #include "artist_logic.h"
 #include "art_url.h"
@@ -6402,6 +6403,40 @@ static void test_lyrics_layout(void)
 	assert(lyrics_max_scroll(0, 7, lyric_rows, rows) == 0);
 }
 
+static void test_lyrics_cover(void)
+{
+	/* The change goes from where it was, either way, and ends. */
+	assert(lyrics_fade(0.0f, true, 0) == 0.0f);
+	assert(lyrics_fade(0.0f, true, LYRICS_FADE_MS) == 1.0f);
+	assert(lyrics_fade(1.0f, false, LYRICS_FADE_MS * 2) == 0.0f);
+	assert(lyrics_fade(0.5f, false, 0) == 0.5f);
+	assert(lyrics_fade(0.0f, true, LYRICS_FADE_MS / 2) > 0.5f);
+	/* The words wait for the veil. */
+	assert(lyrics_text_alpha(0.0f) == 0.0f);
+	assert(lyrics_text_alpha(0.4f) == 0.0f);
+	assert(lyrics_text_alpha(1.0f) == 1.0f);
+
+	/* The soft copy: a flat colour stays itself, in RGBA again, and a
+	 * hard edge is smoothed. */
+	static uint8_t tex[64 * 64 * 4];
+	static uint8_t soft[ART_BLUR_SIZE * ART_BLUR_SIZE * 4];
+	for (int y = 0; y < 64; y++)
+		for (int x = 0; x < 64; x++) {
+			uint8_t *p = tex + image_morton_offset(x, y, 64) * 4;
+			p[0] = 255;                  /* A */
+			p[1] = 30;                   /* B */
+			p[2] = 20;                   /* G */
+			p[3] = x < 32 ? 0 : 255;     /* R */
+		}
+	art_blur(tex, 64, 64, 64, soft);
+	const uint8_t *left = soft + (10 * ART_BLUR_SIZE) * 4;
+	const uint8_t *right = left + (ART_BLUR_SIZE - 1) * 4;
+	const uint8_t *middle = left + (ART_BLUR_SIZE / 2) * 4;
+	assert(left[0] == 0 && right[0] == 255);
+	assert(middle[0] > 40 && middle[0] < 215);
+	assert(left[1] == 20 && left[2] == 30 && left[3] == 255);
+}
+
 static void test_lyrics_logic(void)
 {
 	assert(lyrics_may_ask(true, true, true, false));
@@ -7327,5 +7362,6 @@ int main(void)
 	test_queue_top_screen();
 	test_lyrics_layout();
 	test_lyrics_logic();
+	test_lyrics_cover();
 	return 0;
 }

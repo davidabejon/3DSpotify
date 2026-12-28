@@ -167,7 +167,7 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 	case TOP_ART_BIG:
 		return top_now_dirty(true, art);
 	case TOP_LYRICS:
-		return top_lyrics_dirty();
+		return top_lyrics_dirty(art);
 	case TOP_DETAIL:
 		return top_detail_dirty(detail, detail_art);
 	case TOP_ABOUT:
@@ -213,7 +213,7 @@ void top_draw(app_tab tab, artwork_state *art)
 		top_now_draw_big(art, bar_on);
 		break;
 	case TOP_LYRICS:
-		top_lyrics_draw();
+		top_lyrics_draw(art);
 		break;
 	case TOP_DETAIL:
 		/* Under the strip, the two centred together (5.17). */

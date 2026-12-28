@@ -1851,14 +1851,15 @@ static void lyrics_sync(void)
 	                 lyrics_may_ask(lyrics_setting, net_online,
 	                                player.phase == PLAYER_PHASE_PLAYING,
 	                                prep.thread != NULL));
-	bool shows = lyrics_shows(lyrics_wanted, lyrics_setting,
-	                          lyrics_feed_state());
-	if (shows)
-		top_lyrics_set(lyrics_feed_doc(), lyrics_feed_serial(),
-		               player.phase == PLAYER_PHASE_FINISHED
-		               ? UINT32_MAX - 1 : player_position_ms(),
-		               status_bar_on);
-	top_set_lyrics(shows);
+	/* The document even with them off: they fade out over it. */
+	const lyrics_doc *doc = lyrics_setting ? lyrics_feed_doc() : NULL;
+	top_lyrics_set(doc, lyrics_feed_serial(),
+	               player.phase == PLAYER_PHASE_FINISHED
+	               ? UINT32_MAX - 1 : player_position_ms(),
+	               status_bar_on,
+	               lyrics_shows(lyrics_wanted, lyrics_setting,
+	                            lyrics_feed_state()));
+	top_set_lyrics(top_lyrics_visible());
 }
 
 /* X on the player. */

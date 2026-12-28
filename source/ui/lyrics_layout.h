@@ -125,6 +125,24 @@ static inline float lyrics_mix(float from, float to, float t)
 	return from + (to - from) * t;
 }
 
+/* Between the cover (0) and the lyrics over it (1): the change takes
+ * LYRICS_FADE_MS, from wherever it was when asked for. */
+#define LYRICS_FADE_MS 400
+
+static inline float lyrics_fade(float from, bool on, unsigned ms)
+{
+	float left = ms >= LYRICS_FADE_MS
+	             ? 0.0f : 1.0f - (float)ms / LYRICS_FADE_MS;
+	return lyrics_mix(from, on ? 1.0f : 0.0f, 1.0f - left * left * left);
+}
+
+/* The words come in once the cover is mostly veiled, and leave first. */
+static inline float lyrics_text_alpha(float fade)
+{
+	float a = (fade - 0.4f) / 0.6f;
+	return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
+}
+
 /* Plain lyrics: the page from line `first` down. */
 static inline int lyrics_place_page(int count, int first, int visible,
                                     lyrics_rows_fn rows_of, void *ctx,
