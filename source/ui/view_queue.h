@@ -1,4 +1,4 @@
-/* The queue: a page of the Playing tab (docs/STYLES.md 7.17), opened from
+/* The queue: a page of the Playing tab (docs/STYLES.md 7.16), opened from
  * "3 of 24" or with Y, B back to the player.
  *
  * Bottom screen: the whole queue in the order it plays, one row per track

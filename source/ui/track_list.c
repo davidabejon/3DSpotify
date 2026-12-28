@@ -732,7 +732,7 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 	/* Not on the card (6.1): `texto_off`, never focused. */
 	if (r && r->off)
 		title_ink = meta_ink = COL_TEXTO_OFF;
-	/* 7.17: the track playing, by a badge over its cover and, at rest,
+	/* 7.16: the track playing, by a badge over its cover and, at rest,
 	 * its title in `lima`. */
 	if (index == look->current) {
 		ui_rect box = list_thumb_rect(row);
