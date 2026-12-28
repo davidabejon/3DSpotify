@@ -73,9 +73,9 @@ typedef struct {
 #define SP_ALBUM_COMPILATION 3
 #define SP_ALBUM_EP          4
 
-/* As many as a list shows (SEARCH_LIMIT in main.c); the rest are counted in
+/* As many as a list holds (DETAIL_PLAYLIST_MAX); the rest are counted in
  * total_tracks but not kept. */
-#define SP_ALBUM_MAX_TRACKS  24
+#define SP_ALBUM_MAX_TRACKS  500
 #define SP_ARTIST_MAX_TRACKS 24
 
 /* An album's header and its track URIs in disc order. The tracks come back

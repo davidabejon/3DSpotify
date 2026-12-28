@@ -32,8 +32,8 @@
  * never on a thread's stack: the tracks alone are ~23 KB. */
 typedef struct {
 	detail_kind kind;
-	/* A further page of a playlist already shown, from item `from`; the
-	 * first load is a page from 0 that also brings the header. */
+	/* A further page of a playlist or album already shown, from item `from`;
+	 * the first load is a page from 0 that also brings the header. */
 	bool page;
 	int  from;
 	char uri[SP_URI_MAX];
@@ -213,9 +213,14 @@ static void worker_main(void *arg)
 		goto close;
 	}
 	if (job.kind == DETAIL_ALBUM) {
-		rc = sp_album_metadata(sess, job.token, job.uri, &job.album,
-		                       job.error, sizeof(job.error));
+		/* A further page's URIs came with the job (start). */
+		rc = 0;
+		if (!job.page)
+			rc = sp_album_metadata(sess, job.token, job.uri, &job.album,
+			                       job.error, sizeof(job.error));
 		n = job.album.track_count;
+		if (n > SP_PLAYLIST_PAGE)
+			n = SP_PLAYLIST_PAGE;
 		for (int i = 0; i < n; i++)
 			job.uris[i] = job.album.track_uris[i];
 	} else if (job.kind == DETAIL_PLAYLIST &&
@@ -302,6 +307,68 @@ static void append_page(detail_doc *d)
 	/* An empty page means the end, whatever the total said. */
 	d->more = job.playlist.items > 0 && d->next_from < d->total_tracks &&
 	          d->count < d->capacity;
+}
+
+/* `items` of an album's URIs have been named into `job.tracks`: onto its
+ * document. */
+static void append_album_page(detail_doc *d, int items)
+{
+	int room = d->capacity - d->count;
+	int n = job.count < room ? job.count : room;
+	if (n > 0)
+		memcpy(d->tracks + d->count, job.tracks,
+		       (size_t)n * sizeof(d->tracks[0]));
+	d->count += n;
+	d->next_from += items;
+	d->more = items > 0 && d->next_from < d->album_uri_count &&
+	          d->count < d->capacity;
+}
+
+/* An album's first load: its header, its first page, and for a longer one a
+ * buffer for every track and the URIs to name the rest from. Without the
+ * memory it shows what fits. */
+static void apply_album(detail_doc *d)
+{
+	const sp_album *a = &job.album;
+	snprintf(d->title, sizeof(d->title), "%s", a->name);
+	snprintf(d->subtitle, sizeof(d->subtitle), "%s", a->artist);
+	snprintf(d->art, sizeof(d->art), "%s", a->art_large);
+	snprintf(d->art_small, sizeof(d->art_small), "%s", a->art_small);
+	snprintf(d->label, sizeof(d->label), "%s", a->label);
+	d->year = a->year;
+	d->album_type = a->type;
+	d->total_tracks = a->total_tracks;
+
+	int total = a->track_count;
+	/* Nothing shows the old buffers while the document loads. */
+	free(d->owned);
+	free(d->album_uris);
+	d->owned = NULL;
+	d->album_uris = NULL;
+	d->tracks = d->inline_tracks;
+	d->capacity = DETAIL_MAX_TRACKS;
+	if (total > DETAIL_MAX_TRACKS) {
+		d->owned = malloc((size_t)total * sizeof(sp_track));
+		if (d->owned) {
+			d->tracks = d->owned;
+			d->capacity = total;
+		}
+	}
+	d->album_uri_count = 0;
+	if (total > SP_PLAYLIST_PAGE && d->owned) {
+		d->album_uris = malloc((size_t)total * sizeof(d->album_uris[0]));
+		if (d->album_uris) {
+			memcpy(d->album_uris, a->track_uris,
+			       (size_t)total * sizeof(d->album_uris[0]));
+			d->album_uri_count = total;
+		}
+	}
+	d->count = 0;
+	d->next_from = 0;
+	append_album_page(d, total < SP_PLAYLIST_PAGE ? total : SP_PLAYLIST_PAGE);
+	d->selected = 0;
+	d->first = 0;
+	d->state = DETAIL_READY;
 }
 
 /* A release as a row's track: what the list, the card and the album's
@@ -431,16 +498,10 @@ static void apply(detail_doc *d)
 		return;
 	}
 	if (job.kind == DETAIL_ALBUM) {
-		const sp_album *a = &job.album;
-		snprintf(d->title, sizeof(d->title), "%s", a->name);
-		snprintf(d->subtitle, sizeof(d->subtitle), "%s", a->artist);
-		snprintf(d->art, sizeof(d->art), "%s", a->art_large);
-		snprintf(d->art_small, sizeof(d->art_small), "%s", a->art_small);
-		snprintf(d->label, sizeof(d->label), "%s", a->label);
-		d->year = a->year;
-		d->album_type = a->type;
-		d->total_tracks = a->total_tracks;
-	} else if (job.kind == DETAIL_PLAYLIST) {
+		apply_album(d);
+		return;
+	}
+	if (job.kind == DETAIL_PLAYLIST) {
 		const sp_playlist_info *p = &job.playlist;
 		snprintf(d->title, sizeof(d->title), "%s", p->name);
 		snprintf(d->art, sizeof(d->art), "%s", p->art);
@@ -647,6 +708,9 @@ static bool reap(void)
 		d->loading_more = false;
 		if (job.kind == DETAIL_ARTIST)
 			append_releases(d);   /* whatever was named; never again */
+		else if (job.result == 0 && job.kind == DETAIL_ALBUM)
+			append_album_page(d, job.album.track_count < SP_PLAYLIST_PAGE
+			                     ? job.album.track_count : SP_PLAYLIST_PAGE);
 		else if (job.result == 0)
 			append_page(d);
 		else
@@ -683,6 +747,17 @@ static void start(int slot, const char *host, const char *token,
 		memcpy(job.artist.releases, d->releases,
 		       (size_t)n * sizeof(sp_release));
 		job.artist.release_count = n;
+	}
+	/* An album's next page: its URIs, the job's own copy too. */
+	if (job.page && d->kind == DETAIL_ALBUM && d->album_uris) {
+		int n = d->album_uri_count - job.from;
+		if (n > SP_PLAYLIST_PAGE)
+			n = SP_PLAYLIST_PAGE;
+		if (n < 0)
+			n = 0;
+		memcpy(job.album.track_uris, d->album_uris + job.from,
+		       (size_t)n * sizeof(job.album.track_uris[0]));
+		job.album.track_count = n;
 	}
 	/* Below the decoder, like every worker that can overlap playback. */
 	worker = threadCreate(worker_main, NULL, DETAIL_WORKER_STACK,
@@ -998,6 +1073,7 @@ static detail_doc *push(app_tab tab)
 	free(d->rows);
 	free(d->releases);
 	free(d->bio);
+	free(d->album_uris);
 	memset(d, 0, sizeof(*d));
 	d->listeners = -1;
 	d->serial = serial;
@@ -1261,7 +1337,8 @@ bool details_back(app_tab tab)
 void details_follow(app_tab tab)
 {
 	detail_doc *d = details_top(tab);
-	if (!d || d->kind != DETAIL_PLAYLIST || d->state != DETAIL_READY ||
+	if (!d || (d->kind != DETAIL_PLAYLIST && d->kind != DETAIL_ALBUM) ||
+	    d->state != DETAIL_READY ||
 	    !d->more || d->loading_more || osGetTime() < d->retry_at)
 		return;
 	if (detail_wants_more(d->first, d->selected, RESULTS_PER_PAGE, d->count,
@@ -1339,6 +1416,8 @@ void details_stop(void)
 		free(docs[i].rows);
 		free(docs[i].releases);
 		free(docs[i].bio);
+		free(docs[i].album_uris);
+		docs[i].album_uris = NULL;
 		docs[i].bio = NULL;
 		docs[i].bio_open = false;
 		docs[i].owned = NULL;

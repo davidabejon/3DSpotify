@@ -74,6 +74,9 @@ typedef enum {
 	/* Album or playlist not on the card: the button over the list,
 	 * "Download album" or "Download playlist". */
 	DETAIL_ACTION_DOWNLOAD_ALL,
+	/* A playlist: the small button over its list. Shuffle goes on and one
+	 * of its songs, at random, plays. */
+	DETAIL_ACTION_RANDOM,
 	/* An album or playlist on the card: "Delete" (or, offline on its copy,
 	 * "Delete download"), confirmed by a second A. */
 	DETAIL_ACTION_REMOVE_ALL,

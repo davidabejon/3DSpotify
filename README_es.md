@@ -120,7 +120,7 @@ Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 | Botón | Inicio | Búsqueda | Reproducción | Listas (álbum, artista, playlist) |
 |---|---|---|---|---|
 | **A** | Abrir playlist | Reproducir canción / abrir resultado | Pausar / reanudar | Reproducir desde esa canción |
-| **B** | — | Volver | Volver a Búsqueda | Subir un nivel |
+| **B** | — | Volver | Volver a la pestaña anterior | Subir un nivel |
 | **X** | — | Detalle de la canción | Mostrar/ocultar la letra | Detalle de la canción |
 | **Y** | Buscar | Nueva búsqueda | Cola | Aleatorio sí/no |
 | **Botón deslizante** | Moverse | Moverse | Desplazar la letra sin sincronizar | Moverse |
@@ -130,13 +130,26 @@ En **Búsqueda**, también puedes deslizar en horizontal sobre los resultados
 para cambiar de tipo.
 
 En la pestaña **Reproducción**, toca el título, el artista o el álbum para
-abrir su detalle, y arrastra la barra de progreso para saltar cuando la
-canción esté descargada entera. Los botones a los lados de los controles
+abrir su detalle, y arrastra la barra de progreso para saltar cuando la canción
+esté descargada entera. Desde ese momento, **anterior** vuelve a empezar la
+canción pasados sus 3 primeros segundos. Los botones a los lados de los controles
 activan el aleatorio y cambian la repetición (no, cola, canción). Toca
 «3 de 24», o pulsa **Y**, para ver la cola: reproduce cualquier canción de
 ella, o pulsa **X** dos veces para quitarla. Una canción suelta va seguida de una radio
 infinita de canciones parecidas; un álbum o una playlist reproduce su propia
 lista, en orden o aleatoria.
+
+La canción que suena aparece marcada en álbumes, playlists y resultados de
+búsqueda. Puedes saltar mientras una canción carga o si ha fallado; con
+conexión, la que falla se salta sola, hasta tres fallos seguidos. Desenchufar
+los auriculares pausa la música.
+
+El botón de aleatorio junto al de descargar una playlist activa el modo
+aleatorio y reproduce una de sus canciones al azar.
+
+Al cerrar la app se guardan la cola, el punto de la canción, el volumen y la
+pestaña: al volver a abrirla los muestra, y **A** sigue desde ahí, en cuanto la descarga llega a ese punto. En **Ajustes
+→ General → Pestaña al abrir** puedes fijar otra pestaña.
 
 ### Letras
 

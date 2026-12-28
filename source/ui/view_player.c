@@ -334,16 +334,60 @@ static void ensure_parsed(void)
 static bool has_controls(void)
 {
 	return info.phase == PLAYER_PHASE_PLAYING ||
-	       info.phase == PLAYER_PHASE_FINISHED;
+	       info.phase == PLAYER_PHASE_FINISHED ||
+	       info.phase == PLAYER_PHASE_RESTORED;
+}
+
+/* Previous and next also answer while a track loads and once it failed:
+ * neither leaves the queue stuck on it. */
+static bool has_skips(void)
+{
+	return has_controls() || info.phase == PLAYER_PHASE_LOADING ||
+	       info.phase == PLAYER_PHASE_FAILED;
+}
+
+/* The failed track's notice, as tall as it always was, taller for a long
+ * explanation. After ensure_parsed. */
+static ui_rect failed_notice_rect(void)
+{
+	ui_rect notice = player_notice_rect();
+	int fitted = login_notice_height(
+		ui_px_ceil(ui_text_width(&failed_body, TXT_CUERPO)),
+		notice.w - 2 * SP_3, ui_line_height(TXT_CUERPO),
+		player_notice_max_h());
+	if (fitted > notice.h)
+		notice.h = fitted;
+	return notice;
+}
+
+/* Its skip buttons show when the notice leaves them room; a long one has
+ * the screen, and the D-pad still skips. */
+static bool failed_skips_fit(void)
+{
+	ui_rect notice = failed_notice_rect();
+	return notice.y + notice.h + SP_1 <=
+	       player_failed_skip_rect(PLAYER_CONTROL_PREV).y;
+}
+
+/* The control under (x, y) where this phase draws it. */
+static int hit_control(int x, int y)
+{
+	if (info.phase != PLAYER_PHASE_FAILED)
+		return player_hit_test(x, y);
+	for (int i = PLAYER_CONTROL_PREV; i <= PLAYER_CONTROL_NEXT; i++)
+		if (i != PLAYER_CONTROL_PLAY && failed_skips_fit() &&
+		    ui_rect_contains(player_failed_skip_rect(i), x, y))
+			return i;
+	return PLAYER_CONTROL_NONE;
 }
 
 static bool control_enabled(int control)
 {
 	switch (control) {
 	case PLAYER_CONTROL_PREV:
-		return has_controls() && info.has_prev;
+		return has_skips() && info.has_prev;
 	case PLAYER_CONTROL_NEXT:
-		return has_controls() && info.has_next;
+		return has_skips() && info.has_next;
 	case PLAYER_CONTROL_SHUFFLE:
 		return has_controls() && info.shuffle_usable;
 	default:
@@ -552,7 +596,7 @@ static player_action handle_touch(u32 down, u32 held, u32 up, bool *owned)
 	if (held & KEY_TOUCH) {
 		touchPosition pos;
 		hidTouchRead(&pos);
-		hit = player_hit_test(pos.px, pos.py);
+		hit = hit_control(pos.px, pos.py);
 		if (hit >= 0 && !control_enabled(hit))
 			hit = -1;
 		if (hit < 0) {
@@ -860,6 +904,22 @@ static void draw_mode(const player_look *look, int control, bool on,
 	ui_fill(player_mark_rect(r), COL_TINTA);
 }
 
+/* Previous and next alone, at `rect`'s place for each. */
+static void draw_skips(const player_look *look, ui_rect (*rect)(int))
+{
+	for (int i = PLAYER_CONTROL_PREV; i <= PLAYER_CONTROL_NEXT; i++) {
+		if (i == PLAYER_CONTROL_PLAY)
+			continue;
+		ui_control_look button = {
+			.pressed = look->control[i],
+			.disabled = !control_enabled(i),
+		};
+		C2D_Image icon = icon_m_image(i == PLAYER_CONTROL_PREV ? ICON_M_PREV
+		                                                      : ICON_M_NEXT);
+		ui_icon_button(rect(i), UI_BUTTON_SECONDARY, button, &icon);
+	}
+}
+
 static void draw_controls(const player_look *look)
 {
 	static const icon_m_id control_icons[] = {
@@ -926,6 +986,7 @@ static void draw_hints(const player_look *look)
 		a_label = look->paused ? &hint_play : &hint_pause;
 		break;
 	case PLAYER_PHASE_FINISHED:
+	case PLAYER_PHASE_RESTORED:
 		a_label = &hint_play;
 		break;
 	case PLAYER_PHASE_FAILED:
@@ -974,15 +1035,10 @@ void view_player_draw_bottom(void)
 		break;
 	case PLAYER_PHASE_FAILED: {
 		C2D_Image icon = icon_image(ICON_ERROR);
-		/* As tall as it always was, taller for a long explanation. */
-		ui_rect notice = player_notice_rect();
-		int fitted = login_notice_height(
-			ui_px_ceil(ui_text_width(&failed_body, TXT_CUERPO)),
-			notice.w - 2 * SP_3, ui_line_height(TXT_CUERPO),
-			player_notice_max_h());
-		if (fitted > notice.h)
-			notice.h = fitted;
-		ui_notice(notice, true, &icon, &failed_title, &failed_body);
+		ui_notice(failed_notice_rect(), true, &icon, &failed_title,
+		          &failed_body);
+		if (failed_skips_fit() && (look.has_prev || look.has_next))
+			draw_skips(&look, player_failed_skip_rect);
 		break;
 	}
 	case PLAYER_PHASE_LOADING: {
@@ -990,8 +1046,10 @@ void view_player_draw_bottom(void)
 		draw_track(&look);
 		int cy = PLAYER_CONTROLS_TOP + BTN_PLAY / 2;
 		ui_loader(SCREEN_BOTTOM_W / 2, cy, look.loader_step);
+		/* Under the skip buttons, not between them. */
+		draw_skips(&look, player_control_rect);
 		ui_text_centered(&stage_text, SCREEN_BOTTOM_W / 2,
-		                 cy + LOADER_BAR_H + SP_4, TXT_CUERPO, COL_TEXTO);
+		                 player_times_cy() + SP_2, TXT_CUERPO, COL_TEXTO);
 		break;
 	}
 	default:

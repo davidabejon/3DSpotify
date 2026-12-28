@@ -1335,11 +1335,15 @@ class BuildTests(unittest.TestCase):
         )
         self.assertIn("next >= 0 && next < count", logic)
         # A finished track hands over to the next one by itself; a failed
-        # one does not.
+        # one only online and not too many in a row.
         pump = app[app.index("static void player_pump(void)"):
                    app.index("static void player_toggle(")]
         self.assertIn("player.phase == PLAYER_PHASE_FINISHED", pump)
-        self.assertNotIn("PLAYER_PHASE_FAILED", pump)
+        self.assertIn("failure_next()", pump)
+        failing = app[app.index("static int failure_next(void)"):
+                      app.index("static void player_resume_tick(void)")]
+        self.assertIn("player_failure_skips(net_online, fail_streak)",
+                      failing)
         # Repeating one track starts it over from memory: nothing is
         # released, so no key nor download is asked for again.
         rewind = app[app.index("static void player_rewind(void)"):

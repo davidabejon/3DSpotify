@@ -28,6 +28,7 @@ typedef struct {
 	char token[1024];
 	char username[128];
 	sp_playlist_info playlist;
+	sp_album album;
 	char radio_uris[QUEUE_RADIO_BATCH][SP_URI_MAX];
 	const char *uris[QUEUE_FEED_MAX];
 	sp_track tracks[QUEUE_FEED_MAX];
@@ -41,8 +42,9 @@ typedef struct {
 
 static feed_job job;
 static Thread worker;
-/* Liked Songs, as the first page of a tag read them: the next pages name
- * theirs from here. Worker only, one load at a time. */
+/* Liked Songs or an album, whose whole list comes at once, as the first page
+ * of a tag read it: the next pages name theirs from here. Worker only, one
+ * load at a time. */
 static char liked_uris[DETAIL_PLAYLIST_MAX][SP_URI_MAX];
 static int liked_count, liked_total;
 static unsigned liked_tag;
@@ -75,7 +77,27 @@ static int load_radio(void)
 	                               job.tracks, job.error, sizeof(job.error));
 }
 
-/* One page of a playlist, or of Liked Songs, named on the same link. */
+/* The whole list of Liked Songs or of an album into liked_uris; how many, or
+ * -1. */
+static int load_whole(http_session *sess)
+{
+	if (strcmp(job.uri, SP_LIKED_URI) == 0)
+		return sp_liked_s(sess, job.token, job.username, liked_uris,
+		                  DETAIL_PLAYLIST_MAX, &liked_total, job.error,
+		                  sizeof(job.error));
+	if (sp_album_metadata(sess, job.token, job.uri, &job.album, job.error,
+	                      sizeof(job.error)) != 0)
+		return -1;
+	int n = job.album.track_count < DETAIL_PLAYLIST_MAX
+	        ? job.album.track_count : DETAIL_PLAYLIST_MAX;
+	memcpy(liked_uris, job.album.track_uris,
+	       (size_t)n * sizeof(liked_uris[0]));
+	liked_total = n;
+	return n;
+}
+
+/* One page of a playlist, of an album or of Liked Songs, named on the same
+ * link. */
 static int load_page(void)
 {
 	http_session *sess = http_session_open(job.host);
@@ -84,11 +106,10 @@ static int load_page(void)
 		return -1;
 	}
 	int n = -1;
-	if (strcmp(job.uri, SP_LIKED_URI) == 0) {
+	if (strcmp(job.uri, SP_LIKED_URI) == 0 ||
+	    strncmp(job.uri, "spotify:album:", 14) == 0) {
 		if (!liked_valid || liked_tag != job.tag) {
-			int got = sp_liked_s(sess, job.token, job.username, liked_uris,
-			                     DETAIL_PLAYLIST_MAX, &liked_total,
-			                     job.error, sizeof(job.error));
+			int got = load_whole(sess);
 			liked_valid = got >= 0;
 			liked_count = got < 0 ? 0 : got;
 			liked_tag = job.tag;
