@@ -4755,6 +4755,9 @@ int main(int argc, char **argv)
 	(void)argc;
 	(void)argv;
 	gfxInitDefault();
+	/* New 3DS: 804 MHz and the L2 cache, which the .cia gets from its
+	 * header and the .3dsx has to ask for. Nothing on an old 3DS. */
+	osSetSpeedupEnable(true);
 	/* Without romfs the logo falls back to the app name as text. */
 	bool romfs_ready = R_SUCCEEDED(romfsInit());
 	/* Without the renderer there is no way to show anything at all. */
@@ -4973,6 +4976,7 @@ done:
 	ui_exit();
 	if (romfs_ready)
 		romfsExit();
+	osSetSpeedupEnable(false);
 	gfxExit();
 	return 0;
 }
