@@ -3603,18 +3603,19 @@ static void test_settings_layout(void)
 	assert(settings_view_top() == TAB_H &&
 	       settings_view_bottom() == hints.y);
 
-	/* The root: its categories are a list's rows, four of them fit. */
+	/* The root: its categories are a list's rows, four of them fit and
+	 * the fifth is a scroll away. */
 	settings_layout root = settings_layout_of(SETTINGS_PAGE_ROOT,
 	                                          SETTINGS_ID_NONE);
-	assert(!root.header && root.count == 4);
-	for (int i = 0; i < root.count; i++) {
+	assert(!root.header && root.count == 5);
+	for (int i = 0; i < 4; i++) {
 		ui_rect r = settings_row_rect(&root, i), l = list_row_rect(i);
 		assert(r.x == l.x && r.y == l.y && r.w == l.w && r.h == l.h);
 		assert(settings_hit_test(&root, r.x, r.y, 0) == i);
 		assert(settings_hit_test(&root, r.x + r.w - 1, r.y + r.h - 1, 0) ==
 		       i);
 	}
-	assert(settings_max_scroll(&root) == 0);
+	assert(settings_max_scroll(&root) == LIST_PITCH);
 	/* No header to tap on the root. */
 	assert(settings_hit_test(&root, 10, TAB_H + SP_1 + 1, 0) == 0);
 
@@ -3658,11 +3659,14 @@ static void test_settings_layout(void)
 	assert(last.y + last.h == 212 && last.y + last.h + SP_1 == hints.y);
 	assert(settings_max_scroll(&four) == 0);
 
-	/* The real pages fit: none scrolls yet. */
+	/* The real pages fit but General, whose fifth row scrolls into
+	 * view. */
 	for (int p = SETTINGS_PAGE_GENERAL; p <= SETTINGS_PAGE_ACCOUNT; p++) {
 		settings_layout l = settings_layout_of((settings_page)p,
 		                                       SETTINGS_ID_NONE);
-		assert(l.header && settings_max_scroll(&l) == 0);
+		assert(l.header);
+		assert((settings_max_scroll(&l) > 0) ==
+		       (p == SETTINGS_PAGE_GENERAL));
 		assert(settings_row_rect(&l, 0).y == 72);
 		assert(settings_hit_test(&l, 10, 40, 0) == SETTINGS_HIT_BACK);
 		/* The name is no target: only the button goes back. */
