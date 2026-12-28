@@ -3629,7 +3629,8 @@ static void test_settings_model(void)
 			       (e[i].kind == SETTINGS_KIND_ACTION &&
 			        e[i].confirm > 0 && e[i].confirm < STR_COUNT));
 			settings_page where = SETTINGS_PAGE_COUNT;
-			assert(settings_find(e[i].id, &where) == &e[i] && where == p);
+			assert(settings_find(e[i].id, &where) == &e[i] &&
+			       where == (settings_page)p);
 			assert(settings_index_of((settings_page)p, e[i].id) == i);
 		}
 	}

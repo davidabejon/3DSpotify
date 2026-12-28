@@ -196,6 +196,10 @@ python -m unittest discover -s tests
 The C tests for search encoding, queue boundaries, and cancellation run when a
 host C compiler is available; otherwise unittest reports them as skipped.
 
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs these tests and the TLS
+tests (`tests/tls3ds_test.c`) on Linux and builds the `.3dsx`, on every pull
+request to `main`.
+
 The artifact is written to
 `source\dist\3ds\3DSpotify\3DSpotify.3dsx`. Copy it to
 `SD:/3ds/3DSpotify/` and launch it from the Homebrew Launcher, or send it
