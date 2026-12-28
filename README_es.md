@@ -166,7 +166,9 @@ grande tarda un rato.
   cuenta que las descargó.
 
 Sin Wi-Fi, o si no se puede llegar a Spotify, la app arranca sin conexión y
-solo reproduce lo descargado. **Reintentar conexión** (Inicio) o
+solo reproduce lo descargado. Lo mismo ocurre si se cae el Wi-Fi con la app
+abierta: la música descargada sigue sonando y la descarga en curso espera a que
+vuelva la conexión. **Reintentar conexión** (Inicio) o
 **Volver a conectar** (Ajustes) vuelven a conectar sin cortar la música.
 
 ### Ajustes

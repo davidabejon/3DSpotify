@@ -4193,7 +4193,7 @@ static void stop_tabs(void)
 	details_stop();
 	queue_feed_stop();
 	home_feed_stop();
-	downloads_stop();
+	downloads_stop_wait();
 	downloads_session = NULL;
 	account_stop();
 	lyrics_feed_stop();

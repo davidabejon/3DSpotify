@@ -872,8 +872,8 @@ class BuildTests(unittest.TestCase):
         # the session, TLS and sockets go (thumbs_wait is the last join).
         stop = body(app, "static void stop_tabs(void)")
         self.assertLess(stop.index("tls_set_abort(true);"),
-                        stop.index("downloads_stop();"))
-        self.assertLess(stop.index("downloads_stop();"),
+                        stop.index("downloads_stop_wait();"))
+        self.assertLess(stop.index("downloads_stop_wait();"),
                         stop.index("thumbs_wait();"))
         # Each frame after the audio, told when the player is busy; and the
         # player waits for the engine before preparing a track.
@@ -901,6 +901,11 @@ class BuildTests(unittest.TestCase):
                       body(engine, "static void job_worker(void *arg)"))
         self.assertIn("secure_clear(token, sizeof(token));",
                       body(engine, "void downloads_stop(void)"))
+        # Losing the connection does not wait for the worker.
+        self.assertNotIn("svcSleepThread",
+                         body(engine, "void downloads_stop(void)"))
+        self.assertNotIn("downloads_stop_wait",
+                         body(app, "static void go_offline("))
         # Its log names tracks and outcomes, never a key or a token.
         for call in re.findall(r"dlog\((.*?)\);", engine, re.S):
             args = re.sub(r'"[^"]*"', '""', call)   # the words, not the text

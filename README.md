@@ -160,7 +160,9 @@ can request, so a large playlist takes a while.
   downloaded them.
 
 Without Wi-Fi, or when Spotify can't be reached, the app starts offline and
-plays only what is downloaded. **Retry connection** (Home) or **Reconnect**
+plays only what is downloaded. It does the same if the Wi-Fi drops while it is
+open: downloaded music keeps playing, and a download in progress waits for the
+connection. **Retry connection** (Home) or **Reconnect**
 (Settings) brings it back online without stopping the music.
 
 ### Settings
