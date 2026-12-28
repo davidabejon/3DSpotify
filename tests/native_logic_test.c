@@ -4114,13 +4114,13 @@ static void test_now_layout(void)
 
 		/* The detail card: the cover centred on the screen's height,
 		 * shadow included on screen, and the text block centred on it. */
-		ui_rect dart = now_detail_art_rect();
+		ui_rect dart = now_detail_art_rect(false);
 		assert(dart.x == art.x && dart.w == art.w && dart.h == art.h);
 		assert(dart.y == SCREEN_H - dart.y - dart.h);
 		assert(on_top_screen(ui_rect_offset(dart, ART_SHADOW_OFF,
 		                                    ART_SHADOW_OFF), SP_3));
 		for (int count = 0; count <= NOW_LINES; count++) {
-			int dy = now_detail_text_dy(title_h, body_h, count);
+			int dy = now_detail_text_dy(title_h, body_h, count, false);
 			int top = now_title_cy(false, title_h) + dy - title_h / 2;
 			int bottom = count ? now_line_cy(false, title_h, body_h, count - 1) +
 			                     dy + body_h / 2
@@ -4219,15 +4219,15 @@ static void test_mini_player_layout(void)
 {
 	/* 5.18: its corner on what it sits by. Over the card, the cover's
 	 * bottom, in the text column: alone and under the strip of kinds. */
-	int art_y = now_detail_art_rect().y;
+	int art_y = now_detail_art_rect(false).y;
 	ui_rect card = now_mini_card_rect(art_y);
 	assert(card.x == 188 && card.y == 160);
 	assert(card.x == now_text_x());
 	assert(card.x + card.w == SCREEN_TOP_W - SP_3);
 	assert(card.y + card.h == art_y + ART_SIZE);
-	ui_rect strip = now_mini_card_rect(RESULTS_CARD_Y);
+	ui_rect strip = now_mini_card_rect(results_card_y(false));
 	assert(strip.x == 188 && strip.y == 176);
-	assert(strip.y + strip.h == RESULTS_CARD_Y + ART_SIZE);
+	assert(strip.y + strip.h == results_card_y(false) + ART_SIZE);
 	/* Under the manager's card, on its panel's edges. */
 	ui_rect panel = now_mini_panel_rect();
 	assert(panel.x == 184 && panel.y == 184);
@@ -4242,15 +4242,15 @@ static void test_mini_player_layout(void)
 	 * line starts on it, with or without the strip. */
 	assert(now_title_cy(false, 23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
 	       art_y);
-	assert(now_detail_text_dy_top_at(RESULTS_CARD_Y) -
-	       now_detail_text_dy_top_at(art_y) == RESULTS_CARD_Y - art_y);
+	assert(now_detail_text_dy_top_at(results_card_y(false)) -
+	       now_detail_text_dy_top_at(art_y) == results_card_y(false) - art_y);
 	/* Clear of the mini player, e2 above it, with the nominal 23/15/14:
 	 * four lines, alone and under the strip; the artist with listeners
 	 * and the shorter biography. Without the mini player, five lines of
 	 * biography still end beside the cover. */
 	assert(detail_block_bottom(art_y, 23, 15, NOW_LINES, 14, 0) <=
 	       now_mini_clear_bottom(card));
-	assert(detail_block_bottom(RESULTS_CARD_Y, 23, 15, NOW_LINES, 14, 0) <=
+	assert(detail_block_bottom(results_card_y(false), 23, 15, NOW_LINES, 14, 0) <=
 	       now_mini_clear_bottom(strip));
 	assert(now_detail_bio_lines(true) == ARTIST_BIO_LINES - 1);
 	assert(now_detail_bio_lines(false) == ARTIST_BIO_LINES);
@@ -5031,18 +5031,18 @@ static void test_status_layout(void)
 	assert(panel.y == 16 && panel.y + panel.h == 176);
 
 	/* Shown: the card 12 px lower and ending at 228 with its handle. */
-	assert(top_card_y(true) == STATUS_H + SP_1 && top_card_y(true) == 24);
+	assert(top_card_y(true) == STATUS_H + SP_2 && top_card_y(true) == 28);
 	art = now_art_rect(true);
-	assert(art.x == 12 && art.y == 24 && art.y + art.h == 184);
-	assert(now_times_top(true) == 200);
+	assert(art.x == 12 && art.y == 28 && art.y + art.h == 188);
+	assert(now_times_top(true) == 204);
 	prog = now_progress_rect(true, meta_h);
-	assert(prog.y == 217 && prog.y + prog.h == 225);
+	assert(prog.y == 221 && prog.y + prog.h == 229);
 	int handle_top = prog.y + prog.h / 2 - HANDLE_H / 2;
-	assert(handle_top == 214 && handle_top + HANDLE_H == 228);
+	assert(handle_top == 218 && handle_top + HANDLE_H == 232);
 	assert(handle_top >= now_times_top(true) + meta_h);
 	assert(now_title_cy(true, title_h) - title_h / 2 >= 24);
 	assert(now_artist_cy(true, title_h, body_h) -
-	       now_artist_cy(false, title_h, body_h) == 12);
+	       now_artist_cy(false, title_h, body_h) == 16);
 
 	/* The big cover: 200 px, e2 under the bar and e3 above the bottom. */
 	big = now_big_art_rect(true);
@@ -5052,18 +5052,19 @@ static void test_status_layout(void)
 	assert(on_top_screen(ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF),
 	                     0));
 
-	/* The account: card 24..88, credits 104..176 in rows of 18, the rule
-	 * and the notice where they were. */
+	/* The account: card 28..92, credits 108..180 in rows of 18, the rule
+	 * and the notice 4 px lower, three lines of it still on screen. */
 	card = about_card_rect(true);
-	assert(card.y == 24 && card.y + card.h == 88);
-	assert(about_avatar_rect(true).y == 32);
+	assert(card.y == 28 && card.y + card.h == 92);
+	assert(about_avatar_rect(true).y == 36);
 	assert(about_row_cy(true, 0) - about_row_pitch(true) / 2 + SP_1 / 2 ==
-	       104);
+	       108);
 	for (int i = 1; i < ABOUT_ROWS; i++)
 		assert(about_row_cy(true, i) - about_row_cy(true, i - 1) == 18);
-	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 176);
-	assert(about_rule_rect(true).y == about_rule_rect(false).y);
-	assert(about_notice_y(true) == about_notice_y(false));
+	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 180);
+	assert(about_rule_rect(true).y == about_rule_rect(false).y + 4);
+	assert(about_notice_y(true) == about_notice_y(false) + 4);
+	assert(about_notice_y(true) + 3 * 14 <= SCREEN_H);
 
 	/* Settings and the manager: from 36, as far under the bar as their
 	 * bottom is above the screen's, the description keeping its four lines
@@ -5229,7 +5230,7 @@ static void test_status_logic(void)
 	/* The bar's icons draw within rows 3..12 of their box: y 5..14, 5 px
 	 * under the top and 4 over the line (gen_icons.py). */
 	assert(STATUS_ICON_Y + 3 == 5 && STATUS_LINE_Y - (STATUS_ICON_Y + 13) == 4);
-	assert(STATUS_LINE_Y + OUTLINE_W + SP_1 == top_card_y(true));
+	assert(STATUS_LINE_Y + OUTLINE_W + SP_2 == top_card_y(true));
 
 	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
 	 * through whatever the strength; connected, its arcs, one at least
@@ -6652,15 +6653,20 @@ static void test_results_strip(void)
 
 	/* The strip and the card's cover below it, e2 apart, centred
 	 * together on the top screen: 24 px above, 24 below. */
-	assert(RESULTS_STRIP_Y == 24 && RESULTS_CARD_Y == 56);
-	assert(RESULTS_CARD_Y - (RESULTS_STRIP_Y + RESULTS_STRIP_H) == SP_2);
-	assert(SCREEN_H - (RESULTS_CARD_Y + ART_SIZE) == RESULTS_STRIP_Y);
+	assert(results_strip_y(false) == 24 && results_card_y(false) == 56);
+	assert(results_card_y(false) - (results_strip_y(false) + RESULTS_STRIP_H) == SP_2);
+	assert(SCREEN_H - (results_card_y(false) + ART_SIZE) == results_strip_y(false));
+	/* Under the status bar: equal gaps from it and to the bottom. */
+	assert(results_strip_y(true) - STATUS_H ==
+	       SCREEN_H - (results_card_y(true) + ART_SIZE));
+	ui_rect under = now_detail_art_rect(true);
+	assert(under.y - STATUS_H == SCREEN_H - under.y - under.h);
 	/* The card's text follows its cover down. */
-	ui_rect at = now_detail_art_rect_at(RESULTS_CARD_Y);
-	assert(at.y == RESULTS_CARD_Y && at.x == now_detail_art_rect().x);
-	assert(now_detail_text_dy_at(23, 15, 2, RESULTS_CARD_Y) -
-	       now_detail_text_dy(23, 15, 2) ==
-	       RESULTS_CARD_Y - now_detail_art_rect().y);
+	ui_rect at = now_detail_art_rect_at(results_card_y(false));
+	assert(at.y == results_card_y(false) && at.x == now_detail_art_rect(false).x);
+	assert(now_detail_text_dy_at(23, 15, 2, results_card_y(false)) -
+	       now_detail_text_dy(23, 15, 2, false) ==
+	       results_card_y(false) - now_detail_art_rect(false).y);
 
 	/* Only on Search, with the list on screen and no detail over it. */
 	assert(top_shows_strip(TAB_SEARCH, false, true));

@@ -163,8 +163,14 @@ static ui_rect mini_rect(top_mode mode)
 	if (mode == TOP_DOWNLOADS || mode == TOP_SETTINGS ||
 	    mode == TOP_UPDATES)
 		return now_mini_panel_rect();
-	return now_mini_card_rect(strip_on ? RESULTS_CARD_Y
-	                                   : now_detail_art_rect().y);
+	return now_mini_card_rect(strip_on ? results_card_y(bar_on)
+	                                   : now_detail_art_rect(bar_on).y);
+}
+
+/* The logo's centre, under the status bar when it shows. */
+static int logo_cy(void)
+{
+	return top_center_y(bar_on, 0);
 }
 
 void top_draw(app_tab tab, artwork_state *art)
@@ -181,14 +187,14 @@ void top_draw(app_tab tab, artwork_state *art)
 		break;
 	case TOP_DETAIL:
 		/* Under the strip, the two centred together (5.17). */
-		top_detail_draw(detail, detail_art, strip_on ? RESULTS_CARD_Y : -1);
+		top_detail_draw(detail, detail_art, strip_on ? results_card_y(bar_on) : -1);
 		break;
 	case TOP_ABOUT:
 		if (account) {
 			top_about_draw(account, account_art, bar_on);
 			break;
 		}
-		logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);
+		logo_draw_centered(SCREEN_TOP_W / 2, logo_cy());
 		break;
 	case TOP_DOWNLOADS:
 		view_downloads_draw_top(mini, bar_on);
@@ -200,12 +206,12 @@ void top_draw(app_tab tab, artwork_state *art)
 		top_update_draw(mini, bar_on);
 		break;
 	default:
-		logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);
+		logo_draw_centered(SCREEN_TOP_W / 2, logo_cy());
 		break;
 	}
 	/* Above the card, which starts lower down. */
 	if (strip_on)
-		top_strip_draw(&strip);
+		top_strip_draw(&strip, bar_on);
 	drawn_strip_on = strip_on;
 	/* In its corner, clear of the rest. While the track's download is at
 	 * 0%, the spinner turns in it, in place of its icon. */

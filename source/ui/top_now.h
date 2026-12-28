@@ -51,8 +51,7 @@ void top_now_draw_card(artwork_state *art, bool bar);
  * whole string, not fitted). `meta`, centred only (NULL, 0 for none): up
  * to ARTIST_BIO_LINES t_meta lines SP_2 under the rest, already wrapped
  * to now_text_w(), which never roll; a centred block is centred with
- * them. `bar`, not centred only: the status bar shows above
- * (status_layout.h). */
+ * them. `bar`: the status bar shows above (status_layout.h). */
 void top_now_draw_header(artwork_state *art, bool centred, bool top,
                          int art_y, bool bar,
                          const C2D_Text *title, const C2D_Text *const *lines,

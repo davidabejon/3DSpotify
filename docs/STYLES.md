@@ -150,7 +150,7 @@ Fuente del sistema (`C2D_FontLoadSystem` o fuente por defecto de citro2d) para t
 | Inferior  | 320×240  | Interacción  |
 
 - Zona de estado: con la barra de estado visible (§5.22, por defecto), la banda y 0..20 de la
-  superior es suya y el contenido de cada vista empieza en y ≥ 24 (`STATUS_H + e1`). Oculta
+  superior es suya y el contenido de cada vista empieza en y ≥ 28 (`STATUS_H + e2`); lo que va centrado en la altura se centra en y 20..240. Oculta
   desde Ajustes, la superior queda píxel a píxel como sin ella. Las medidas de cada vista con
   barra van junto a las de siempre (§7.5, §7.8, §7.12, §7.13).
 
@@ -537,10 +537,12 @@ La fila de lista (§5.3) en compacto, de una sola línea, para rejillas de 1, 2 
  └──────────────────────────────────────┘
 ```
 
+- Con la barra de estado (§5.22) el bloque se centra bajo ella: franja en y 34..58,
+  portada en y 66..226, 14 px libres arriba y abajo.
 - Franja de x 12 a 388 (`e3` de margen) y 24 px de alto (`RESULTS_STRIP_H` = `e6`). Con
   ella, la ficha de §7.12 baja: franja, `e2` y portada (24 + 8 + 160 = 192 px) van
-  centradas juntas en la altura, con 24 px arriba y abajo. Franja en y 24..48
-  (`RESULTS_STRIP_Y`), portada en y 56..216 (`RESULTS_CARD_Y`), y el texto de la ficha
+  centradas juntas en la altura, con 24 px arriba y abajo sin barra de estado: franja en y 24..48
+  (`results_strip_y`), portada en y 56..216 (`results_card_y`), y el texto de la ficha
   centrado junto a la portada, como siempre (alineado arriba con el mini reproductor,
   §5.18).
 - **No es un control:** en la pantalla superior no hay táctil, y el tipo se cambia en la
@@ -1151,8 +1153,8 @@ Error:
   centrada, a `e3` arriba y abajo. El título, el artista o el álbum que no caben en la
   columna de la ficha ruedan (§5.15). Con la superior ocupada por otra cosa (un detalle, una
   vista previa), el mini reproductor (§5.18) sigue diciendo qué suena.
-- Con la barra de estado (§5.22) la ficha baja 12 px: carátula 24..184, tiempos 200..214,
-  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo. La carátula grande pasa
+- Con la barra de estado (§5.22) la ficha baja 16 px: carátula 28..188, tiempos 204..218,
+  barra de progreso 221..229 (tirador 218..232), 8 px libres arriba y abajo. La carátula grande pasa
   a 200×200 en (100, 28) (`ART_BIG_BAR`): `e2` bajo la barra y `e3` abajo. Sin barra, lo
   de siempre.
 - Inferior, bajo la barra de pestañas: título `t_cabeza` · `texto` con la posición en la cola
@@ -1473,8 +1475,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   - Sin mini reproductor (§5.18), suene algo o no: los créditos llegan hasta x 384 y el
     aviso de marca, que `NOTICE` exige mantener visible, ocupa todo el ancho desde y 188;
     no queda una esquina libre de 40 px sin rehacerlos.
-  - Con la barra de estado (§5.22): cuenta 24..88 y créditos 104..176 en filas de 18 px; la
-    regla (180) y el aviso de marca (188..) no se mueven.
+  - Con la barra de estado (§5.22): cuenta 28..92 y créditos 108..180 en filas de 18 px; la
+    regla (184) y el aviso de marca (192..) bajan 4 px.
 - Superior en una página o un selector: un panel que dice dónde se está y qué hace la fila
   en foco, sobre el fondo y con las medidas de la ficha del gestor (§7.13), mini
   reproductor incluido (`settings_top_layout.h`). En el gestor, su propia ficha.
@@ -1749,10 +1751,10 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   idioma, encima del texto, a `e3` del borde y `e2` sobre él, la línea «Texto solo
   disponible en inglés» en `t_meta` · `texto_2`, que no se desplaza.
   Sin mini reproductor (§5.18), suene algo o no: es una página para leer y la ocupa
-  entera. Con la barra de estado (§5.22), empieza en y 24 en lugar de `e3`, con una línea
+  entera. Con la barra de estado (§5.22), empieza en y 28 en lugar de `e3`, con una línea
   menos a la vista.
-- La ficha de detalle (y bajo la franja de tipos, §5.17) es la misma con barra y sin ella:
-  la carátula va en y 40 (56 bajo la franja, que queda a `e1` de la barra).
+- La ficha de detalle (y bajo la franja de tipos, §5.17) se centra bajo la barra: la
+  carátula va en y 50 en lugar de 40 (66 en lugar de 56 bajo la franja).
   - Playlist: «Playlist» / «11 canciones» o «100 de 312 canciones» (crece con cada
     página). Sin propietario: el
     servicio solo da un id de usuario opaco. Descargada y comprobada (§7.11), una línea
@@ -2080,8 +2082,6 @@ enum {
 	GRID_GAP = SP_1,
 	/* §5.17 franja de tipos, centrada en la altura junto con la ficha */
 	RESULTS_STRIP_H = SP_6,
-	RESULTS_STRIP_Y = (SCREEN_H - (RESULTS_STRIP_H + SP_2 + ART_SIZE)) / 2,
-	RESULTS_CARD_Y = RESULTS_STRIP_Y + RESULTS_STRIP_H + SP_2,
 	RESULTS_BAND_H = 2,
 };
 

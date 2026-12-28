@@ -126,12 +126,9 @@ enum {
 	SPINNER_MINI_GAP = 2,  /* §5.18 separación 2 px; 3·4 + 2·2 = 16 px = ICON_S */
 	TAB_LIFT_ACTIVE = 2,  /* §5.12 pestaña activa: el borde inferior sube 2 px */
 	TAB_LIFT_PRESSED = 4, /* §5.12 pestaña pulsada: sube 4 px */
-	/* §5.17 franja de tipos: con la portada de la ficha debajo, a e2,
-	 * el bloque (24 + 8 + 160 = 192 px) va centrado en la altura:
-	 * franja en y 24..48, portada en y 56..216. */
+	/* §5.17 franja de tipos, con la portada de la ficha a e2 debajo
+	 * (results_strip_y, now_layout.h). */
 	RESULTS_STRIP_H = SP_6,
-	RESULTS_STRIP_Y = (SCREEN_H - (RESULTS_STRIP_H + SP_2 + ART_SIZE)) / 2,
-	RESULTS_CARD_Y = RESULTS_STRIP_Y + RESULTS_STRIP_H + SP_2,
 	RESULTS_BAND_H = 2,   /* §5.17 banda inferior del segmento activo */
 };
 

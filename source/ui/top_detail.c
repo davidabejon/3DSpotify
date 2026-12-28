@@ -580,7 +580,7 @@ void top_detail_draw(const detail_doc *doc, artwork_state *art, int art_y)
 	const C2D_Text *bio[ARTIST_BIO_LINES];
 	for (int i = 0; i < bio_count; i++)
 		bio[i] = &bio_texts[i];
-	top_now_draw_header(art, true, mini, art_y, false, &texts[0], lines,
+	top_now_draw_header(art, true, mini, art_y, bar, &texts[0], lines,
 	                    line_count, drawn_rolls, placeholder(doc), bio,
 	                    bio_count);
 	drawn_valid = true;

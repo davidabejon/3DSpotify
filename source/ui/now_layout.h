@@ -14,9 +14,10 @@
  * Big cover: 216 x 216 at (92, 12), e3 above and below.
  *
  * With the status bar (`bar`, status_layout.h, STYLES.md 5.22) the card
- * moves down 12 px (cover 24..184, times 200..214, progress 217..225, its
- * handle 214..228) and the big cover is 200 x 200 at (100, 28). The
- * detail card and the mini player are the same either way.
+ * moves down 16 px (cover 28..188, times 204..218, progress 221..229, its
+ * handle 218..232), the big cover is 200 x 200 at (100, 28) and the detail
+ * card is centred under the bar, 10 px lower. The mini player follows the
+ * card.
  *
  * Mini player (STYLES.md 5.18), 200 x 40, in the bottom right corner
  * while the top screen shows something else, its corner on what it sits
@@ -83,7 +84,7 @@ static inline int now_album_cy(bool bar, int title_h, int body_h)
  * edge, leaving the bottom corner to it. The text is laid out as on the
  * card, moved down by now_detail_text_dy or now_detail_text_dy_top_at.
  * Under the strip of kinds (STYLES.md 5.17) the cover goes lower instead,
- * at RESULTS_CARD_Y, so the strip and the card are centred together: the
+ * at results_card_y, so the strip and the card are centred together: the
  * _at forms take the cover's top. */
 static inline ui_rect now_detail_art_rect_at(int y)
 {
@@ -91,9 +92,21 @@ static inline ui_rect now_detail_art_rect_at(int y)
 	return r;
 }
 
-static inline ui_rect now_detail_art_rect(void)
+static inline ui_rect now_detail_art_rect(bool bar)
 {
-	return now_detail_art_rect_at((SCREEN_H - ART_SIZE) / 2);
+	return now_detail_art_rect_at(top_center_y(bar, ART_SIZE));
+}
+
+/* The strip of kinds and the card's cover SP_2 under it, centred
+ * together. */
+static inline int results_strip_y(bool bar)
+{
+	return top_center_y(bar, RESULTS_STRIP_H + SP_2 + ART_SIZE);
+}
+
+static inline int results_card_y(bool bar)
+{
+	return results_strip_y(bar) + RESULTS_STRIP_H + SP_2;
 }
 
 /* Lines of a detail card's paragraph, t_meta, under its t_cuerpo lines:
@@ -144,10 +157,11 @@ static inline int now_detail_text_dy_at(int title_h, int body_h, int count,
 	return now_detail_text_dy_meta_at(title_h, body_h, count, 0, 0, art_y);
 }
 
-static inline int now_detail_text_dy(int title_h, int body_h, int count)
+static inline int now_detail_text_dy(int title_h, int body_h, int count,
+                                     bool bar)
 {
 	return now_detail_text_dy_at(title_h, body_h, count,
-	                             now_detail_art_rect().y);
+	                             now_detail_art_rect(bar).y);
 }
 
 /* Over the mini player: how far the card's text moves down so the top of

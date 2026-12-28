@@ -248,8 +248,8 @@ void top_now_draw_header(artwork_state *art, bool centred, bool top,
 	if (meta_count > ARTIST_BIO_LINES)
 		meta_count = ARTIST_BIO_LINES;
 	if (art_y < 0)
-		art_y = now_detail_art_rect().y;
-	/* The detail card is the same with the status bar or without. */
+		art_y = now_detail_art_rect(bar).y;
+	/* The bar only moves the detail card's cover, and the text with it. */
 	if (centred)
 		bar = false;
 	/* The detail card's text is centred on the cover, or hangs from its

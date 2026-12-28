@@ -489,7 +489,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("top_set_results(top_shows_strip(active_tab,", frame)
         top = (root / "ui" / "top.c").read_text(encoding="utf-8")
         self.assertIn("top_strip_dirty(&strip)", top)
-        self.assertIn("top_strip_draw(&strip)", top)
+        self.assertIn("top_strip_draw(&strip, bar_on)", top)
         # One delay for every preview's picture.
         theme = (root / "ui" / "theme.h").read_text(encoding="utf-8")
         self.assertIn("PREVIEW_DELAY = 18", theme)
@@ -1555,7 +1555,7 @@ class BuildTests(unittest.TestCase):
         start = top.index("static ui_rect mini_rect(")
         place = top[start:top.index("\n}\n", start)]
         for call in ("now_mini_panel_rect()",
-                     "now_mini_card_rect(strip_on ? RESULTS_CARD_Y"):
+                     "now_mini_card_rect(strip_on ? results_card_y(bar_on)"):
             self.assertIn(call, place)
         # The download spinner turns in it, in place of its icon, and at
         # the centre only where it does not show.
@@ -1579,7 +1579,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("top ? now_detail_text_dy_top_at(art_y)", top_now)
         self.assertIn("now_detail_text_dy_meta_at(", top_now)
         card = (ui_dir / "top_detail.c").read_text(encoding="utf-8")
-        self.assertIn("top_now_draw_header(art, true, mini, art_y,", card)
+        self.assertIn("top_now_draw_header(art, true, mini, art_y, bar,", card)
         self.assertIn("now_detail_bio_lines(mini)", card)
         self.assertIn("mini != parsed_mini", card)
         self.assertIn("top_detail_set_mini(top_shows_mini(TOP_DETAIL, phase, "
