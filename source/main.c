@@ -178,6 +178,7 @@ static artwork_state cover_art;
  * so going back to the same detail costs no download. */
 static artwork_state detail_art;
 static char detail_art_url[80];
+static char detail_art_small[80];
 /* The account signed in and its picture, for the Settings top screen
  * (account_start). */
 static about_account account;
@@ -1847,11 +1848,19 @@ static const detail_doc *top_detail_sync(void)
 	else if (active_view == VIEW_TABS && active_tab == TAB_SEARCH)
 		/* The focused result's card, under the strip of kinds. */
 		doc = view_results_preview();
-	if (doc && strcmp(doc->art, detail_art_url) != 0) {
-		snprintf(detail_art_url, sizeof(detail_art_url), "%s", doc->art);
-		artwork_request(&detail_art, detail_art_url);
+	/* The thumbnail's URL counts too: a card whose cover is not asked for
+	 * yet (art empty) would keep showing the last row's. */
+	bool cover = doc && strcmp(doc->art, detail_art_url) != 0;
+	if (cover || (doc && strcmp(doc->art_small, detail_art_small) != 0)) {
+		if (cover) {
+			snprintf(detail_art_url, sizeof(detail_art_url), "%s",
+			         doc->art);
+			artwork_request(&detail_art, detail_art_url);
+		}
+		snprintf(detail_art_small, sizeof(detail_art_small), "%s",
+		         doc->art_small);
 		/* The list's thumbnail of it, scaled up, until it comes. */
-		artwork_set_preview(&detail_art, doc->art_small);
+		artwork_set_preview(&detail_art, detail_art_small);
 	}
 	return doc;
 }

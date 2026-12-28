@@ -1289,6 +1289,9 @@ class BuildTests(unittest.TestCase):
             encoding="utf-8")
         # X is asked twice.
         self.assertIn("armed == track", view)
+        # The top screen's picture follows the focus even before the full
+        # cover is asked for: the thumbnail's URL counts as a change.
+        self.assertIn("strcmp(doc->art_small, detail_art_small)", app)
 
     def test_native_queue_boundaries_and_cleanup_order_are_explicit(self):
         app = (build.ROOT / "main.c").read_text(

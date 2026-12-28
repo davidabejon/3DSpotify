@@ -420,7 +420,7 @@ static bool handle_back(u32 down, u32 held, u32 up)
 	return back_touch.target >= 0 || event != TOUCH_NONE;
 }
 
-queue_view_action view_queue_update(u32 down)
+static queue_view_action handle_input(u32 down)
 {
 	u32 held = hidKeysHeld();
 	u32 up = hidKeysUp();
@@ -439,7 +439,6 @@ queue_view_action view_queue_update(u32 down)
 		press_end(&press_glyph[GLYPH_X]);
 	/* Uploads happen here, on the main thread, never while drawing. */
 	track_list_thumbs_frame(&list);
-	follow_preview();
 
 	if (pending != QUEUE_VIEW_NONE) {
 		if (!press_shown(pending_press))
@@ -492,6 +491,14 @@ queue_view_action view_queue_update(u32 down)
 		return QUEUE_VIEW_LANGUAGE;
 	}
 	return QUEUE_VIEW_NONE;
+}
+
+queue_view_action view_queue_update(u32 down)
+{
+	queue_view_action action = handle_input(down);
+	/* After the input: the card follows the focus in the same frame. */
+	follow_preview();
+	return action;
 }
 
 void view_queue_notice(str_id text, bool ok)

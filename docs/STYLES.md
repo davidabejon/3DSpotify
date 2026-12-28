@@ -1076,7 +1076,8 @@ Error:
   como vista previa, igual que hace «Inicio» con sus teselas; las dos juntas, centradas en
   la altura (§5.17). La ficha cambia con el foco; su
   imagen grande se pide cuando el foco lleva `PREVIEW_DELAY` (18) frames quieto (antes, si ya
-  está en la caché), y mientras llega se ve la miniatura escalada. Si suena algo, el mini
+  está en la caché), y mientras llega se ve la miniatura escalada: la de la fila en foco desde el
+  primer frame, o el hueco de sustitución si aún no la hay, nunca la carátula de otra fila. Si suena algo, el mini
   reproductor (§5.18) va en la esquina inferior derecha.
 - Superior en los demás estados (buscando, vacío, error, antes de buscar): la de cualquier
   pestaña (el logotipo, o la ficha de lo que suena). Con un detalle abierto, su ficha, sin
@@ -1997,7 +1998,8 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
 - Superior: con el foco en la pista que suena, su ficha de reproducción (§7.5: carátula,
   título, artista, álbum, tiempos y barra de progreso), sin mini reproductor; en las demás,
   la ficha de la pista en foco (§7.12), como la de los resultados (§7.4): la imagen grande se
-  pide cuando el foco lleva quieto un momento.
+  pide cuando el foco lleva quieto un momento y, hasta que llega, se ve su miniatura desde el
+  primer frame (o el hueco de sustitución si no la hay).
 - Solo pide frame por pulsación, cambios de la cola o de la pista que suena, miniaturas,
   burbuja e idioma, y cada vez que el nombre que rueda avanza un píxel (§9).
 
