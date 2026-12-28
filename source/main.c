@@ -2963,6 +2963,36 @@ static void play_from_detail(spotify_session *session, app_tab tab)
 	switch_tab(TAB_PLAYER);
 }
 
+/* A playlist's random button: shuffle goes on and one of the songs listed
+ * plays, not the one already playing while there is another. */
+static void play_random(spotify_session *session, app_tab tab)
+{
+	detail_doc *doc = details_top(tab);
+	if (!doc || doc->count <= 0)
+		return;
+	const sp_track *now = player_track();
+	int pick = -1, seen = 0;
+	queue_rng ^= (uint32_t)svcGetSystemTick();
+	for (int i = 0; i < doc->count; i++) {
+		if (doc->rows &&
+		    (doc->rows[i].kind != TRACK_ROW_TRACK || doc->rows[i].off))
+			continue;
+		if (now && strcmp(now->uri, doc->tracks[i].uri) == 0) {
+			if (pick < 0)
+				pick = i;
+			continue;
+		}
+		if (queue_rng_next(&queue_rng) % (uint32_t)++seen == 0)
+			pick = i;
+	}
+	if (pick < 0)
+		return;
+	if (!shuffle_on)
+		toggle_shuffle();
+	doc->selected = pick;
+	play_from_detail(session, tab);
+}
+
 /* The detail of the focused result, on the Search tab's stack: tracks
  * only, the view offers X nowhere else. */
 static void open_result_detail(void)
@@ -3166,6 +3196,9 @@ static void detail_input(spotify_session *session, u32 down)
 	switch (action) {
 	case DETAIL_ACTION_PLAY:
 		play_from_detail(session, active_tab);
+		break;
+	case DETAIL_ACTION_RANDOM:
+		play_random(session, active_tab);
 		break;
 	case DETAIL_ACTION_ARTIST:
 		if (track)

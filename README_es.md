@@ -144,6 +144,9 @@ búsqueda. Puedes saltar mientras una canción carga o si ha fallado; con
 conexión, la que falla se salta sola, hasta tres fallos seguidos. Desenchufar
 los auriculares pausa la música.
 
+El botón de aleatorio junto al de descargar una playlist activa el modo
+aleatorio y reproduce una de sus canciones al azar.
+
 Al cerrar la app se guardan la cola, el punto de la canción, el volumen y la
 pestaña: al volver a abrirla los muestra, y **A** sigue desde ahí, en cuanto la descarga llega a ese punto. En **Ajustes
 → General → Pestaña al abrir** puedes fijar otra pestaña.

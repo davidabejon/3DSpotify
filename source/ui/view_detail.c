@@ -112,6 +112,9 @@ static bool notice_ok;
 /* An album's or playlist's list has its download buttons over it, which
  * the D-pad reaches up from the first row (detail_header_focus). */
 static bool header;
+/* A playlist's: the random button ends the row. */
+static bool header_random;
+static bool dl_parsed_random;
 static bool header_enabled[HEADER_SLOTS];
 static detail_header_slot header_focus = HEADER_NONE;
 /* What the level on screen is (details.h). */
@@ -404,7 +407,8 @@ static int label_width(ui_rect button)
 static void parse_download(const detail_doc *doc)
 {
 	if (same_label(dl_parsed, dl_now) && dl_lang == lang_get() &&
-	    notice_parsed == notice_id && notice_arg_parsed == notice_arg)
+	    notice_parsed == notice_id && notice_arg_parsed == notice_arg &&
+	    dl_parsed_random == header_random)
 		return;
 	C2D_TextBufClear(dl_buf);
 	char label[96];
@@ -412,14 +416,15 @@ static void parse_download(const detail_doc *doc)
 	bool two = header_two();
 	ui_rect left = mode == MODE_TRACK
 	               ? detail_button_rect(DETAIL_BUTTON_DOWNLOAD)
-	               : detail_header_rect(HEADER_LEFT, two, 0);
+	               : detail_header_rect(HEADER_LEFT, two, header_random, 0);
 	ui_parse_fitted(&dl_text, dl_buf, scratch_buf, label, TXT_CUERPO,
 	                label_width(left));
 	C2D_TextOptimize(&dl_text);
 	if (two) {
 		ui_parse_fitted(&dl_right_text, dl_buf, scratch_buf,
 		                tr(STR_DL_REMOVE_SHORT), TXT_CUERPO,
-		                label_width(detail_header_rect(HEADER_RIGHT, true, 0)));
+		                label_width(detail_header_rect(HEADER_RIGHT, true,
+		                                               header_random, 0)));
 		C2D_TextOptimize(&dl_right_text);
 	}
 	if (notice_id != STR_COUNT) {
@@ -435,6 +440,7 @@ static void parse_download(const detail_doc *doc)
 	dl_lang = lang_get();
 	notice_parsed = notice_id;
 	notice_arg_parsed = notice_arg;
+	dl_parsed_random = header_random;
 }
 
 /* The buttons over a list after `next`'s state: which act, and the focus
@@ -554,8 +560,21 @@ static void place_list(const detail_doc *doc)
 	header = mode == MODE_LIST && has_header(doc);
 	if (!header)
 		header_focus = HEADER_NONE;
+	header_random = header && (doc->kind == DETAIL_PLAYLIST ||
+	                           (doc->kind == DETAIL_OFFLINE_COLLECTION &&
+	                            !doc->offline_album));
 	track_list_set_frame(&list, header ? list_frame_led()
 	                                   : list_frame_full());
+}
+
+/* A song of the list can play. */
+static bool has_playable(const detail_doc *doc)
+{
+	for (int i = 0; i < doc->count; i++)
+		if (!doc->rows ||
+		    (doc->rows[i].kind == TRACK_ROW_TRACK && !doc->rows[i].off))
+			return true;
+	return false;
 }
 
 static list_frame skeleton_frame(const detail_doc *doc)
@@ -602,6 +621,8 @@ static detail_action download_action(void)
  * sync that would delete songs asks for a second press too. */
 static detail_action header_action(detail_header_slot slot)
 {
+	if (slot == HEADER_RANDOM)
+		return DETAIL_ACTION_RANDOM;
 	if (dl_now.layout == DL_HEAD_DOWNLOAD)
 		return DETAIL_ACTION_DOWNLOAD_ALL;
 	if (dl_now.layout == DL_HEAD_TWO && slot == HEADER_LEFT) {
@@ -864,6 +885,7 @@ static bool handle_button_touch(u32 down, u32 held, u32 up)
 		else if (header) {
 			detail_header_slot slot = detail_header_hit(pos.px, pos.py,
 			                                            header_two(),
+			                                            header_random,
 			                                            list.scroll,
 			                                            header_enabled);
 			if (slot != HEADER_NONE)
@@ -1058,6 +1080,7 @@ detail_action view_detail_update(detail_doc *doc, u32 down)
 	sync(doc);
 	follow_download(doc, false);
 	follow_sync(doc);
+	header_enabled[HEADER_RANDOM] = header_random && has_playable(doc);
 	parse_download(doc);
 	/* The biography's state is the level's: back to it, it is as left. */
 	bio_open = doc && doc->bio_open;
@@ -1187,7 +1210,7 @@ static void draw_header(const detail_look *look)
 	int scroll = look->list.scroll;
 	if (list_lead_button_rect(scroll).y + TOUCH_MIN <= TAB_H)
 		return;
-	for (int i = 0; i < (two ? HEADER_SLOTS : 1); i++) {
+	for (int i = 0; i < (two ? HEADER_RANDOM : 1); i++) {
 		C2D_Image icon = icon_image(i == HEADER_RIGHT ? ICON_DELETE
 		                                              : download_icon(look));
 		ui_control_look button = {
@@ -1195,8 +1218,19 @@ static void draw_header(const detail_look *look)
 			.focused = look->header_focus == (detail_header_slot)i,
 			.disabled = !look->header_enabled[i],
 		};
-		ui_button(detail_header_rect(i, two, scroll), UI_BUTTON_SECONDARY, button,
+		ui_button(detail_header_rect(i, two, header_random, scroll),
+		          UI_BUTTON_SECONDARY, button,
 		          i == HEADER_RIGHT ? &dl_right_text : &dl_text, &icon);
+	}
+	if (header_random) {
+		C2D_Image icon = icon_image(ICON_SHUFFLE);
+		ui_control_look button = {
+			.pressed = look->header_pressed[HEADER_RANDOM],
+			.focused = look->header_focus == HEADER_RANDOM,
+			.disabled = !look->header_enabled[HEADER_RANDOM],
+		};
+		ui_icon_button(detail_header_rect(HEADER_RANDOM, two, true, scroll),
+		               UI_BUTTON_SECONDARY, button, &icon);
 	}
 }
 

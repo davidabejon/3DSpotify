@@ -1744,6 +1744,12 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
  │ [⟳  Sincronizar (+3 -1)  ] [✕ Borrar] │ 40..72
 ```
 
+  En una playlist (también «Canciones que te gustan», descargada o no) la fila acaba en un
+  botón cuadrado de 32 px con solo el icono de aleatorio (x 280..312): activa el modo
+  aleatorio, si no lo estaba, y reproduce una canción al azar de las listadas (no la que ya
+  suena, si hay otra). Para hacerle sitio, el botón único ocupa x 8..272, y con dos,
+  x 8..168 y 176..272. Los álbumes no lo tienen.
+
   El izquierdo dice, por orden de precedencia:
 
   | Estado | Texto | Icono | A |

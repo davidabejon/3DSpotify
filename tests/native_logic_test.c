@@ -1549,29 +1549,43 @@ static void test_detail_buttons(void)
 
 	/* One button at full width, or two: 8..208 and 216..312, e2 apart. */
 	ui_rect whole = list_lead_button_rect(0);
-	ui_rect one = detail_header_rect(HEADER_LEFT, false, 0);
+	ui_rect one = detail_header_rect(HEADER_LEFT, false, false, 0);
 	assert(one.x == whole.x && one.w == whole.w && one.y == whole.y);
-	ui_rect l = detail_header_rect(HEADER_LEFT, true, 0);
-	ui_rect r = detail_header_rect(HEADER_RIGHT, true, 0);
+	ui_rect l = detail_header_rect(HEADER_LEFT, true, false, 0);
+	ui_rect r = detail_header_rect(HEADER_RIGHT, true, false, 0);
 	assert(l.x == 8 && l.x + l.w == 208 && r.x == 216 && r.x + r.w == 312);
 	assert(l.y == whole.y && r.y == whole.y && l.h == TOUCH_MIN &&
 	       r.h == TOUCH_MIN);
-	assert(detail_header_hit(l.x + 1, l.y + 1, true, 0, both) == HEADER_LEFT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, both) ==
+	assert(detail_header_hit(l.x + 1, l.y + 1, true, false, 0, both) == HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, false, 0, both) ==
 	       HEADER_RIGHT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, left) == HEADER_NONE);
-	assert(detail_header_hit(210, l.y + 1, true, 0, both) == HEADER_NONE);
-	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, left) ==
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, false, 0, left) == HEADER_NONE);
+	assert(detail_header_hit(210, l.y + 1, true, false, 0, both) == HEADER_NONE);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, false, 0, left) ==
 	       HEADER_LEFT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, right) ==
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, false, 0, right) ==
 	       HEADER_NONE);
 	/* They scroll with the rows: 20 px down the list, 20..52, and only
 	 * the part below the tab bar answers; a row further, out of reach. */
-	ui_rect moved = detail_header_rect(HEADER_LEFT, true, 20);
+	ui_rect moved = detail_header_rect(HEADER_LEFT, true, false, 20);
 	assert(moved.y == l.y - 20);
-	assert(detail_header_hit(10, TAB_H + 1, true, 20, both) == HEADER_LEFT);
-	assert(detail_header_hit(10, TAB_H - 1, true, 20, both) == HEADER_NONE);
-	assert(detail_header_hit(10, 10, true, LIST_PITCH, both) == HEADER_NONE);
+	assert(detail_header_hit(10, TAB_H + 1, true, false, 20, both) == HEADER_LEFT);
+	assert(detail_header_hit(10, TAB_H - 1, true, false, 20, both) == HEADER_NONE);
+	assert(detail_header_hit(10, 10, true, false, LIST_PITCH, both) == HEADER_NONE);
+
+	/* A playlist's random button ends the row; delete keeps its width. */
+	const bool three[HEADER_SLOTS] = { true, true, true };
+	ui_rect rnd = detail_header_rect(HEADER_RANDOM, true, true, 0);
+	l = detail_header_rect(HEADER_LEFT, true, true, 0);
+	r = detail_header_rect(HEADER_RIGHT, true, true, 0);
+	assert(rnd.x == 280 && rnd.x + rnd.w == 312 && r.w == 96);
+	assert(l.x == 8 && l.x + l.w == 168 && r.x == 176 && r.x + r.w == 272);
+	one = detail_header_rect(HEADER_LEFT, false, true, 0);
+	assert(one.x == 8 && one.x + one.w == 272);
+	assert(detail_header_hit(rnd.x + 1, rnd.y + 1, false, true, 0, three) ==
+	       HEADER_RANDOM);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 1, 0, three) == HEADER_RANDOM);
+	assert(detail_header_focus(HEADER_RANDOM, 0, -1, 0, three) == HEADER_RIGHT);
 }
 
 /* The list led by an album's or playlist's download buttons: they take

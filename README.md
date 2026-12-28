@@ -135,7 +135,8 @@ Tap "3 of 24", or press **Y**, to see the queue: play any song in it, or press
 followed by an endless radio of similar songs; an album or playlist plays its
 own list, in order or shuffled.
 
-The song playing is marked in albums, playlists and search results. You can
+The shuffle button beside a playlist's download one turns shuffle on and plays
+one of its songs at random. The song playing is marked in albums, playlists and search results. You can
 skip while a song loads or after it fails; online, a failed one is skipped on
 its own, stopping after three failures in a row. Unplugging the headphones
 pauses the music.
