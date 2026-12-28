@@ -68,7 +68,8 @@ queue_view_action view_queue_update(u32 down);
  * returned. */
 int view_queue_track(void);
 
-/* The focused row's card for the top screen (STYLES.md 7.12), or NULL. */
+/* The focused row's card for the top screen (STYLES.md 7.12), or NULL,
+ * which it is on the track playing. */
 const detail_doc *view_queue_preview(void);
 
 /* A bubble over the queue for a moment (view_player_notice). */

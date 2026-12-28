@@ -2486,6 +2486,18 @@ static void test_queue_layout(void)
 	       -1);
 }
 
+static void test_queue_top_screen(void)
+{
+	/* With no card for the focused row (the track playing), the queue
+	 * shows the now playing card in place of the big cover. */
+	top_mode big = top_mode_for(TAB_PLAYER, PLAYER_PHASE_PLAYING, false);
+	assert(big == TOP_ART_BIG);
+	assert(top_mode_in_queue(big, true) == TOP_NOW_CARD);
+	assert(top_mode_in_queue(big, false) == TOP_ART_BIG);
+	assert(top_mode_in_queue(TOP_DETAIL, true) == TOP_DETAIL);
+	assert(top_mode_in_queue(TOP_LOGO, true) == TOP_LOGO);
+}
+
 static void test_queue_drop_known(void)
 {
 	static sp_track queue[2], fresh[5];
@@ -7211,5 +7223,6 @@ int main(void)
 	test_queue_repeat();
 	test_queue_growth_and_removal();
 	test_queue_layout();
+	test_queue_top_screen();
 	return 0;
 }

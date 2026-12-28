@@ -1915,6 +1915,7 @@ static void frame(void)
 			queue_view_sync();
 		top_set(&info);
 		top_set_detail(top_detail_sync(), &detail_art);
+		top_set_queue(queue_showing());
 		results_strip strip;
 		bool listed = view_results_strip(&strip);
 		top_set_results(top_shows_strip(active_tab,

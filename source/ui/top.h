@@ -57,6 +57,9 @@ void top_set_account(const about_account *account, artwork_state *art);
  * tabs. */
 void top_set_settings(top_settings_level level);
 
+/* Whether the queue's page is on screen, once per frame with the tabs. */
+void top_set_queue(bool on);
+
 /* The strip of kinds, once per frame with the tabs: NULL whenever
  * top_shows_strip says no. Copied. */
 void top_set_results(const results_strip *strip);

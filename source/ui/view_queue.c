@@ -180,7 +180,9 @@ static void follow_preview(void)
 
 const detail_doc *view_queue_preview(void)
 {
-	return preview_uri[0] ? &preview : NULL;
+	/* The playing track has no card of its own here: the top screen
+	 * shows what plays. */
+	return preview_uri[0] && list.selected != info.current ? &preview : NULL;
 }
 
 void view_queue_set(const queue_info *next)

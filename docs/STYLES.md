@@ -1994,8 +1994,10 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
   su pista y la fila en el mismo sitio de la pantalla, también durante un arrastre.
 - Navegación como un detalle (§7.9): B o el botón de atrás la cierran, L/R cambian de
   pestaña y al volver sigue abierta. Elegir otra cosa que sonar (una cola nueva) la cierra.
-- Superior: la ficha de la pista en foco (§7.12), como la de los resultados (§7.4): la imagen
-  grande se pide cuando el foco lleva quieto un momento.
+- Superior: con el foco en la pista que suena, su ficha de reproducción (§7.5: carátula,
+  título, artista, álbum, tiempos y barra de progreso), sin mini reproductor; en las demás,
+  la ficha de la pista en foco (§7.12), como la de los resultados (§7.4): la imagen grande se
+  pide cuando el foco lleva quieto un momento.
 - Solo pide frame por pulsación, cambios de la cola o de la pista que suena, miniaturas,
   burbuja e idioma, y cada vez que el nombre que rueda avanza un píxel (§9).
 
