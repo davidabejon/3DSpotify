@@ -351,6 +351,13 @@ static bool control_enabled(int control)
 	}
 }
 
+/* There is a queue to open, whatever became of its track. Idle, what is
+ * left of one belongs to a session that ended. */
+static bool has_queue(void)
+{
+	return info.phase != PLAYER_PHASE_IDLE && info.count > 0;
+}
+
 /* A link answers while the track's text shows, the artist and the album
  * only when the track names them. */
 static bool link_enabled(int link)
@@ -733,7 +740,7 @@ player_action view_player_update(u32 down)
 		/* Its bubble says what came of it, whatever the state. */
 		press_begin(&press_glyph[GLYPH_X]);
 		queue(PLAYER_ACTION_DOWNLOAD, &press_glyph[GLYPH_X]);
-	} else if ((down & KEY_Y) && info.count > 0) {
+	} else if ((down & KEY_Y) && has_queue()) {
 		press_begin(&press_glyph[GLYPH_Y]);
 		queue(PLAYER_ACTION_OPEN_QUEUE, &press_glyph[GLYPH_Y]);
 	}
@@ -935,7 +942,7 @@ static void draw_hints(const player_look *look)
 		hints[n++] = (ui_hint){ &letter_text[GLYPH_X], &hint_save,
 		                        glyph_colors[GLYPH_X],
 		                        look->glyph[GLYPH_X], NULL };
-	if (look->count > 0)
+	if (has_queue())
 		hints[n++] = (ui_hint){ &letter_text[GLYPH_Y], &hint_queue,
 		                        glyph_colors[GLYPH_Y],
 		                        look->glyph[GLYPH_Y], NULL };

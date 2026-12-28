@@ -46,6 +46,7 @@
 #include "view_home.h"
 #include "view_login.h"
 #include "view_player.h"
+#include "view_queue.h"
 #include "view_results.h"
 #include "view_downloads.h"
 #include "view_settings.h"
@@ -157,6 +158,13 @@ static unsigned queue_serial;
 /* After a load failed, or brought nothing, not again before this. */
 static uint64_t queue_retry_at;
 #define QUEUE_RETRY_MS 5000
+/* The queue's page is open on the Playing tab (view_queue.h). */
+static bool queue_open;
+/* What was removed from a radio, which its next batches must not bring
+ * back: the latest ones. */
+#define QUEUE_GONE_MAX 64
+static char queue_gone[QUEUE_GONE_MAX][SP_URI_MAX];
+static int queue_gone_count, queue_gone_next;
 static float playback_volume = 0.7f;
 /* The volume, in whole percent, is kept in the config. The bar changes it
  * every frame while dragged, so it is written once, on leaving, with
@@ -1615,6 +1623,7 @@ static void player_stop(void)
 	download_wait();
 	player.phase = PLAYER_PHASE_IDLE;
 	player.error[0] = '\0';
+	queue_open = false;
 }
 
 /* The track's network steps are running (token, access point, audio key):
@@ -1761,6 +1770,24 @@ static void power_poll(void)
 		aptSetSleepAllowed(!awake);
 }
 
+/* The queue's page is what the screens show. */
+static bool queue_showing(void)
+{
+	return active_view == VIEW_TABS && active_tab == TAB_PLAYER &&
+	       queue_open && !details_active(TAB_PLAYER);
+}
+
+/* The queue as it is now, to its page. */
+static void queue_view_sync(void)
+{
+	view_queue_set(&(queue_info){
+		.tracks = playback_queue,
+		.order = playback_order,
+		.count = playback_queue_count,
+		.current = queue_pos,
+	});
+}
+
 /* The detail on top of the active tab, if any, for the top screen; its
  * image is asked for when it changes. Opening a detail with no image (an
  * album still loading) drops the last one, so no other detail's picture
@@ -1773,6 +1800,9 @@ static const detail_doc *top_detail_sync(void)
 	else if (active_view == VIEW_TABS && active_tab == TAB_HOME)
 		/* The focused tile's card: a preview of what A opens. */
 		doc = view_home_preview();
+	else if (queue_showing())
+		/* The focused track's card, as in the results. */
+		doc = view_queue_preview();
 	else if (active_view == VIEW_TABS && active_tab == TAB_SEARCH)
 		/* The focused result's card, under the strip of kinds. */
 		doc = view_results_preview();
@@ -1840,6 +1870,8 @@ static void frame(void)
 	} else {
 		player_info info = player_snapshot();
 		view_player_set(&info);
+		if (queue_showing())
+			queue_view_sync();
 		top_set(&info);
 		top_set_detail(top_detail_sync(), &detail_art);
 		results_strip strip;
@@ -1867,7 +1899,10 @@ static void frame(void)
 			changed |= view_results_dirty();
 			break;
 		case TAB_PLAYER:
-			changed |= view_player_dirty();
+			if (queue_open)
+				changed |= view_queue_dirty();
+			else
+				changed |= view_player_dirty();
 			break;
 		default:
 			changed |= view_settings_in_manager() ? view_downloads_dirty()
@@ -1901,7 +1936,10 @@ static void frame(void)
 			view_results_draw_bottom();
 			break;
 		case TAB_PLAYER:
-			view_player_draw_bottom();
+			if (queue_open)
+				view_queue_draw_bottom();
+			else
+				view_player_draw_bottom();
 			break;
 		default:
 			if (view_settings_in_manager())
@@ -2341,6 +2379,9 @@ static void queue_play(spotify_session *session, const sp_track *tracks,
 	queue_serial++;
 	queue_retry_at = 0;
 	queue_feed_cancel();
+	/* A new queue starts on the player, with nothing removed from it. */
+	queue_open = false;
+	queue_gone_count = queue_gone_next = 0;
 	queue_rng ^= (uint32_t)svcGetSystemTick();
 	bool shuffled = source != QUEUE_RADIO && shuffle_on;
 	/* A new queue: offline, the search for a downloaded track goes on
@@ -2397,8 +2438,11 @@ static void queue_take(const queue_feed_result *r)
 {
 	int n = r->count;
 	if (queue_source == QUEUE_RADIO)
-		n = queue_drop_known(playback_queue, playback_queue_count, r->tracks,
-		                     n);
+		n = queue_drop_uris(
+			r->tracks,
+			queue_drop_known(playback_queue, playback_queue_count,
+			                 r->tracks, n),
+			queue_gone, queue_gone_count);
 	int room = PLAYBACK_QUEUE_MAX - playback_queue_count;
 	if (n > room)
 		n = room;
@@ -2422,6 +2466,43 @@ static void queue_take(const queue_feed_result *r)
 	} else {
 		queue_seed_back = 0;
 	}
+}
+
+/* A row of the queue's page: that track plays, the queue going on from it.
+ * The one already playing goes on. */
+static void queue_jump(int track)
+{
+	int at = queue_position_of(playback_order, playback_queue_count, track);
+	if (at < 0 || (at == queue_pos &&
+	               (player.phase == PLAYER_PHASE_LOADING ||
+	                player.phase == PLAYER_PHASE_PLAYING)))
+		return;
+	view_results_allow_thumbs(false);
+	player_play(player.session, at);
+}
+
+/* A track leaves the queue. Never the one playing. */
+static void queue_remove(int track)
+{
+	int at = queue_position_of(playback_order, playback_queue_count, track);
+	if (at < 0 || at == queue_pos)
+		return;
+	if (queue_source == QUEUE_RADIO) {
+		snprintf(queue_gone[queue_gone_next], SP_URI_MAX, "%s",
+		         playback_queue[track].uri);
+		queue_gone_next = (queue_gone_next + 1) % QUEUE_GONE_MAX;
+		if (queue_gone_count < QUEUE_GONE_MAX)
+			queue_gone_count++;
+	}
+	queue_order_remove(playback_order, playback_queue_count, at);
+	memmove(playback_queue + track, playback_queue + track + 1,
+	        (size_t)(playback_queue_count - track - 1) *
+	            sizeof(playback_queue[0]));
+	playback_queue_count--;
+	if (at < queue_pos)
+		queue_pos--;
+	if (track < player.index)
+		player.index--;
 }
 
 /* Once per frame: takes what a load brought, and starts the next one the
@@ -2514,8 +2595,10 @@ static void play_from_detail(spotify_session *session, app_tab tab)
 		else
 			queue_play_list(session, doc);
 	}
-	/* The Playing tab shows the player, not a detail left open there; the
-	 * queue is copied, so this may be the document just played. */
+	/* The Playing tab shows the player, not a detail or the queue left
+	 * open there; the queue is copied, so this may be the document just
+	 * played. */
+	queue_open = false;
 	details_clear(TAB_PLAYER);
 	switch_tab(TAB_PLAYER);
 }
@@ -2848,7 +2931,10 @@ static void switch_tab(app_tab tab)
 		view_results_enter();
 		break;
 	case TAB_PLAYER:
-		view_player_enter();
+		if (queue_open)
+			view_queue_enter();
+		else
+			view_player_enter();
 		break;
 	default:
 		if (view_settings_in_manager())
@@ -2911,7 +2997,10 @@ static void tabs_notice(str_id text, bool ok)
 		view_home_notice(text, ok);
 		break;
 	case TAB_PLAYER:
-		view_player_notice(text, ok);
+		if (queue_open)
+			view_queue_notice(text, ok);
+		else
+			view_player_notice(text, ok);
 		break;
 	default:
 		break;
@@ -3587,6 +3676,27 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 			break;
 		}
 		case TAB_PLAYER:
+			if (queue_open) {
+				queue_view_sync();
+				switch (view_queue_update(down)) {
+				case QUEUE_VIEW_PLAY:
+					queue_jump(view_queue_track());
+					break;
+				case QUEUE_VIEW_REMOVE:
+					queue_remove(view_queue_track());
+					break;
+				case QUEUE_VIEW_BACK:
+					queue_open = false;
+					switch_tab(TAB_PLAYER);
+					break;
+				case QUEUE_VIEW_LANGUAGE:
+					switch_language();
+					break;
+				default:
+					break;
+				}
+				break;
+			}
 			switch (view_player_update(down)) {
 			case PLAYER_ACTION_TOGGLE:
 				player_toggle();
@@ -3635,6 +3745,10 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				break;
 			case PLAYER_ACTION_DOWNLOAD:
 				download_playing();
+				break;
+			case PLAYER_ACTION_OPEN_QUEUE:
+				queue_open = true;
+				view_queue_open();
 				break;
 			default:
 				break;
@@ -4485,7 +4599,8 @@ int main(int argc, char **argv)
 	 * Korean and Chinese, in the background while the session starts. */
 	ui_font_start();
 	if (!view_home_init() || !view_results_init() ||
-	    !view_player_init() || !view_settings_init() || !view_login_init() ||
+	    !view_player_init() || !view_queue_init() ||
+	    !view_settings_init() || !view_login_init() ||
 	    !view_detail_init() || !view_downloads_init() || !top_init() ||
 	    !announce_init()) {
 		announce_exit();
@@ -4494,6 +4609,7 @@ int main(int argc, char **argv)
 		view_login_exit();
 		view_settings_exit();
 		view_downloads_exit();
+		view_queue_exit();
 		view_player_exit();
 		view_results_exit();
 		view_home_exit();
@@ -4646,6 +4762,7 @@ done:
 	view_login_exit();
 	view_settings_exit();
 	view_downloads_exit();
+	view_queue_exit();
 	view_player_exit();
 	view_results_exit();
 	view_home_exit();

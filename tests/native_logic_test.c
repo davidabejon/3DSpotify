@@ -2405,6 +2405,63 @@ static void test_queue_repeat(void)
 	assert(playback_next_playable(1, 4, 1, order, second, false) == -1);
 }
 
+static void test_queue_growth_and_removal(void)
+{
+	int order[64], seen[64];
+	uint32_t rng = 7;
+	/* Shuffled, a page slots in among what is left without reordering
+	 * what was already there. */
+	queue_order_start(order, 8, 3, true, &rng);
+	memcpy(seen, order, 8 * sizeof(order[0]));
+	assert(queue_order_append(order, 8, 20, 2, true, &rng) == 28);
+	assert(queue_is_permutation(order, 28));
+	assert(order[0] == seen[0] && order[1] == seen[1] && order[2] == seen[2]);
+	int last = -1;
+	for (int i = 0; i < 8; i++) {
+		int at = queue_position_of(order, 28, seen[i]);
+		assert(at > last);
+		last = at;
+	}
+	/* In order it only grows at the end; shuffled, rows may move. */
+	queue_order_identity(order, 3);
+	memcpy(seen, order, 3 * sizeof(order[0]));
+	assert(queue_order_append(order, 3, 2, 0, false, &rng) == 5);
+	assert(queue_only_grew(seen, 3, order, 5));
+	assert(!queue_only_grew(seen, 3, order, 2));
+	order[1] = 4;
+	order[4] = 1;
+	assert(!queue_only_grew(seen, 3, order, 5));
+
+	/* Removing closes the gap, in the order and in the numbering. */
+	int list[4] = { 2, 0, 3, 1 };
+	assert(queue_order_remove(list, 4, 1) == 0);
+	assert(list[0] == 1 && list[1] == 2 && list[2] == 0);
+	assert(queue_is_permutation(list, 3));
+	assert(queue_order_remove(list, 3, 2) == 0);
+	assert(list[0] == 0 && list[1] == 1);
+	assert(queue_order_remove(list, 2, 2) == -1);
+	assert(queue_order_remove(list, 2, -1) == -1);
+	assert(queue_position_of(list, 2, 5) == -1);
+
+	/* The focus follows its track; a removed one leaves the position. */
+	int now[4] = { 3, 2, 1, 0 };
+	assert(queue_focus_follow(now, 4, 2, 0) == 1);
+	assert(queue_focus_follow(now, 4, -1, 2) == 2);
+	assert(queue_focus_follow(now, 3, -1, 3) == 2);
+	assert(queue_focus_follow(now, 0, -1, 3) == 0);
+
+	/* A radio does not bring back what was removed. */
+	static sp_track fresh[3];
+	static const char gone[2][SP_URI_MAX] = { "spotify:track:b",
+	                                          "spotify:track:z" };
+	snprintf(fresh[0].uri, sizeof(fresh[0].uri), "spotify:track:a");
+	snprintf(fresh[1].uri, sizeof(fresh[1].uri), "spotify:track:b");
+	snprintf(fresh[2].uri, sizeof(fresh[2].uri), "spotify:track:c");
+	assert(queue_drop_uris(fresh, 3, gone, 2) == 2);
+	assert(strcmp(fresh[1].uri, "spotify:track:c") == 0);
+	assert(queue_drop_uris(fresh, 2, gone, 0) == 2);
+}
+
 static void test_queue_drop_known(void)
 {
 	static sp_track queue[2], fresh[5];
@@ -7128,5 +7185,6 @@ int main(void)
 	test_offline_owner();
 	test_playback_next_playable();
 	test_queue_repeat();
+	test_queue_growth_and_removal();
 	return 0;
 }

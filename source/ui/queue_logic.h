@@ -80,17 +80,70 @@ static inline int queue_order_reshuffle(int *order, int count, int pos,
 }
 
 /* `added` tracks were put at the end of a queue that had `count`: they
- * play after the rest, or, shuffled, anywhere after position `pos`.
- * Returns the new count. */
+ * play after the rest, or, shuffled, anywhere after position `pos`. The
+ * tracks already there keep their order among themselves, so the queue on
+ * screen does not jump around as it grows. Returns the new count. */
 static inline int queue_order_append(int *order, int count, int added,
                                      int pos, bool shuffle, uint32_t *rng)
 {
-	for (int i = 0; i < added; i++)
-		order[count + i] = count + i;
-	count += added;
-	if (shuffle && added > 0)
-		queue_shuffle_tail(order, count, pos + 1, rng);
+	int from = pos < 0 ? 0 : pos + 1;
+	for (int i = 0; i < added; i++, count++) {
+		int slot = count;
+		if (shuffle && from < count)
+			slot = from + (int)(queue_rng_next(rng) %
+			                    (uint32_t)(count - from + 1));
+		memmove(order + slot + 1, order + slot,
+		        (size_t)(count - slot) * sizeof(order[0]));
+		order[slot] = count;
+	}
 	return count;
+}
+
+/* The position of track `track` in the order, or -1. */
+static inline int queue_position_of(const int *order, int count, int track)
+{
+	for (int i = 0; i < count; i++)
+		if (order[i] == track)
+			return i;
+	return -1;
+}
+
+/* Takes position `at` out of the order of `count` tracks. Returns the
+ * track it named, which the caller takes out of its array, or -1; the
+ * tracks after that one are renumbered to close the gap. */
+static inline int queue_order_remove(int *order, int count, int at)
+{
+	if (at < 0 || at >= count)
+		return -1;
+	int track = order[at];
+	memmove(order + at, order + at + 1,
+	        (size_t)(count - at - 1) * sizeof(order[0]));
+	for (int i = 0; i < count - 1; i++)
+		if (order[i] > track)
+			order[i]--;
+	return track;
+}
+
+/* Whether the order only grew at its end since it was `seen`: the rows on
+ * screen are all where they were. */
+static inline bool queue_only_grew(const int *seen, int seen_count,
+                                   const int *order, int count)
+{
+	return count >= seen_count &&
+	       memcmp(seen, order, (size_t)seen_count * sizeof(order[0])) == 0;
+}
+
+/* Where the focus goes once the order changed: with its track `anchor`, or,
+ * if that left the queue (-1), the same position, within the list. */
+static inline int queue_focus_follow(const int *order, int count, int anchor,
+                                     int selected)
+{
+	int at = anchor >= 0 ? queue_position_of(order, count, anchor) : -1;
+	if (at >= 0)
+		return at;
+	if (selected >= count)
+		selected = count - 1;
+	return selected < 0 ? 0 : selected;
 }
 
 /* The position `direction` (-1 or +1) steps from `pos`, or -1: the queue
@@ -167,6 +220,26 @@ static inline int queue_drop_known(const sp_track *queue, int count,
 		for (int j = 0; j < kept && !known; j++)
 			known = strcmp(fresh[j].uri, fresh[i].uri) == 0;
 		if (known)
+			continue;
+		if (kept != i)
+			fresh[kept] = fresh[i];
+		kept++;
+	}
+	return kept;
+}
+
+/* Keeps, in their order, the tracks of `fresh` whose URI is not one of the
+ * `gone` (those removed from a radio must not come back). Returns how many
+ * are left. */
+static inline int queue_drop_uris(sp_track *fresh, int n,
+                                  const char gone[][SP_URI_MAX], int count)
+{
+	int kept = 0;
+	for (int i = 0; i < n; i++) {
+		bool found = false;
+		for (int j = 0; j < count && !found; j++)
+			found = strcmp(fresh[i].uri, gone[j]) == 0;
+		if (found)
 			continue;
 		if (kept != i)
 			fresh[kept] = fresh[i];

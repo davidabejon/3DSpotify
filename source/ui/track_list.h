@@ -61,6 +61,7 @@ typedef struct {
 	int pressed;           /* the pressed row, -1 for none */
 	int edge;              /* the focused row's nudge, px */
 	int thumbs;            /* bumped when a thumbnail arrives */
+	int current;           /* the row marked as playing, -1 none */
 	bool active;           /* a header's button shows what it opened */
 } track_list_look;
 
@@ -72,6 +73,11 @@ typedef struct {
 	 * downloads): NULL for one that is. The owner's, like `tracks`. */
 	const track_row *rows;
 	const sp_track *tracks;   /* the owner's; valid while shown */
+	/* Row i is tracks[order[i]] when set (the queue), else tracks[i].
+	 * The owner's too. */
+	const int *order;
+	/* The row that is playing, marked over its cover; -1 none. */
+	int current;
 	int count;
 	int selected;
 	int first;             /* first visible slot: scroll / LIST_PITCH */
@@ -116,6 +122,13 @@ void track_list_set(track_list *l, const sp_track *tracks, int count,
 /* Where the rows go (list_logic.h): before track_list_set, which places
  * the focus in it. A list starts with list_frame_full. */
 void track_list_set_frame(track_list *l, list_frame frame);
+/* Row i shows tracks[order[i]] from the next track_list_set on; NULL for
+ * tracks[i]. */
+void track_list_set_order(track_list *l, const int *order);
+/* The rows changed places or some left (`order` or `tracks` were
+ * rewritten): `count` rows now, `selected` focused. The list moves with the
+ * focus, so that row stays where it was on screen, a drag included. */
+void track_list_resync(track_list *l, int count, int selected);
 /* What each row is (offline_logic.h), after track_list_set, which forgets
  * it: collections and artists draw with a badge and a chevron (a search
  * result's second line says what it is), rows that are

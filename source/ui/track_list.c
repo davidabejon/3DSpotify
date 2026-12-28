@@ -45,6 +45,7 @@ bool track_list_init(track_list *l, track_list_style style)
 	l->stale = true;
 	l->press_index = -1;
 	l->touch.target = -1;
+	l->current = -1;
 	bool ok = true;
 	for (int i = 0; i < TRACK_LIST_WINDOW; i++) {
 		l->buf[i] = C2D_TextBufNew(ROW_GLYPHS);
@@ -90,6 +91,11 @@ void track_list_cancel_touch(track_list *l)
 	list_fling_stop(&l->fling);
 }
 
+static const sp_track *track_at(const track_list *l, int index)
+{
+	return &l->tracks[l->order ? l->order[index] : index];
+}
+
 /* Hands thumbs.c the covers of the window. Keeping ownership, so the
  * rows on screen keep theirs while the window moves. */
 static void offer_window(track_list *l, bool replace)
@@ -101,7 +107,7 @@ static void offer_window(track_list *l, bool replace)
 	if (n < 0)
 		n = 0;
 	for (int i = 0; i < n; i++)
-		urls[i] = l->tracks[l->base + i].art_small;
+		urls[i] = track_at(l, l->base + i)->art_small;
 	if (replace)
 		thumbs_client_replace(&l->thumbs, urls, n);
 	else
@@ -148,6 +154,36 @@ void track_list_set(track_list *l, const sp_track *tracks, int count,
 	l->rows = NULL;
 	l->stale = true;
 	track_list_reset_input(l);
+}
+
+void track_list_set_order(track_list *l, const int *order)
+{
+	l->order = order;
+}
+
+void track_list_resync(track_list *l, int count, int selected)
+{
+	l->count = count < 0 ? 0 : count > TRACK_LIST_MAX ? TRACK_LIST_MAX
+	                                                  : count;
+	selected = list_clamp(selected, l->count);
+	int shift = (selected - l->selected) * LIST_PITCH;
+	l->selected = selected;
+	int max = list_max_scroll_in(l->frame, l->count);
+	l->scroll += shift;
+	l->scroll = l->scroll < 0 ? 0 : l->scroll > max ? max : l->scroll;
+	l->drag.start_scroll += shift;
+	l->first = l->scroll / LIST_PITCH;
+	l->base = list_window_base(l->base, first_row(l), l->count,
+	                           TRACK_LIST_WINDOW);
+	/* The row under a press may be another one now. */
+	press_cancel(&l->press);
+	l->press_index = -1;
+	l->touch.target = -1;
+	l->stale = true;
+	if (l->style == TRACK_LIST_THUMBS) {
+		offer_window(l, true);
+		thumbs_client_window(&l->thumbs, first_row(l) - l->base);
+	}
 }
 
 void track_list_set_button_active(track_list *l, bool on)
@@ -255,7 +291,7 @@ static void parse_row(track_list *l, int index, int width)
 	int w = index % TRACK_LIST_WINDOW;
 	C2D_TextBufClear(l->buf[w]);
 	l->slot_row[w] = index;
-	const sp_track *t = &l->tracks[index];
+	const sp_track *t = track_at(l, index);
 	const track_row *r = row_of(l, index);
 	char text[16];
 	if (is_header(r)) {
@@ -377,6 +413,7 @@ track_list_look track_list_get_look(const track_list *l)
 		.edge = l->edge_frames > 0 ? l->edge_dir * EDGE_SHIFT : 0,
 		.thumbs = l->thumbs.serial,
 		.active = l->button_active,
+		.current = l->current,
 	};
 }
 
@@ -385,7 +422,7 @@ bool track_list_same_look(const track_list_look *a, const track_list_look *b)
 	return a->selected == b->selected && a->first == b->first &&
 	       a->scroll == b->scroll && a->pressed == b->pressed &&
 	       a->edge == b->edge && a->thumbs == b->thumbs &&
-	       a->active == b->active;
+	       a->active == b->active && a->current == b->current;
 }
 
 void track_list_tick(track_list *l)
@@ -625,7 +662,7 @@ static void draw_collection_cover(const track_list *l, ui_rect row, int index,
 	C2D_Image image;
 	bool shown = thumbs_client_image(&l->thumbs, index - l->base, &image);
 	int badge_icon = r->kind == TRACK_ROW_ALBUM ? ICON_ALBUM : ICON_PLAYLIST;
-	bool liked = strcmp(l->tracks[index].uri, SP_LIKED_URI) == 0;
+	bool liked = strcmp(track_at(l, index)->uri, SP_LIKED_URI) == 0;
 	ui_art_or(box, shown ? &image : NULL,
 	          liked ? ICON_HEART
 	                : r->kind == TRACK_ROW_ARTIST ? ICON_USER : ICON_NOTE);
@@ -695,6 +732,17 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 	/* Not on the card (6.1): `texto_off`, never focused. */
 	if (r && r->off)
 		title_ink = meta_ink = COL_TEXTO_OFF;
+	/* 7.17: the track playing, by a badge over its cover and, at rest,
+	 * its title in `lima`. */
+	if (index == look->current) {
+		ui_rect box = list_thumb_rect(row);
+		ui_rect badge = { box.x, box.y + box.h - ICON_S, ICON_S, ICON_S };
+		ui_fill(badge, COL_TINTA);
+		C2D_Image icon = icon_image(ICON_SPEAKER);
+		ui_icon(&icon, badge.x, badge.y, COL_LIMA);
+		if (!focused && !pressed)
+			title_ink = COL_LIMA;
+	}
 
 	/* Rows on screen are always inside the window (list_window_base). */
 	int w = index % TRACK_LIST_WINDOW;
@@ -741,7 +789,7 @@ void track_list_draw(const track_list *l, const track_list_look *look)
 
 void track_list_draw_skeleton(list_frame frame)
 {
-	track_list_look none = { .selected = -1, .pressed = -1 };
+	track_list_look none = { .selected = -1, .pressed = -1, .current = -1 };
 	/* The lead's slots stay for what leads the list. */
 	for (int slot = frame.lead; slot < frame.rows; slot++)
 		draw_row(NULL, list_row_rect_in(frame, slot), -1, &none);

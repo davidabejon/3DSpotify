@@ -1271,6 +1271,25 @@ class BuildTests(unittest.TestCase):
         self.assertIn('"search_results.c"', native)
         self.assertIn('"json3ds.c"', native)
 
+    def test_queue_page_removal_and_growth_stay_safe(self):
+        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        remove = app[app.index("static void queue_remove("):
+                     app.index("static void queue_feed_tick(")]
+        # The track playing stays; a radio remembers what was removed.
+        self.assertIn("at == queue_pos", remove)
+        self.assertIn("queue_gone[", remove)
+        take = app[app.index("static void queue_take("):
+                   app.index("static void queue_jump(")]
+        self.assertIn("queue_drop_uris(", take)
+        # A new queue shows the player, not the old queue's page.
+        play = app[app.index("static void queue_play("):
+                   app.index("static void queue_play_radio(")]
+        self.assertIn("queue_open = false;", play)
+        view = (build.ROOT / "ui" / "view_queue.c").read_text(
+            encoding="utf-8")
+        # X is asked twice.
+        self.assertIn("armed == track", view)
+
     def test_native_queue_boundaries_and_cleanup_order_are_explicit(self):
         app = (build.ROOT / "main.c").read_text(
             encoding="utf-8"
