@@ -2,6 +2,7 @@
 #include "http3ds.h"
 #include "pair3ds.h"
 #include "proto3ds.h"
+#include "tls3ds.h"
 
 #include <3ds.h>
 #include <stdio.h>
@@ -24,6 +25,9 @@
 #define F_ERROR         2
 #define F_CHALLENGES    3
 
+/* The longest a challenge is worked on. */
+#define HASHCASH_LIMIT_MS 20000.0
+
 static const char *login5_error_text(uint64_t code)
 {
 	switch (code) {
@@ -37,6 +41,14 @@ static const char *login5_error_text(uint64_t code)
 	case 8:  return "try again later";
 	default: return "unknown error";
 	}
+}
+
+/* Since `t` was started, without moving its reference. */
+static double since_ms(const TickCounter *t)
+{
+	TickCounter sample = *t;
+	osTickCounterUpdate(&sample);
+	return osTickCounterRead(&sample);
 }
 
 static bool sha1(const uint8_t *data, size_t len, uint8_t out[20])
@@ -106,20 +118,17 @@ static bool solve_hashcash(const uint8_t *ctx, size_t ctxlen,
 		}
 		if (tz >= length) {
 			memcpy(suffix, buf + prefixlen, 16);
-			osTickCounterUpdate(&t);
 			if (tries)
 				*tries = (int)counter;
 			if (ms)
-				*ms = osTickCounterRead(&t);
+				*ms = since_ms(&t);
 			return true;
 		}
-		/* The challenge expires server-side, so give up rather than grind. */
-		if ((counter & 0xFFFF) == 0xFFFF) {
-			osTickCounterUpdate(&t);
-			if (osTickCounterRead(&t) > 20000.0)
-				return false;
-			osTickCounterStart(&t);
-		}
+		/* The challenge expires server-side, so give up rather than grind;
+		 * and at once when the start-up is cancelled (tls_set_abort). */
+		if ((counter & 0x3FF) == 0x3FF &&
+		    (tls_aborting() || since_ms(&t) > HASHCASH_LIMIT_MS))
+			return false;
 	}
 	return false;
 }

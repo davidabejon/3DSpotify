@@ -73,7 +73,10 @@ static struct {
 } g;
 
 /* SOC has no cancellable resolver. Keep at most one outstanding lookup, with
- * owned arguments, and join it before socExit() can tear down the service. */
+ * owned arguments, and join it before socExit() can tear down the service.
+ * Every thread that connects shares this slot, so dns_lock is held for a
+ * whole resolution. 1 is LightLock_Init's unlocked value. */
+static LightLock dns_lock = 1;
 static struct {
 	Thread thread;
 	struct addrinfo *result;
@@ -111,6 +114,16 @@ static double elapsed_ms(TickCounter *t)
 	osTickCounterUpdate(&sample);
 	return osTickCounterRead(&sample);
 }
+
+/* libctru's SOC has no usable SO_RCVTIMEO. Nonblocking sockets ensure that a
+ * readiness notification cannot turn into an unbounded send/recv. */
+static int remaining_ms(TickCounter *t, int timeout_ms)
+{
+	double left = timeout_ms - elapsed_ms(t);
+	return left > 0 ? (int)left : 0;
+}
+
+static volatile bool aborting;
 
 static int trace_poll(const char *host, const char *stage,
                       struct pollfd *p, int timeout_ms)
@@ -218,10 +231,12 @@ fail:
 
 void tls_global_exit(void)
 {
+	LightLock_Lock(&dns_lock);
 	if (dns.thread) {
 		threadJoin(dns.thread, U64_MAX);
 		dns_clear();
 	}
+	LightLock_Unlock(&dns_lock);
 	if (!g.initialized)
 		return;
 	for (int i = 0; i < TLS_TICKET_SLOTS; i++)
@@ -233,16 +248,6 @@ void tls_global_exit(void)
 }
 
 /* ------------------------------------------------------------------ sockets */
-
-/* libctru's SOC has no usable SO_RCVTIMEO. Nonblocking sockets ensure that a
- * readiness notification cannot turn into an unbounded send/recv. */
-static int remaining_ms(TickCounter *t, int timeout_ms)
-{
-	double left = timeout_ms - elapsed_ms(t);
-	return left > 0 ? (int)left : 0;
-}
-
-static volatile bool aborting;
 
 void tls_set_abort(bool on)
 {
@@ -337,24 +342,24 @@ static int bio_recv(void *ctx, unsigned char *buf, size_t len)
 	return n;
 }
 
-static int dial(const char *host, u16 port, int timeout_ms,
-                tls_stats *st, char *err, size_t errlen)
+/* Resolves `host` through the single slot, with dns_lock held. `t` is when
+ * the dial started. A join that times out answers a positive code, which
+ * R_FAILED misses: only 0 means the worker is done with the slot. */
+static struct addrinfo *resolve_locked(const char *host, u16 port,
+                                       TickCounter *t, int timeout_ms,
+                                       tls_stats *st, char *err, size_t errlen)
 {
-	TickCounter t;
-	osTickCounterStart(&t);
-	trace("host=%s port=%u op=dial timeout_ms=%d\n", host, port, timeout_ms);
-
 	if (dns.thread) {
-		if (R_FAILED(threadJoin(dns.thread, 0))) {
+		if (threadJoin(dns.thread, 0) != 0) {
 			snprintf(err, errlen, "DNS resolver still busy after timeout");
-			return -1;
+			return NULL;
 		}
 		dns_clear();
 	}
 	dns.host = strdup(host);
 	if (!dns.host) {
 		snprintf(err, errlen, "out of memory resolving %s", host);
-		return -1;
+		return NULL;
 	}
 	snprintf(dns.service, sizeof(dns.service), "%u", port);
 	dns.thread = threadCreate(dns_worker, NULL, 16 * 1024, 0x30, -2, false);
@@ -362,16 +367,16 @@ static int dial(const char *host, u16 port, int timeout_ms,
 		free(dns.host);
 		dns.host = NULL;
 		snprintf(err, errlen, "could not start DNS resolver");
-		return -1;
+		return NULL;
 	}
 	Result joined = threadJoin(dns.thread,
-	                          (u64)remaining_ms(&t, timeout_ms) * 1000000);
+	                          (u64)remaining_ms(t, timeout_ms) * 1000000);
 	if (st)
-		st->dns_ms = elapsed_ms(&t);
-	if (R_FAILED(joined)) {
+		st->dns_ms = elapsed_ms(t);
+	if (joined != 0) {
 		snprintf(err, errlen, "DNS timeout/wait failed for %s (0x%08lX)",
 		         host, (unsigned long)joined);
-		return -1;
+		return NULL;
 	}
 	struct addrinfo *res = dns.result;
 	dns.result = NULL;
@@ -381,12 +386,45 @@ static int dial(const char *host, u16 port, int timeout_ms,
 		if (res)
 			freeaddrinfo(res);
 		snprintf(err, errlen, "DNS failed for %s (%d)", host, dns_rc);
-		return -1;
+		return NULL;
 	}
+	return res;
+}
+
+/* resolve_locked, waiting for its turn within the dial's own deadline and
+ * only while nothing asks to abort. */
+static struct addrinfo *resolve(const char *host, u16 port, TickCounter *t,
+                                int timeout_ms, tls_stats *st,
+                                char *err, size_t errlen)
+{
+	while (LightLock_TryLock(&dns_lock) != 0) {
+		if (aborting || remaining_ms(t, timeout_ms) == 0) {
+			snprintf(err, errlen, "DNS resolver busy for %s", host);
+			return NULL;
+		}
+		svcSleepThread(10 * 1000000LL);
+	}
+	struct addrinfo *res = resolve_locked(host, port, t, timeout_ms, st,
+	                                      err, errlen);
+	LightLock_Unlock(&dns_lock);
+	return res;
+}
+
+static int dial(const char *host, u16 port, int timeout_ms,
+                tls_stats *st, char *err, size_t errlen)
+{
+	TickCounter t;
+	osTickCounterStart(&t);
+	trace("host=%s port=%u op=dial timeout_ms=%d\n", host, port, timeout_ms);
+
+	struct addrinfo *res = resolve(host, port, &t, timeout_ms, st,
+	                               err, errlen);
+	if (!res)
+		return -1;
 	const struct sockaddr_in *address = (const struct sockaddr_in *)res->ai_addr;
 	const unsigned char *ip = (const unsigned char *)&address->sin_addr;
-	trace("host=%s op=dns rc=%d ip=%u.%u.%u.%u elapsed_ms=%.3f\n",
-	      host, dns_rc, ip[0], ip[1], ip[2], ip[3], elapsed_ms(&t));
+	trace("host=%s op=dns rc=0 ip=%u.%u.%u.%u elapsed_ms=%.3f\n",
+	      host, ip[0], ip[1], ip[2], ip[3], elapsed_ms(&t));
 
 	int fd = socket(AF_INET, SOCK_STREAM, 0);
 	if (fd < 0) {
