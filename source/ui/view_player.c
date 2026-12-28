@@ -27,10 +27,10 @@
 #define SAVE_CONTROL 20
 
 /* The button bar (STYLES.md 5.6). */
-enum { GLYPH_A, GLYPH_B, GLYPH_X, GLYPH_COUNT };
-static const char *const glyph_letters[GLYPH_COUNT] = { "A", "B", "X" };
+enum { GLYPH_A, GLYPH_B, GLYPH_X, GLYPH_Y, GLYPH_COUNT };
+static const char *const glyph_letters[GLYPH_COUNT] = { "A", "B", "X", "Y" };
 static const u32 glyph_colors[GLYPH_COUNT] = { COL_BTN_A, COL_BTN_B,
-                                               COL_BTN_X };
+                                               COL_BTN_X, COL_BTN_Y };
 
 static C2D_TextBuf static_buf, track_buf, time_buf, scratch_buf;
 
@@ -38,10 +38,11 @@ static C2D_Text idle_text, stage_text, finished_text, volume_label;
 static C2D_Text failed_title, failed_body, seek_wait_text;
 static C2D_Text letter_text[GLYPH_COUNT];
 static C2D_Text hint_pause, hint_play, hint_retry, hint_back, hint_save;
+static C2D_Text hint_queue;
 static C2D_Text title_text, artist_text, album_text, queue_text;
 static C2D_Text elapsed_text, duration_text, saved_text;
 static int volume_label_w;
-/* The links' texts (title, artist, album) as parsed: each one's width, the
+/* The links' texts (title, artist, album, queue position) as parsed: each one's width, the
  * room it has, and when their marquees (5.15) started. */
 static int text_w[PLAYER_LINK_COUNT], box_w[PLAYER_LINK_COUNT];
 static u64 parsed_ms;
@@ -104,6 +105,8 @@ typedef struct {
 	int seek;               /* the handle dragged, in thousandths, or -1 */
 	bool seekable;          /* without it the bar has no handle */
 	bool control[PLAYER_CONTROL_COUNT];
+	bool has_prev, has_next, shuffle, shuffle_usable;
+	queue_repeat repeat;
 	bool link[PLAYER_LINK_COUNT];
 	int rolls[PLAYER_LINK_COUNT];   /* -1: a text that fits, or none */
 	bool glyph[GLYPH_COUNT];
@@ -199,10 +202,13 @@ static void parse_fitted(C2D_Text *text, C2D_TextBuf buf, const char *string,
 }
 
 /* A link's text starts at its zone's left edge, where the track's text
- * always was: the zone only makes the touch target TOUCH_MIN high. */
+ * always was: the zone only makes the touch target TOUCH_MIN high. The
+ * queue position keeps to the right margin. */
 static int link_text_x(int link)
 {
-	return player_link_rect(link).x;
+	ui_rect zone = player_link_rect(link);
+	return link == PLAYER_LINK_QUEUE ? zone.x + zone.w - text_w[link]
+	                                 : zone.x;
 }
 
 static int link_text_width(int link)
@@ -233,6 +239,7 @@ static void parse_static(void)
 	parse(&hint_retry, static_buf, tr(STR_HINT_RETRY));
 	parse(&hint_back, static_buf, tr(STR_HINT_BACK));
 	parse(&hint_save, static_buf, tr(STR_HINT_DOWNLOAD));
+	parse(&hint_queue, static_buf, tr(STR_HINT_QUEUE));
 }
 
 /* A link's whole string: one wider than `width` rolls inside it instead of
@@ -253,8 +260,8 @@ static void parse_track(void)
 	char queue[24];
 	snprintf(queue, sizeof(queue), tr(STR_PLAYER_POSITION_FMT),
 	         info.index + 1, info.count);
-	parse(&queue_text, track_buf, queue);
-	int queue_w = ui_px_ceil(ui_text_width(&queue_text, TXT_META));
+	parse_link(PLAYER_LINK_QUEUE, &queue_text, queue, TXT_META,
+	           link_text_width(PLAYER_LINK_QUEUE));
 	const char *name = info.track->name[0] ? info.track->name
 	                                       : tr(STR_UNTITLED);
 	const char *artist = info.track->artist[0] ? info.track->artist
@@ -262,7 +269,7 @@ static void parse_track(void)
 	const char *album = info.track->album[0] ? info.track->album
 	                                         : tr(STR_UNKNOWN_ALBUM);
 	parse_link(PLAYER_LINK_TRACK, &title_text, name, TXT_CABEZA,
-	           link_text_width(PLAYER_LINK_TRACK) - queue_w - SP_2);
+	           link_text_width(PLAYER_LINK_TRACK));
 	parse_link(PLAYER_LINK_ARTIST, &artist_text, artist, TXT_CUERPO,
 	           link_text_width(PLAYER_LINK_ARTIST));
 	parse_link(PLAYER_LINK_ALBUM, &album_text, album, TXT_CUERPO,
@@ -334,9 +341,11 @@ static bool control_enabled(int control)
 {
 	switch (control) {
 	case PLAYER_CONTROL_PREV:
-		return has_controls() && info.index > 0;
+		return has_controls() && info.has_prev;
 	case PLAYER_CONTROL_NEXT:
-		return has_controls() && info.index + 1 < info.count;
+		return has_controls() && info.has_next;
+	case PLAYER_CONTROL_SHUFFLE:
+		return has_controls() && info.shuffle_usable;
 	default:
 		return has_controls();
 	}
@@ -379,6 +388,11 @@ static player_look current_look(void)
 		.serial = info.serial,
 		.index = info.index,
 		.count = info.count,
+		.has_prev = info.has_prev,
+		.has_next = info.has_next,
+		.shuffle = info.shuffle,
+		.shuffle_usable = info.shuffle_usable,
+		.repeat = info.repeat,
 		.stage = info.stage,
 		.paused = info.paused,
 		.elapsed = shown_elapsed(),
@@ -419,7 +433,10 @@ static bool same_look(const player_look *a, const player_look *b)
 	    a->seek != b->seek || a->loader_step != b->loader_step ||
 	    a->bubble != b->bubble || a->saved != b->saved ||
 	    a->saved_pct != b->saved_pct || a->save_pressed != b->save_pressed ||
-	    a->offline != b->offline || a->seekable != b->seekable)
+	    a->offline != b->offline || a->seekable != b->seekable ||
+	    a->has_prev != b->has_prev || a->has_next != b->has_next ||
+	    a->shuffle != b->shuffle ||
+	    a->shuffle_usable != b->shuffle_usable || a->repeat != b->repeat)
 		return false;
 	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++)
 		if (a->control[i] != b->control[i])
@@ -460,6 +477,8 @@ static player_action link_action(int link)
 		return PLAYER_ACTION_OPEN_ARTIST;
 	case PLAYER_LINK_ALBUM:
 		return PLAYER_ACTION_OPEN_ALBUM;
+	case PLAYER_LINK_QUEUE:
+		return PLAYER_ACTION_OPEN_QUEUE;
 	default:
 		return PLAYER_ACTION_OPEN_TRACK;
 	}
@@ -472,15 +491,22 @@ static player_action control_action(int control)
 		return PLAYER_ACTION_PREV;
 	case PLAYER_CONTROL_NEXT:
 		return PLAYER_ACTION_NEXT;
+	case PLAYER_CONTROL_SHUFFLE:
+		return PLAYER_ACTION_SHUFFLE;
+	case PLAYER_CONTROL_REPEAT:
+		return PLAYER_ACTION_REPEAT;
 	default:
 		return PLAYER_ACTION_TOGGLE;
 	}
 }
 
-/* Pausing answers in the same frame (6.8); anything that loads a track
- * takes the screens over, so it waits for the press to be seen. */
+/* Pausing answers in the same frame (6.8), as do shuffle and repeat;
+ * anything that loads a track takes the screens over, so it waits for the
+ * press to be seen. */
 static bool loads_track(player_action action)
 {
+	if (action == PLAYER_ACTION_SHUFFLE || action == PLAYER_ACTION_REPEAT)
+		return false;
 	return action != PLAYER_ACTION_TOGGLE ||
 	       info.phase != PLAYER_PHASE_PLAYING;
 }
@@ -507,6 +533,8 @@ static void release_keys(u32 up)
 		press_end(&press_glyph[GLYPH_B]);
 	if (up & KEY_X)
 		press_end(&press_glyph[GLYPH_X]);
+	if (up & KEY_Y)
+		press_end(&press_glyph[GLYPH_Y]);
 }
 
 /* Returns the action to run now, if any; sets `*owned` while the stylus
@@ -705,6 +733,9 @@ player_action view_player_update(u32 down)
 		/* Its bubble says what came of it, whatever the state. */
 		press_begin(&press_glyph[GLYPH_X]);
 		queue(PLAYER_ACTION_DOWNLOAD, &press_glyph[GLYPH_X]);
+	} else if ((down & KEY_Y) && info.count > 0) {
+		press_begin(&press_glyph[GLYPH_Y]);
+		queue(PLAYER_ACTION_OPEN_QUEUE, &press_glyph[GLYPH_Y]);
 	}
 	return PLAYER_ACTION_NONE;
 }
@@ -788,11 +819,9 @@ static void draw_track(const player_look *look)
 	draw_link(PLAYER_LINK_TRACK, &title_text, TXT_CABEZA,
 	          look->link[PLAYER_LINK_TRACK], COL_TEXTO,
 	          look->rolls[PLAYER_LINK_TRACK]);
-	/* The position is not part of the link: it stays as it is. */
-	ui_rect zone = player_link_rect(PLAYER_LINK_TRACK);
-	int queue_w = ui_px_ceil(ui_text_width(&queue_text, TXT_META));
-	ui_text(&queue_text, zone.x + zone.w - queue_w, zone.y + zone.h / 2,
-	        TXT_META, COL_TEXTO_2);
+	draw_link(PLAYER_LINK_QUEUE, &queue_text, TXT_META,
+	          look->link[PLAYER_LINK_QUEUE], COL_TEXTO_2,
+	          look->rolls[PLAYER_LINK_QUEUE]);
 	draw_link(PLAYER_LINK_ARTIST, &artist_text, TXT_CUERPO,
 	          look->link[PLAYER_LINK_ARTIST], COL_TEXTO_2,
 	          look->rolls[PLAYER_LINK_ARTIST]);
@@ -802,12 +831,33 @@ static void draw_track(const player_look *look)
 	draw_saved(look);
 }
 
+/* Shuffle or repeat: a secondary button, and while on a `clorofila` one
+ * with a mark under its icon (5.2). */
+static void draw_mode(const player_look *look, int control, bool on,
+                      icon_id id)
+{
+	ui_control_look button = {
+		.pressed = look->control[control],
+		.disabled = !control_enabled(control),
+	};
+	ui_rect r = player_control_rect(control);
+	C2D_Image icon = icon_image(id);
+	on = on && !button.disabled;
+	ui_icon_button(r, on ? UI_BUTTON_PRIMARY : UI_BUTTON_SECONDARY, button,
+	               &icon);
+	if (!on)
+		return;
+	if (button.pressed)
+		r = ui_rect_offset(r, PRESS_SHIFT, PRESS_SHIFT);
+	ui_fill(player_mark_rect(r), COL_TINTA);
+}
+
 static void draw_controls(const player_look *look)
 {
-	static const icon_m_id control_icons[PLAYER_CONTROL_COUNT] = {
+	static const icon_m_id control_icons[] = {
 		ICON_M_PREV, ICON_M_PLAY, ICON_M_NEXT
 	};
-	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++) {
+	for (int i = 0; i <= PLAYER_CONTROL_NEXT; i++) {
 		ui_control_look button = {
 			.pressed = look->control[i],
 			.disabled = !control_enabled(i),
@@ -822,6 +872,11 @@ static void draw_controls(const player_look *look)
 		                                        : UI_BUTTON_SECONDARY,
 		               button, &icon);
 	}
+	draw_mode(look, PLAYER_CONTROL_SHUFFLE,
+	          look->shuffle && look->shuffle_usable, ICON_SHUFFLE);
+	draw_mode(look, PLAYER_CONTROL_REPEAT, look->repeat != QUEUE_REPEAT_OFF,
+	          look->repeat == QUEUE_REPEAT_TRACK ? ICON_REPEAT_ONE
+	                                             : ICON_REPEAT);
 }
 
 static void draw_bars(const player_look *look)
@@ -880,8 +935,20 @@ static void draw_hints(const player_look *look)
 		hints[n++] = (ui_hint){ &letter_text[GLYPH_X], &hint_save,
 		                        glyph_colors[GLYPH_X],
 		                        look->glyph[GLYPH_X], NULL };
+	if (look->count > 0)
+		hints[n++] = (ui_hint){ &letter_text[GLYPH_Y], &hint_queue,
+		                        glyph_colors[GLYPH_Y],
+		                        look->glyph[GLYPH_Y], NULL };
 	hints[n++] = (ui_hint){ &letter_text[GLYPH_B], &hint_back,
 	                        glyph_colors[GLYPH_B], look->glyph[GLYPH_B], NULL };
+	/* 5.6: four actions that do not fit lose the last one's label. */
+	int width = 0;
+	for (int i = 0; i < n; i++)
+		width += ui_glyph_width(hints[i].letter) + SP_1 +
+		         ui_px_ceil(ui_text_width(hints[i].label, TXT_META)) +
+		         (i ? SP_3 : 0);
+	if (width > SCREEN_BOTTOM_W - 2 * SP_2)
+		hints[n - 1].label = NULL;
 	ui_button_bar(player_hints_rect(), hints, n);
 }
 

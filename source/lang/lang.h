@@ -193,6 +193,8 @@ typedef enum {
 	STR_PLAYER_FINISHED_TITLE,
 	STR_PLAYER_IDLE,
 	STR_PLAYER_POSITION_FMT,
+	STR_HINT_QUEUE,
+	STR_QUEUE_REMOVE_AGAIN,
 	STR_PLAYER_VOLUME,
 	/* The bubble after touching the progress bar before the whole track
 	 * has downloaded: it cannot move yet. */

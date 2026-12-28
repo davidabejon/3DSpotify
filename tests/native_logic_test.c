@@ -2367,6 +2367,44 @@ static void test_queue_order(void)
 		assert(order[i] == played[i]);
 }
 
+static void test_queue_repeat(void)
+{
+	assert(queue_repeat_next(QUEUE_REPEAT_OFF) == QUEUE_REPEAT_QUEUE);
+	assert(queue_repeat_next(QUEUE_REPEAT_QUEUE) == QUEUE_REPEAT_TRACK);
+	assert(queue_repeat_next(QUEUE_REPEAT_TRACK) == QUEUE_REPEAT_OFF);
+	assert(queue_wraps(QUEUE_REPEAT_QUEUE, false));
+	assert(!queue_wraps(QUEUE_REPEAT_QUEUE, true));
+	assert(!queue_wraps(QUEUE_REPEAT_TRACK, false));
+	assert(!queue_wraps(QUEUE_REPEAT_OFF, false));
+
+	assert(queue_step_wrap(2, 3, 1, false) == -1);
+	assert(queue_step_wrap(2, 3, 1, true) == 0);
+	assert(queue_step_wrap(0, 3, -1, true) == 2);
+	assert(queue_step_wrap(1, 3, 1, true) == 2);
+	assert(queue_step_wrap(0, 1, 1, true) == 0);
+	assert(queue_step_wrap(0, 0, 1, true) == -1);
+	assert(queue_step_wrap(3, 3, 1, true) == -1);
+	assert(queue_step_wrap(0, 3, 0, true) == -1);
+
+	/* Repeating a track only changes what follows its end. */
+	assert(queue_after_end(1, 3, QUEUE_REPEAT_TRACK, false) == 1);
+	assert(queue_after_end(1, 3, QUEUE_REPEAT_OFF, false) == 2);
+	assert(queue_after_end(2, 3, QUEUE_REPEAT_OFF, false) == -1);
+	assert(queue_after_end(2, 3, QUEUE_REPEAT_QUEUE, true) == 0);
+	assert(queue_after_end(3, 3, QUEUE_REPEAT_TRACK, false) == -1);
+
+	/* Offline, a repeated queue looks all the way round, the position
+	 * itself last. */
+	static const int order[4] = { 0, 1, 2, 3 };
+	static const bool second[4] = { false, true, false, false };
+	assert(playback_next_playable(3, 4, 1, order, second, true) == 1);
+	assert(playback_next_playable(1, 4, 1, order, second, true) == 1);
+	assert(playback_next_playable(0, 4, -1, order, second, true) == 1);
+	assert(playback_next_playable(-1, 4, 1, order, second, true) == 1);
+	assert(playback_next_playable(4, 4, -1, order, second, true) == 1);
+	assert(playback_next_playable(1, 4, 1, order, second, false) == -1);
+}
+
 static void test_queue_drop_known(void)
 {
 	static sp_track queue[2], fresh[5];
@@ -3881,6 +3919,41 @@ static void test_player_layout(void)
 	       PLAYER_CONTROL_NONE);
 	assert(player_hit_test(10, 10) == PLAYER_CONTROL_NONE);
 
+	/* The side buttons: TOUCH_MIN squares against the margins, clear of
+	 * the other controls, the links and the seek zone. */
+	ui_rect shuffle = player_control_rect(PLAYER_CONTROL_SHUFFLE);
+	ui_rect repeat = player_control_rect(PLAYER_CONTROL_REPEAT);
+	assert(shuffle.x == SP_2 && shuffle.w == TOUCH_MIN &&
+	       shuffle.h == TOUCH_MIN);
+	assert(repeat.x + repeat.w == SCREEN_BOTTOM_W - SP_2 &&
+	       repeat.y == shuffle.y);
+	assert(shuffle.x + shuffle.w < prev.x);
+	assert(next.x + next.w < repeat.x);
+	assert(player_hit_test(shuffle.x, shuffle.y) == PLAYER_CONTROL_SHUFFLE);
+	assert(player_hit_test(repeat.x + 1, repeat.y + 1) ==
+	       PLAYER_CONTROL_REPEAT);
+	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++) {
+		ui_rect a = player_control_rect(i);
+		assert(a.y + a.h <= player_seek_zone(20).y);
+		for (int j = 0; j < PLAYER_LINK_COUNT; j++)
+			assert(a.y >= player_link_rect(j).y +
+			              player_link_rect(j).h);
+		for (int j = i + 1; j < PLAYER_CONTROL_COUNT; j++) {
+			ui_rect c = player_control_rect(j);
+			assert(a.x + a.w <= c.x || c.x + c.w <= a.x);
+		}
+	}
+	/* The queue's link: at the right of the title, which makes room. */
+	ui_rect place = player_link_rect(PLAYER_LINK_QUEUE);
+	ui_rect title = player_link_rect(PLAYER_LINK_TRACK);
+	assert(place.x + place.w == SCREEN_BOTTOM_W - SP_2);
+	assert(place.y == title.y && place.h == TOUCH_MIN);
+	assert(title.x + title.w + SP_1 == place.x);
+	/* The mark of a button that is on stays inside it, under the icon. */
+	ui_rect mark = player_mark_rect(shuffle);
+	assert(mark.y >= shuffle.y + (shuffle.h + ICON_S) / 2);
+	assert(mark.y + mark.h < shuffle.y + shuffle.h - BEVEL_W);
+
 	/* The links (plan 4.4): touch zones of TOUCH_MIN, the track across the
 	 * content width, then the artist and the album side by side, SP_1
 	 * apart, all under the tab bar and above the controls. */
@@ -3889,7 +3962,8 @@ static void test_player_layout(void)
 	ui_rect link_album = player_link_rect(PLAYER_LINK_ALBUM);
 	assert(PLAYER_CONTROLS_TOP == 108);
 	assert(link_track.x == SP_2 && link_track.y == 36 &&
-	       link_track.w == SCREEN_BOTTOM_W - 2 * SP_2 &&
+	       link_track.w ==
+	           SCREEN_BOTTOM_W - 2 * SP_2 - PLAYER_QUEUE_W - SP_1 &&
 	       link_track.h == TOUCH_MIN);
 	/* The second row leaves its right end to the download icon. */
 	assert(link_artist.x == 8 && link_artist.y == 72 &&
@@ -6173,22 +6247,22 @@ static void test_playback_next_playable(void)
 	const int order[5] = { 4, 1, 0, 3, 2 };
 	const bool playable[5] = { false, true, false, true, false };
 	/* From the start: position 1 (track 1), then 3 (track 3), then none. */
-	assert(playback_next_playable(-1, 5, 1, order, playable) == 1);
-	assert(playback_next_playable(1, 5, 1, order, playable) == 3);
-	assert(playback_next_playable(3, 5, 1, order, playable) == -1);
+	assert(playback_next_playable(-1, 5, 1, order, playable, false) == 1);
+	assert(playback_next_playable(1, 5, 1, order, playable, false) == 3);
+	assert(playback_next_playable(3, 5, 1, order, playable, false) == -1);
 	/* Backwards the same, and no wrapping at the start. */
-	assert(playback_next_playable(4, 5, -1, order, playable) == 3);
-	assert(playback_next_playable(3, 5, -1, order, playable) == 1);
-	assert(playback_next_playable(1, 5, -1, order, playable) == -1);
-	assert(playback_next_playable(0, 5, -1, order, playable) == -1);
+	assert(playback_next_playable(4, 5, -1, order, playable, false) == 3);
+	assert(playback_next_playable(3, 5, -1, order, playable, false) == 1);
+	assert(playback_next_playable(1, 5, -1, order, playable, false) == -1);
+	assert(playback_next_playable(0, 5, -1, order, playable, false) == -1);
 	/* From past the end backwards: the last playable one. */
-	assert(playback_next_playable(5, 5, -1, order, playable) == 3);
+	assert(playback_next_playable(5, 5, -1, order, playable, false) == 3);
 	/* Nothing playable, or nonsense in: none. */
 	const bool none[5] = { false };
-	assert(playback_next_playable(-1, 5, 1, order, none) == -1);
-	assert(playback_next_playable(0, 0, 1, order, playable) == -1);
-	assert(playback_next_playable(0, 5, 0, order, playable) == -1);
-	assert(playback_next_playable(9, 5, -1, order, playable) == -1);
+	assert(playback_next_playable(-1, 5, 1, order, none, false) == -1);
+	assert(playback_next_playable(0, 0, 1, order, playable, false) == -1);
+	assert(playback_next_playable(0, 5, 0, order, playable, false) == -1);
+	assert(playback_next_playable(9, 5, -1, order, playable, false) == -1);
 }
 
 /* A file under tests/fixtures, NUL-terminated; the caller frees it. */
@@ -7053,5 +7127,6 @@ int main(void)
 	test_offline_start();
 	test_offline_owner();
 	test_playback_next_playable();
+	test_queue_repeat();
 	return 0;
 }

@@ -137,6 +137,8 @@ static uint32_t queue_rng;
 /* Lists play shuffled: the setting, kept in the config. It applies to a
  * queue that came from a list (an album, an artist, a playlist). */
 static bool shuffle_on;
+/* The player's repeat button, kept in the config. */
+static queue_repeat repeat_mode;
 /* Mono sound: both speakers play the same mix (Settings). */
 static bool sound_mono;
 /* Where the queue came from, which says what it grows with (queue_feed.h):
@@ -397,6 +399,14 @@ static void shuffle_init(void)
 	shuffle_on = cfg_get("shuffle", value, sizeof(value)) &&
 	             strcmp(value, "1") == 0;
 	view_detail_set_shuffle(shuffle_on);
+}
+
+static void repeat_init(void)
+{
+	char value[4];
+	if (cfg_get("repeat", value, sizeof(value)) && value[0] >= '0' &&
+	    value[0] < '0' + QUEUE_REPEAT_COUNT && !value[1])
+		repeat_mode = (queue_repeat)(value[0] - '0');
 }
 
 /* Syncing the downloaded playlists on start, as it was left: off unless
@@ -1030,6 +1040,15 @@ static void player_apply_pause(void)
 		ndspChnSetPaused(0, player.paused || player.held);
 }
 
+/* A radio's batch or a playlist's page may still come to the queue's
+ * end. */
+static bool queue_wraps_now(void)
+{
+	bool more = net_online && queue_source != QUEUE_LIST &&
+	            playback_queue_count < PLAYBACK_QUEUE_MAX;
+	return queue_wraps(repeat_mode, more);
+}
+
 /* Offline: the first position from `pos` (itself included) going
  * `direction` whose track is on the card, or -1. */
 static int offline_playable(int pos, int direction)
@@ -1040,12 +1059,15 @@ static int offline_playable(int pos, int direction)
 		playable[i] = downloads_local_track(playback_queue[i].uri, &local);
 	secure_clear(&local, sizeof(local));
 	return playback_next_playable(pos - direction, playback_queue_count,
-	                              direction, playback_order, playable);
+	                              direction, playback_order, playable,
+	                              queue_wraps_now());
 }
 
 /* Starts the track at position `pos` of the queue's order: the cover
- * first, then player_pump goes on with the audio once it has arrived. */
-static void player_play(spotify_session *session, int pos)
+ * first, then player_pump goes on with the audio once it has arrived.
+ * `direction` (-1 or +1) is the way the queue was going. */
+static void player_play_towards(spotify_session *session, int pos,
+                                int direction)
 {
 	if (pos < 0 || pos >= playback_queue_count)
 		return;
@@ -1053,7 +1075,7 @@ static void player_play(spotify_session *session, int pos)
 	 * queue was going, or none (the track asked for says so). */
 	bool none = false;
 	if (session && !session->online) {
-		int found = offline_playable(pos, pos < queue_pos ? -1 : 1);
+		int found = offline_playable(pos, direction);
 		if (found >= 0)
 			pos = found;
 		else
@@ -1073,6 +1095,11 @@ static void player_play(spotify_session *session, int pos)
 	artwork_set_preview(&cover_art, playback_queue[index].art_small);
 	if (none)
 		player_fail_id(STR_ERR_OFFLINE_NOT_DOWNLOADED);
+}
+
+static void player_play(spotify_session *session, int pos)
+{
+	player_play_towards(session, pos, pos < queue_pos ? -1 : 1);
 }
 
 /* Starts the track's preparation thread. Not while a skipped track's is
@@ -1535,9 +1562,10 @@ static void player_pump(void)
 		 * player waits: a radio's next batch, once it comes, starts it. A
 		 * failed track does not skip: without a connection that would
 		 * run through the whole queue. */
-		int next = queue_step(queue_pos, playback_queue_count, 1);
+		int next = queue_after_end(queue_pos, playback_queue_count,
+		                           repeat_mode, queue_wraps_now());
 		if (next >= 0)
-			player_play(player.session, next);
+			player_play_towards(player.session, next, 1);
 		return;
 	}
 	if (player.phase != PLAYER_PHASE_PLAYING)
@@ -1565,9 +1593,10 @@ static void player_toggle(void)
 
 static void player_skip(int direction)
 {
-	int next = queue_step(queue_pos, playback_queue_count, direction);
+	int next = queue_step_wrap(queue_pos, playback_queue_count, direction,
+	                           queue_wraps_now());
 	if (next >= 0)
-		player_play(player.session, next);
+		player_play_towards(player.session, next, direction);
 }
 
 /* The keyboard takes the main thread over: the DSP would run dry, so the
@@ -1650,6 +1679,13 @@ static player_info player_snapshot(void)
 		.serial = player.serial,
 		.index = queue_pos,
 		.count = playback_queue_count,
+		.has_prev = queue_step_wrap(queue_pos, playback_queue_count, -1,
+		                            queue_wraps_now()) >= 0,
+		.has_next = queue_step_wrap(queue_pos, playback_queue_count, 1,
+		                            queue_wraps_now()) >= 0,
+		.shuffle = shuffle_on,
+		.shuffle_usable = queue_source != QUEUE_RADIO,
+		.repeat = repeat_mode,
 		.stage = player.stage,
 		.paused = player.paused,
 		.elapsed_s = player_elapsed(),
@@ -1697,7 +1733,8 @@ static void power_poll(void)
 	/* After a finished track the queue goes on with its next one, or with
 	 * a radio's next batch once it comes (player_pump). */
 	bool follows = !sleep_halt &&
-	               (queue_step(queue_pos, playback_queue_count, 1) >= 0 ||
+	               (queue_after_end(queue_pos, playback_queue_count,
+	                                repeat_mode, queue_wraps_now()) >= 0 ||
 	                queue_source == QUEUE_RADIO || !queue_feed_idle());
 	/* Asked to sleep with the lid, nothing keeps the console awake. */
 	bool awake = !lid_sleep &&
@@ -3560,6 +3597,15 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 			case PLAYER_ACTION_NEXT:
 				player_skip(1);
 				break;
+			case PLAYER_ACTION_SHUFFLE:
+				toggle_shuffle();
+				break;
+			case PLAYER_ACTION_REPEAT: {
+				repeat_mode = queue_repeat_next(repeat_mode);
+				char kept[2] = { (char)('0' + repeat_mode), '\0' };
+				cfg_set_async("repeat", kept);
+				break;
+			}
 			case PLAYER_ACTION_VOLUME_UP:
 				set_playback_volume(playback_volume + 0.1f);
 				break;
@@ -4464,6 +4510,7 @@ int main(int argc, char **argv)
 	cfg_set_path(NULL);
 	language_init();
 	shuffle_init();
+	repeat_init();
 	autosync_init();
 	status_bar_init();
 	sound_init();

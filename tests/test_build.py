@@ -1277,7 +1277,7 @@ class BuildTests(unittest.TestCase):
         )
         skip = app[app.index("static void player_skip("):
                    app.index("static void player_hold(")]
-        self.assertIn("queue_step(queue_pos, playback_queue_count", skip)
+        self.assertIn("queue_step_wrap(queue_pos, playback_queue_count", skip)
         logic = (build.ROOT / "ui" / "queue_logic.h").read_text(
             encoding="utf-8"
         )

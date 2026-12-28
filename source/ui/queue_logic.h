@@ -104,6 +104,49 @@ static inline int queue_step(int pos, int count, int direction)
 	return next >= 0 && next < count ? next : -1;
 }
 
+/* The player's repeat button: nothing, the whole queue, or one track. Kept
+ * in the config as its number. */
+typedef enum {
+	QUEUE_REPEAT_OFF,
+	QUEUE_REPEAT_QUEUE,
+	QUEUE_REPEAT_TRACK,
+	QUEUE_REPEAT_COUNT
+} queue_repeat;
+
+/* The mode after `mode` as the button cycles through them. */
+static inline queue_repeat queue_repeat_next(queue_repeat mode)
+{
+	return (queue_repeat)(((int)mode + 1) % QUEUE_REPEAT_COUNT);
+}
+
+/* Whether the ends of the queue join: repeating it, once nothing more is
+ * coming to its end (a radio's batch, a playlist's next page). */
+static inline bool queue_wraps(queue_repeat mode, bool more_coming)
+{
+	return mode == QUEUE_REPEAT_QUEUE && !more_coming;
+}
+
+/* queue_step, or with `wrap` the other end once past one. */
+static inline int queue_step_wrap(int pos, int count, int direction,
+                                  bool wrap)
+{
+	int next = queue_step(pos, count, direction);
+	if (next >= 0 || !wrap || count <= 0 || pos < 0 || pos >= count ||
+	    (direction != -1 && direction != 1))
+		return next;
+	return direction > 0 ? 0 : count - 1;
+}
+
+/* The position that follows a track that ended at `pos`, or -1. Only the
+ * end of a track repeats it: previous and next still move. */
+static inline int queue_after_end(int pos, int count, queue_repeat mode,
+                                  bool wrap)
+{
+	if (mode == QUEUE_REPEAT_TRACK)
+		return pos >= 0 && pos < count ? pos : -1;
+	return queue_step_wrap(pos, count, 1, wrap);
+}
+
 /* A radio queue playing position `pos` wants its next batch. */
 static inline bool queue_wants_more(int pos, int count)
 {
