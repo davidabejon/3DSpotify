@@ -1,11 +1,13 @@
 /* The top screen while music plays (docs/STYLES.md 7.5): the "now
  * playing" card (cover, title, artist, album, times and progress) and the
- * big cover. The layout is in now_layout.h; the bar, the times and the
- * texts are the bottom player's (ui_progress, player_logic.h).
+ * big cover. The layout is in now_layout.h; the bar and the times are the
+ * bottom player's (ui_progress, player_logic.h). A title, artist or album
+ * too wide for the card's column rolls (marquee_logic.h).
  *
  * Per 9, a repaint is only needed for a new second, the sampled download,
- * a phase or track change, the cover arriving or the language; the big
- * cover only for the cover itself. Main thread only. */
+ * a phase or track change, the cover arriving, the language or a rolling
+ * text moving a pixel; the big cover only for the cover itself. Main
+ * thread only. */
 #ifndef TOP_NOW_H
 #define TOP_NOW_H
 
@@ -49,8 +51,7 @@ void top_now_draw_card(artwork_state *art, bool bar);
  * whole string, not fitted). `meta`, centred only (NULL, 0 for none): up
  * to ARTIST_BIO_LINES t_meta lines SP_2 under the rest, already wrapped
  * to now_text_w(), which never roll; a centred block is centred with
- * them. `bar`, not centred only: the status bar shows above
- * (status_layout.h). */
+ * them. `bar`: the status bar shows above (status_layout.h). */
 void top_now_draw_header(artwork_state *art, bool centred, bool top,
                          int art_y, bool bar,
                          const C2D_Text *title, const C2D_Text *const *lines,

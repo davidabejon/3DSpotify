@@ -65,6 +65,7 @@ typedef struct {
 	int press_index;
 	touch_track touch;
 	list_drag drag;
+	list_fling fling;      /* coasting after a drag (6.9) */
 	int edge_frames;
 	int edge_dx, edge_dy;
 

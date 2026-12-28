@@ -190,7 +190,7 @@ void top_about_draw(const about_account *account, artwork_state *art,
 
 	/* The logo where it always is, then the veil over it and the
 	 * background: the screen reads as the logo's, dimmed. */
-	logo_draw_centered(SCREEN_TOP_W / 2, SCREEN_H / 2);
+	logo_draw_centered(SCREEN_TOP_W / 2, top_center_y(bar, 0));
 	ui_fill((ui_rect){ 0, 0, SCREEN_TOP_W, SCREEN_H }, ABOUT_VEIL_COLOR);
 
 	draw_card(art, bar);

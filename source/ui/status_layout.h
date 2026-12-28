@@ -4,12 +4,13 @@
  *
  * Hidden, every view keeps its old measures: with `bar` false each
  * function returns exactly what the top screen used before the bar. Shown,
- * the bar takes y 0..20 and what is under it starts at y >= 24
- * (STATUS_H + SP_1):
+ * the bar takes y 0..20, what is under it starts at y >= 28
+ * (STATUS_H + SP_2) and what is centred, is centred on y 20..240
+ * (top_center_y):
  *
  *                       hidden   shown
- *   top_card_y            12       24   now playing card, whole biography
- *   top_panel_y           16       24   the account card (Settings' root)
+ *   top_card_y            12       28   now playing card, whole biography
+ *   top_panel_y           16       28   the account card (Settings' root)
  *   top_page_y            16       36   a Settings page's panel, manager
  *   top_page_pad          16       12   inside it, over its title
  *   top_panel_pad_bottom  16        8   under a panel's description
@@ -137,14 +138,22 @@ static inline int status_place_center(const int *w, int n, int cx, int *x,
 	return status_group_w(w, n) > 0 ? right : cx;
 }
 
+/* The top of an `h` px block centred on what is left under the bar, or on
+ * the whole screen without it. */
+static inline int top_center_y(bool bar, int h)
+{
+	int top = bar ? STATUS_H : 0;
+	return top + (SCREEN_H - top - h) / 2;
+}
+
 static inline int top_card_y(bool bar)
 {
-	return bar ? STATUS_H + SP_1 : SP_3;
+	return bar ? STATUS_H + SP_2 : SP_3;
 }
 
 static inline int top_panel_y(bool bar)
 {
-	return bar ? STATUS_H + SP_1 : SP_4;
+	return bar ? STATUS_H + SP_2 : SP_4;
 }
 
 /* A Settings page's panel (and the manager's card) ends e4 above the

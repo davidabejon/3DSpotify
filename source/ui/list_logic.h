@@ -345,6 +345,104 @@ static inline int list_drag_scroll(const list_drag *d, int y, int count)
 	return list_drag_scroll_in(list_frame_full(), d, y, count);
 }
 
+/* Drag inertia (6.9): a list let go of while moving coasts on for
+ * FLING_FRAMES, slowing evenly to rest. It tracks the stylus while it is
+ * down, gives the px to scroll each frame once it lifts, and the view
+ * stops it at either end, on a new touch and on any button. Flicking
+ * again the same way soon after adds to the speed it had, so a long list
+ * is crossed in a few flicks. */
+enum {
+	FLING_FRAMES = 16,   /* the one motion over the 8 frames of §8 */
+	FLING_MIN = 3,       /* px per frame: slower than this just stops */
+	FLING_MAX = 24,      /* one flick */
+	FLING_BOOST_MAX = 72,   /* flicks in a row */
+	FLING_CARRY = 40,    /* frames a coast's speed is remembered */
+	FLING_ONE = 256,     /* fixed point of `speed` */
+};
+
+typedef struct {
+	int last_y;
+	int speed;   /* scroll px per frame, in 1/FLING_ONE */
+	int left;    /* frames still to coast; 0 at rest */
+	int carry;   /* speed of the coast before this touch */
+	int age;     /* frames since that coast ended or was caught */
+} list_fling;
+
+static inline void list_fling_stop(list_fling *f)
+{
+	f->speed = f->left = f->carry = f->age = 0;
+}
+
+/* One more frame away from the last coast. */
+static inline void list_fling_rest(list_fling *f)
+{
+	if (f->carry && ++f->age > FLING_CARRY)
+		f->carry = 0;
+}
+
+/* A new touch at `y`: it stops a coast, remembering its speed. */
+static inline void list_fling_begin(list_fling *f, int y)
+{
+	if (f->left > 0) {
+		f->carry = f->speed;
+		f->age = 0;
+	}
+	f->speed = f->left = 0;
+	f->last_y = y;
+}
+
+/* Each further frame the stylus is down: the speed follows it, half the
+ * last frame's and half what came before, so holding still before lifting
+ * leaves none. The first movement counts whole: a quick flick lasts only a
+ * few frames. */
+static inline void list_fling_track(list_fling *f, int y)
+{
+	int moved = (f->last_y - y) * FLING_ONE;
+	f->speed = f->speed ? (f->speed + moved) / 2 : moved;
+	f->last_y = y;
+	list_fling_rest(f);
+}
+
+/* The stylus lifted at the end of a drag. */
+static inline void list_fling_release(list_fling *f)
+{
+	int min = FLING_MIN * FLING_ONE, max = FLING_MAX * FLING_ONE;
+	if (f->speed > -min && f->speed < min) {
+		list_fling_stop(f);
+		return;
+	}
+	f->speed = f->speed > max ? max : f->speed < -max ? -max : f->speed;
+	if ((f->speed > 0 && f->carry > 0) || (f->speed < 0 && f->carry < 0)) {
+		int boost = FLING_BOOST_MAX * FLING_ONE;
+		f->speed += f->carry;
+		f->speed = f->speed > boost ? boost
+		         : f->speed < -boost ? -boost : f->speed;
+	}
+	f->carry = f->age = 0;
+	f->left = FLING_FRAMES;
+}
+
+static inline bool list_fling_active(const list_fling *f)
+{
+	return f->left > 0;
+}
+
+/* The px to add to the scroll this frame; 0 at rest. */
+static inline int list_fling_step(list_fling *f)
+{
+	if (f->left <= 0)
+		return 0;
+	int step = f->speed * f->left / (FLING_FRAMES * FLING_ONE);
+	/* Never 0 while coasting: the views take that for an end. */
+	if (!step)
+		step = f->speed > 0 ? 1 : -1;
+	if (!--f->left) {
+		f->carry = f->speed;
+		f->age = 0;
+	}
+	return step;
+}
+
 /* The scroll indicator (5.11): a track against the right edge of the
  * screen, between the bars, and a thumb sized and placed in proportion to
  * the visible part of the list. */

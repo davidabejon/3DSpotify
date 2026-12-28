@@ -23,6 +23,6 @@ void top_strip_exit(void);
 void top_strip_invalidate(void);
 
 bool top_strip_dirty(const results_strip *s);
-void top_strip_draw(const results_strip *s);
+void top_strip_draw(const results_strip *s, bool bar);
 
 #endif

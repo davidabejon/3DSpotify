@@ -3,9 +3,10 @@
     python source/ui/gen_icons.py           # rewrite both files
     python source/ui/gen_icons.py --check   # exit 1 when they are stale
 
-Icons follow docs/STYLES.md 5.10: 16 x 16, 2 px strokes, geometric shapes
-with square ends on the pixel grid, no antialiasing. Each icon is drawn
-here as 16 rows of 16 characters, '#' for ink and '.' for nothing; the
+Icons follow docs/STYLES.md 5.10: 16 x 16 (ICONS) and, for the player's
+controls, 24 x 24 (ICONS_M), 2 px strokes, geometric shapes with square
+ends on the pixel grid, no antialiasing. Each icon is drawn here as that
+many rows of that many characters, '#' for ink and '.' for nothing; the
 masks are 0 or 255 and the app tints them at draw time.
 
 Add an icon by adding it to ICONS; the enum and the arrays follow.
@@ -385,6 +386,27 @@ ICONS["OFFLINE"] = [
     "................",
 ]
 
+# A newer version is out: a solid arrow up, on the Settings tab. Filled, so
+# it reads apart from the tabs' outlines without relying on colour.
+ICONS["NEW_VERSION"] = [
+    "................",
+    "................",
+    ".......##.......",
+    "......####......",
+    ".....######.....",
+    "....########....",
+    "...##########...",
+    "..############..",
+    ".....######.....",
+    ".....######.....",
+    ".....######.....",
+    ".....######.....",
+    ".....######.....",
+    "................",
+    "................",
+    "................",
+]
+
 # Left and right on the D-pad: two small triangles pointing apart, the
 # size of a letter, so the button bar's glyph matches the A/B/X/Y ones.
 ICONS["DPAD_LR"] = [
@@ -728,32 +750,138 @@ ICONS["BAR_DOWNLOAD"] = [
 ]
 
 
-def render(rows):
-    assert len(rows) == SIZE, "an icon has 16 rows"
+# The player's three buttons (5.10): the same shapes at 24 x 24.
+SIZE_M = 24
+ICONS_M = {}
+ICONS_M["PLAY"] = [
+    "........................",
+    "........................",
+    "........................",
+    "....##..................",
+    "....####................",
+    "....######..............",
+    "....########............",
+    "....##########..........",
+    "....############........",
+    "....##############......",
+    "....################....",
+    "....##################..",
+    "....##################..",
+    "....################....",
+    "....##############......",
+    "....############........",
+    "....##########..........",
+    "....########............",
+    "....######..............",
+    "....####................",
+    "....##..................",
+    "........................",
+    "........................",
+    "........................",
+]
+ICONS_M["PAUSE"] = [
+    "........................",
+    "........................",
+    "........................",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "...######......######...",
+    "........................",
+    "........................",
+    "........................",
+]
+ICONS_M["PREV"] = [
+    "........................",
+    "........................",
+    "........................",
+    "...###.............##...",
+    "...###...........####...",
+    "...###.........######...",
+    "...###.......########...",
+    "...###.....##########...",
+    "...###...############...",
+    "...###.##############...",
+    "...##################...",
+    "...##################...",
+    "...##################...",
+    "...##################...",
+    "...###.##############...",
+    "...###...############...",
+    "...###.....##########...",
+    "...###.......########...",
+    "...###.........######...",
+    "...###...........####...",
+    "...###.............##...",
+    "........................",
+    "........................",
+    "........................",
+]
+ICONS_M["NEXT"] = [row[::-1] for row in ICONS_M["PREV"]]
+
+
+def render(rows, size):
+    assert len(rows) == size, f"an icon has {size} rows"
     mask = []
     for row in rows:
-        assert len(row) == SIZE and set(row) <= {"#", "."}, row
+        assert len(row) == size and set(row) <= {"#", "."}, row
         mask += [255 if c == "#" else 0 for c in row]
     return mask
 
 
+def enum(prefix, names, typedef):
+    return ["typedef enum {",
+            *[f"\t{prefix}_{name}," for name in names],
+            f"\t{prefix}_COUNT",
+            f"}} {typedef};"]
+
+
+def masks(array, prefix, icons, size, size_macro):
+    out = [f"const unsigned char "
+           f"{array}[{prefix}_COUNT][{size_macro} * {size_macro}] = {{"]
+    for name, rows in icons.items():
+        mask = render(rows, size)
+        out.append(f"\t[{prefix}_{name}] = {{")
+        for row in range(size):
+            values = mask[row * size:(row + 1) * size]
+            out.append("\t\t" + ", ".join(f"{v:3d}" for v in values) + ",")
+        out.append("\t},")
+    return out + ["};"]
+
+
 def sources():
-    names = list(ICONS)
     header = [
         "/* Generated by gen_icons.py; do not edit. */",
         "#ifndef ICONS_DATA_H",
         "#define ICONS_DATA_H",
         "",
         f"#define ICON_MASK_SIZE {SIZE}",
+        f"#define ICON_M_MASK_SIZE {SIZE_M}",
         "",
-        "typedef enum {",
-        *[f"\tICON_{name}," for name in names],
-        "\tICON_COUNT",
-        "} icon_id;",
+        *enum("ICON", ICONS, "icon_id"),
+        "",
+        "/* The 24 px set: the player's controls. */",
+        *enum("ICON_M", ICONS_M, "icon_m_id"),
         "",
         "/* 0 or 255 per pixel, row by row from the top. */",
         "extern const unsigned char "
         "icon_masks[ICON_COUNT][ICON_MASK_SIZE * ICON_MASK_SIZE];",
+        "extern const unsigned char "
+        "icon_m_masks[ICON_M_COUNT][ICON_M_MASK_SIZE * ICON_M_MASK_SIZE];",
         "",
         "#endif",
         "",
@@ -762,17 +890,11 @@ def sources():
         "/* Generated by gen_icons.py; do not edit. */",
         '#include "icons_data.h"',
         "",
-        "const unsigned char "
-        "icon_masks[ICON_COUNT][ICON_MASK_SIZE * ICON_MASK_SIZE] = {",
+        *masks("icon_masks", "ICON", ICONS, SIZE, "ICON_MASK_SIZE"),
+        "",
+        *masks("icon_m_masks", "ICON_M", ICONS_M, SIZE_M, "ICON_M_MASK_SIZE"),
+        "",
     ]
-    for name in names:
-        mask = render(ICONS[name])
-        body.append(f"\t[ICON_{name}] = {{")
-        for row in range(SIZE):
-            values = mask[row * SIZE:(row + 1) * SIZE]
-            body.append("\t\t" + ", ".join(f"{v:3d}" for v in values) + ",")
-        body.append("\t},")
-    body += ["};", ""]
     return "\n".join(body), "\n".join(header)
 
 
@@ -794,7 +916,7 @@ def main(argv):
     c_text, h_text = sources()
     OUT_C.write_text(c_text, encoding="utf-8", newline="\n")
     OUT_H.write_text(h_text, encoding="utf-8", newline="\n")
-    print(f"Wrote {OUT_C.name} and {OUT_H.name} ({len(ICONS)} icons)")
+    print(f"Wrote {OUT_C.name} and {OUT_H.name} ({len(ICONS)} + {len(ICONS_M)} icons)")
     return 0
 
 

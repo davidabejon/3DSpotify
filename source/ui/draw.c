@@ -198,8 +198,10 @@ void ui_icon_button(ui_rect r, ui_button_kind kind, ui_control_look look,
 {
 	u32 ink;
 	ui_rect body = button_body(r, kind, look, &ink);
-	ui_icon(icon, body.x + (body.w - ICON_S) / 2,
-	        body.y + (body.h - ICON_S) / 2, ink);
+	/* 16 or 24 px (5.10): centred by its own size. */
+	if (icon && icon->tex)
+		ui_icon(icon, body.x + (body.w - icon->subtex->width) / 2,
+		        body.y + (body.h - icon->subtex->height) / 2, ink);
 }
 
 void ui_button(ui_rect r, ui_button_kind kind, ui_control_look look,

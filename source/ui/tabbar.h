@@ -28,6 +28,9 @@ int tabbar_update(u32 down, u32 held, u32 up);
 /* True while the stylus is on a tab: the views ignore that touch. */
 bool tabbar_touching(void);
 
+/* A newer version not seen yet: the Settings tab carries a still mark. */
+void tabbar_set_update(bool on);
+
 bool tabbar_dirty(void);
 /* Draws the bar into the current scene (the bottom screen), over the
  * view, so dragged rows slide under it. */

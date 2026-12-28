@@ -152,4 +152,20 @@ static inline int settings_top_body_w(void)
 	return settings_top_text_w() - SETTINGS_TOP_SCROLL_W - SP_2;
 }
 
+/* The release's notes being read take the whole screen, where an artist's
+ * biography goes (7.12): no panel and no mini player. */
+static inline ui_rect update_page_rect(bool bar)
+{
+	int top = top_card_y(bar);
+	ui_rect r = { SP_3, top,
+	              SCREEN_TOP_W - 2 * SP_3 - SP_2 - SETTINGS_TOP_SCROLL_W,
+	              SCREEN_H - SP_3 - top };
+	return r;
+}
+
+static inline int update_page_lines(bool bar)
+{
+	return update_page_rect(bar).h / SETTINGS_TOP_LINE_H;
+}
+
 #endif

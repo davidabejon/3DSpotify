@@ -416,7 +416,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("KEY_L)", source)
             self.assertNotIn("KEY_R)", source)
         # Rows are cut in pixels, never the duration (5.3, 3.3).
-        self.assertIn("ui_parse_fitted(&l->title[i]", rows)
+        self.assertIn("ui_parse_fitted(&l->title[w]", rows)
         # The thumbnail and its note placeholder are the shared ui_art.
         self.assertIn("ui_art(list_thumb_rect(row)", rows)
         draw = (ui_dir / "draw.c").read_text(encoding="utf-8")
@@ -489,7 +489,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("top_set_results(top_shows_strip(active_tab,", frame)
         top = (root / "ui" / "top.c").read_text(encoding="utf-8")
         self.assertIn("top_strip_dirty(&strip)", top)
-        self.assertIn("top_strip_draw(&strip)", top)
+        self.assertIn("top_strip_draw(&strip, bar_on)", top)
         # One delay for every preview's picture.
         theme = (root / "ui" / "theme.h").read_text(encoding="utf-8")
         self.assertIn("PREVIEW_DELAY = 18", theme)
@@ -798,7 +798,7 @@ class BuildTests(unittest.TestCase):
         card = (ui_dir / "top_detail.c").read_text(encoding="utf-8")
         self.assertIn("top_now_draw_header(art, true,", card)
         self.assertNotIn("ui_parse_fitted", card)
-        self.assertIn("marquee_offset(", card)
+        self.assertIn("marquee_roll(", card)
         top_now = (ui_dir / "top_now.c").read_text(encoding="utf-8")
         self.assertIn("ui_text_marquee(", top_now)
         draw = (ui_dir / "draw.c").read_text(encoding="utf-8")
@@ -1502,7 +1502,7 @@ class BuildTests(unittest.TestCase):
         top = (ui_dir / "top_now.c").read_text(encoding="utf-8")
         # The same bar, times, fitting, sampling and texts as the player.
         for call in ("ui_progress(", "player_progress_permille(",
-                     "player_format_time(", "ui_parse_fitted(",
+                     "player_format_time(", "marquee_roll(",
                      "player_sample_download(", "STR_PLAYER_FINISHED_TITLE",
                      "STR_UNTITLED", "STR_UNKNOWN_ARTIST",
                      "artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF)",
@@ -1542,8 +1542,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn(call, mini)
         # Wired into the top screen, asking for a frame only while shown.
         top = (ui_dir / "top.c").read_text(encoding="utf-8")
-        self.assertIn("top_shows_mini(mode, phase, top_detail_showing_page("
-                      "detail))", top)
+        self.assertIn("top_shows_mini(mode, phase, page)", top)
         self.assertIn("top_mini_draw(art, mini_rect(mode), spinning ? "
                       "spinner_step() : -1);", top)
         self.assertIn("top_mini_set(info);", top)
@@ -1555,7 +1554,7 @@ class BuildTests(unittest.TestCase):
         start = top.index("static ui_rect mini_rect(")
         place = top[start:top.index("\n}\n", start)]
         for call in ("now_mini_panel_rect()",
-                     "now_mini_card_rect(strip_on ? RESULTS_CARD_Y"):
+                     "now_mini_card_rect(strip_on ? results_card_y(bar_on)"):
             self.assertIn(call, place)
         # The download spinner turns in it, in place of its icon, and at
         # the centre only where it does not show.
@@ -1579,7 +1578,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("top ? now_detail_text_dy_top_at(art_y)", top_now)
         self.assertIn("now_detail_text_dy_meta_at(", top_now)
         card = (ui_dir / "top_detail.c").read_text(encoding="utf-8")
-        self.assertIn("top_now_draw_header(art, true, mini, art_y,", card)
+        self.assertIn("top_now_draw_header(art, true, mini, art_y, bar,", card)
         self.assertIn("now_detail_bio_lines(mini)", card)
         self.assertIn("mini != parsed_mini", card)
         self.assertIn("top_detail_set_mini(top_shows_mini(TOP_DETAIL, phase, "

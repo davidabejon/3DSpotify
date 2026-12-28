@@ -1,6 +1,7 @@
 #include "top_strip.h"
 
 #include "draw.h"
+#include "now_layout.h"
 #include "icons.h"
 #include "theme.h"
 #include "ui_font.h"
@@ -90,8 +91,9 @@ static void draw_segment(ui_rect r, result_kind k, bool active, int count)
 	ui_text(&numbers[k], x + ICON_S + SP_1, cy, TXT_META, ink);
 }
 
-void top_strip_draw(const results_strip *s)
+void top_strip_draw(const results_strip *s, bool bar)
 {
+	int y = results_strip_y(bar);
 	ensure_parsed(s);
 	result_kind kinds[RESULT_KINDS];
 	int n = 0;
@@ -107,12 +109,12 @@ void top_strip_draw(const results_strip *s)
 			active_at = i;
 			continue;
 		}
-		draw_segment((ui_rect){ x[i], RESULTS_STRIP_Y, w[i], RESULTS_STRIP_H },
+		draw_segment((ui_rect){ x[i], y, w[i], RESULTS_STRIP_H },
 		             kinds[i], false, s->count[kinds[i]]);
 	}
 	if (active_at >= 0) {
 		int shift = s->edge_frames > 0 ? s->edge_dir * EDGE_SHIFT : 0;
-		draw_segment((ui_rect){ x[active_at] + shift, RESULTS_STRIP_Y,
+		draw_segment((ui_rect){ x[active_at] + shift, y,
 		                        w[active_at], RESULTS_STRIP_H },
 		             s->active, true, s->count[s->active]);
 	}

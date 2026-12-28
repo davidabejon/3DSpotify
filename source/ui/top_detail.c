@@ -406,9 +406,7 @@ static void current_rolls(int *rolls)
 {
 	unsigned ms = (unsigned)(osGetTime() - parsed_ms);
 	for (int i = 0; i < 1 + line_count; i++)
-		rolls[i] = marquee_rolls(text_w[i], now_text_w())
-		               ? marquee_offset(ms, text_w[i], now_text_w())
-		               : -1;
+		rolls[i] = marquee_roll(ms, text_w[i], now_text_w());
 }
 
 /* --- The whole biography ---------------------------------------------- */
@@ -582,7 +580,7 @@ void top_detail_draw(const detail_doc *doc, artwork_state *art, int art_y)
 	const C2D_Text *bio[ARTIST_BIO_LINES];
 	for (int i = 0; i < bio_count; i++)
 		bio[i] = &bio_texts[i];
-	top_now_draw_header(art, true, mini, art_y, false, &texts[0], lines,
+	top_now_draw_header(art, true, mini, art_y, bar, &texts[0], lines,
 	                    line_count, drawn_rolls, placeholder(doc), bio,
 	                    bio_count);
 	drawn_valid = true;

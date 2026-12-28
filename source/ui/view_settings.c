@@ -61,6 +61,7 @@ static unsigned parsed_gen;
 
 static settings_nav nav;
 static list_drag drag;
+static list_fling fling;   /* coasting after a drag (6.9) */
 /* The focus as the stylus came down: a press focuses its row, but a drag
  * is no choice and leaves it where it was. */
 static int drag_focus;
@@ -135,6 +136,7 @@ static void reset_input(void)
 		press_reset(&press_glyph[i]);
 	touch.target = -1;
 	drag.down = drag.dragging = false;
+	list_fling_stop(&fling);
 	edge_frames = 0;
 	pending = STEP_NONE;
 	pending_press = NULL;
@@ -596,6 +598,21 @@ static press_state *target_press(int target)
 	return target == TARGET_HEADER ? &press_header : &press_row[target];
 }
 
+/* One frame of inertia, up to either end. */
+static void coast(const settings_layout *l)
+{
+	if (!list_fling_active(&fling)) {
+		list_fling_rest(&fling);
+		return;
+	}
+	int next = settings_clamp_scroll(l, *scroll_ref() +
+	                                    list_fling_step(&fling));
+	if (next == *scroll_ref())
+		list_fling_stop(&fling);
+	else
+		*scroll_ref() = next;
+}
+
 /* Tapping a row focuses and presses it, lifting acts; tapping the header
  * goes back; dragging scrolls (6.4, 6.9). Returns true while the stylus
  * owns the input; `*ev` is what a tap did. */
@@ -603,14 +620,26 @@ static bool handle_touch(u32 down, u32 held, u32 up, settings_event *ev)
 {
 	settings_layout l = settings_nav_layout(&nav);
 	touchPosition pos;
+	/* A touch catches a coasting page and does nothing else; a button
+	 * stops it. */
+	bool caught = (down & KEY_TOUCH) && list_fling_active(&fling);
+	if (down & ~(u32)KEY_TOUCH)
+		list_fling_stop(&fling);
+	if (!((held | up) & KEY_TOUCH))
+		coast(&l);
 	if (up & KEY_TOUCH) {
 		bool was = drag.dragging;
 		drag.down = drag.dragging = false;
-		if (was)
+		if (was) {
+			list_fling_release(&fling);
 			return true;
+		}
 	} else if (held & KEY_TOUCH) {
 		hidTouchRead(&pos);
+		if (!(down & KEY_TOUCH))
+			list_fling_track(&fling, pos.py);
 		if (down & KEY_TOUCH) {
+			list_fling_begin(&fling, pos.py);
 			if (pos.py >= settings_view_top() &&
 			    pos.py < settings_view_bottom() && !tabbar_touching()) {
 				list_drag_begin(&drag, pos.py, *scroll_ref());
@@ -628,7 +657,7 @@ static bool handle_touch(u32 down, u32 held, u32 up, settings_event *ev)
 		}
 	}
 	int hit = -1;
-	if (held & KEY_TOUCH) {
+	if ((held & KEY_TOUCH) && !caught) {
 		hidTouchRead(&pos);
 		int at = settings_hit_test(&l, pos.px, pos.py, *scroll_ref());
 		if (at == SETTINGS_HIT_BACK)

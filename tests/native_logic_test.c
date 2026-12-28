@@ -1897,6 +1897,13 @@ static void test_update_logic(void)
 	update_notes_plain("line<br>break", out, sizeof(out));
 	assert(strcmp(out, "linebreak") == 0);
 
+	/* The Settings tab's mark: a newer version whose page was not seen. */
+	assert(update_unseen("v1.4.0", "v1.3.1", ""));
+	assert(!update_unseen("v1.4.0", "v1.3.1", "v1.4.0"));
+	assert(update_unseen("v1.5.0", "v1.3.1", "v1.4.0"));
+	assert(!update_unseen("v1.3.1", "v1.3.1", ""));
+	assert(!update_unseen("", "v1.3.1", ""));
+
 	/* The announcement floats SP_2 above Home's "Show more" and the
 	 * bubbles, covering neither, under the tab bar, narrower than a row. */
 	ui_rect card = list_announce_rect(), more = home_more_rect();
@@ -2644,6 +2651,10 @@ static void test_marquee(void)
 		assert(offset >= last && offset < marquee_span(w));
 		last = offset;
 	}
+	/* As a view draws it: -1 for a text that fits, else the offset. */
+	assert(marquee_roll(5000, 150, box) == -1);
+	assert(marquee_roll(0, w, box) == 0);
+	assert(marquee_roll(MARQUEE_PAUSE_MS + 1000, w, box) == MARQUEE_SPEED);
 	/* It reaches the copy's start, then begins again from rest. */
 	assert(last >= marquee_span(w) - 1);
 	assert(marquee_offset(period, w, box) == 0);
@@ -2912,6 +2923,12 @@ static void test_theme_contrast(void)
 	};
 	for (size_t i = 0; i < COUNT(on_capa); i++)
 		assert(contrast(on_capa[i], COL_CAPA) >= 4.5);
+
+	/* Resting rows stand off the background without their outline alone
+	 * (2.1), and disabled text has room over the minimum. */
+	assert(contrast(COL_CAPA, COL_FONDO_INF) >= 1.5);
+	assert(contrast(COL_CAPA_ALTA, COL_CAPA) >= 1.5);
+	assert(contrast(COL_TEXTO_OFF, COL_CAPA) >= 5.5);
 
 	assert(contrast(COL_TEXTO, COL_CAPA_ALTA) >= 4.5);
 	assert(contrast(COL_TEXTO_2, COL_CAPA_ALTA) >= 4.5);
@@ -3603,18 +3620,19 @@ static void test_settings_layout(void)
 	assert(settings_view_top() == TAB_H &&
 	       settings_view_bottom() == hints.y);
 
-	/* The root: its categories are a list's rows, four of them fit. */
+	/* The root: its categories are a list's rows, four of them fit and
+	 * the fifth is a scroll away. */
 	settings_layout root = settings_layout_of(SETTINGS_PAGE_ROOT,
 	                                          SETTINGS_ID_NONE);
-	assert(!root.header && root.count == 4);
-	for (int i = 0; i < root.count; i++) {
+	assert(!root.header && root.count == 5);
+	for (int i = 0; i < 4; i++) {
 		ui_rect r = settings_row_rect(&root, i), l = list_row_rect(i);
 		assert(r.x == l.x && r.y == l.y && r.w == l.w && r.h == l.h);
 		assert(settings_hit_test(&root, r.x, r.y, 0) == i);
 		assert(settings_hit_test(&root, r.x + r.w - 1, r.y + r.h - 1, 0) ==
 		       i);
 	}
-	assert(settings_max_scroll(&root) == 0);
+	assert(settings_max_scroll(&root) == LIST_PITCH);
 	/* No header to tap on the root. */
 	assert(settings_hit_test(&root, 10, TAB_H + SP_1 + 1, 0) == 0);
 
@@ -3658,11 +3676,14 @@ static void test_settings_layout(void)
 	assert(last.y + last.h == 212 && last.y + last.h + SP_1 == hints.y);
 	assert(settings_max_scroll(&four) == 0);
 
-	/* The real pages fit: none scrolls yet. */
+	/* The real pages fit but General, whose fifth row scrolls into
+	 * view. */
 	for (int p = SETTINGS_PAGE_GENERAL; p <= SETTINGS_PAGE_ACCOUNT; p++) {
 		settings_layout l = settings_layout_of((settings_page)p,
 		                                       SETTINGS_ID_NONE);
-		assert(l.header && settings_max_scroll(&l) == 0);
+		assert(l.header);
+		assert((settings_max_scroll(&l) > 0) ==
+		       (p == SETTINGS_PAGE_GENERAL));
 		assert(settings_row_rect(&l, 0).y == 72);
 		assert(settings_hit_test(&l, 10, 40, 0) == SETTINGS_HIT_BACK);
 		/* The name is no target: only the button goes back. */
@@ -4093,13 +4114,13 @@ static void test_now_layout(void)
 
 		/* The detail card: the cover centred on the screen's height,
 		 * shadow included on screen, and the text block centred on it. */
-		ui_rect dart = now_detail_art_rect();
+		ui_rect dart = now_detail_art_rect(false);
 		assert(dart.x == art.x && dart.w == art.w && dart.h == art.h);
 		assert(dart.y == SCREEN_H - dart.y - dart.h);
 		assert(on_top_screen(ui_rect_offset(dart, ART_SHADOW_OFF,
 		                                    ART_SHADOW_OFF), SP_3));
 		for (int count = 0; count <= NOW_LINES; count++) {
-			int dy = now_detail_text_dy(title_h, body_h, count);
+			int dy = now_detail_text_dy(title_h, body_h, count, false);
 			int top = now_title_cy(false, title_h) + dy - title_h / 2;
 			int bottom = count ? now_line_cy(false, title_h, body_h, count - 1) +
 			                     dy + body_h / 2
@@ -4198,15 +4219,15 @@ static void test_mini_player_layout(void)
 {
 	/* 5.18: its corner on what it sits by. Over the card, the cover's
 	 * bottom, in the text column: alone and under the strip of kinds. */
-	int art_y = now_detail_art_rect().y;
+	int art_y = now_detail_art_rect(false).y;
 	ui_rect card = now_mini_card_rect(art_y);
 	assert(card.x == 188 && card.y == 160);
 	assert(card.x == now_text_x());
 	assert(card.x + card.w == SCREEN_TOP_W - SP_3);
 	assert(card.y + card.h == art_y + ART_SIZE);
-	ui_rect strip = now_mini_card_rect(RESULTS_CARD_Y);
+	ui_rect strip = now_mini_card_rect(results_card_y(false));
 	assert(strip.x == 188 && strip.y == 176);
-	assert(strip.y + strip.h == RESULTS_CARD_Y + ART_SIZE);
+	assert(strip.y + strip.h == results_card_y(false) + ART_SIZE);
 	/* Under the manager's card, on its panel's edges. */
 	ui_rect panel = now_mini_panel_rect();
 	assert(panel.x == 184 && panel.y == 184);
@@ -4221,15 +4242,15 @@ static void test_mini_player_layout(void)
 	 * line starts on it, with or without the strip. */
 	assert(now_title_cy(false, 23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
 	       art_y);
-	assert(now_detail_text_dy_top_at(RESULTS_CARD_Y) -
-	       now_detail_text_dy_top_at(art_y) == RESULTS_CARD_Y - art_y);
+	assert(now_detail_text_dy_top_at(results_card_y(false)) -
+	       now_detail_text_dy_top_at(art_y) == results_card_y(false) - art_y);
 	/* Clear of the mini player, e2 above it, with the nominal 23/15/14:
 	 * four lines, alone and under the strip; the artist with listeners
 	 * and the shorter biography. Without the mini player, five lines of
 	 * biography still end beside the cover. */
 	assert(detail_block_bottom(art_y, 23, 15, NOW_LINES, 14, 0) <=
 	       now_mini_clear_bottom(card));
-	assert(detail_block_bottom(RESULTS_CARD_Y, 23, 15, NOW_LINES, 14, 0) <=
+	assert(detail_block_bottom(results_card_y(false), 23, 15, NOW_LINES, 14, 0) <=
 	       now_mini_clear_bottom(strip));
 	assert(now_detail_bio_lines(true) == ARTIST_BIO_LINES - 1);
 	assert(now_detail_bio_lines(false) == ARTIST_BIO_LINES);
@@ -4391,7 +4412,7 @@ static void test_top_mode(void)
 	/* The mini player (5.18): over a detail's card and the downloads
 	 * manager while music is on; never where the top screen already shows
 	 * the track, or nothing plays, on Settings' account, or over an
-	 * artist's whole biography. */
+	 * artist's whole biography or the release's notes being read. */
 	static const top_mode modes[] = {
 		TOP_LOGO, TOP_NOW_CARD, TOP_ART_BIG, TOP_DETAIL, TOP_ABOUT,
 		TOP_DOWNLOADS, TOP_SETTINGS, TOP_UPDATES
@@ -4399,10 +4420,10 @@ static void test_top_mode(void)
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++)
 			for (int page = 0; page < 2; page++) {
-				bool expect = ((modes[m] == TOP_DETAIL && !page) ||
+				bool expect = (((modes[m] == TOP_DETAIL ||
+				                 modes[m] == TOP_UPDATES) && !page) ||
 				               modes[m] == TOP_DOWNLOADS ||
-				               modes[m] == TOP_SETTINGS ||
-				               modes[m] == TOP_UPDATES) &&
+				               modes[m] == TOP_SETTINGS) &&
 				              top_music_on(phases[i]);
 				assert(top_shows_mini(modes[m], phases[i], page) ==
 				       expect);
@@ -4413,6 +4434,14 @@ static void test_top_mode(void)
 	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, false));
 	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_FINISHED, false));
 	assert(!top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, true));
+	/* Reading the release's notes takes the whole screen too. */
+	assert(top_shows_mini(TOP_UPDATES, PLAYER_PHASE_PLAYING, false));
+	assert(!top_shows_mini(TOP_UPDATES, PLAYER_PHASE_PLAYING, true));
+	for (int b = 0; b < 2; b++) {
+		ui_rect page = update_page_rect(b);
+		assert(page.y == top_card_y(b) && page.y + page.h == SCREEN_H - SP_3);
+		assert(update_page_lines(b) > settings_top_body_lines(false, b));
+	}
 	assert(top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_PLAYING, false));
 	assert(!top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_IDLE, false));
 	assert(!top_shows_mini(TOP_ABOUT, PLAYER_PHASE_PLAYING, false));
@@ -5010,18 +5039,18 @@ static void test_status_layout(void)
 	assert(panel.y == 16 && panel.y + panel.h == 176);
 
 	/* Shown: the card 12 px lower and ending at 228 with its handle. */
-	assert(top_card_y(true) == STATUS_H + SP_1 && top_card_y(true) == 24);
+	assert(top_card_y(true) == STATUS_H + SP_2 && top_card_y(true) == 28);
 	art = now_art_rect(true);
-	assert(art.x == 12 && art.y == 24 && art.y + art.h == 184);
-	assert(now_times_top(true) == 200);
+	assert(art.x == 12 && art.y == 28 && art.y + art.h == 188);
+	assert(now_times_top(true) == 204);
 	prog = now_progress_rect(true, meta_h);
-	assert(prog.y == 217 && prog.y + prog.h == 225);
+	assert(prog.y == 221 && prog.y + prog.h == 229);
 	int handle_top = prog.y + prog.h / 2 - HANDLE_H / 2;
-	assert(handle_top == 214 && handle_top + HANDLE_H == 228);
+	assert(handle_top == 218 && handle_top + HANDLE_H == 232);
 	assert(handle_top >= now_times_top(true) + meta_h);
 	assert(now_title_cy(true, title_h) - title_h / 2 >= 24);
 	assert(now_artist_cy(true, title_h, body_h) -
-	       now_artist_cy(false, title_h, body_h) == 12);
+	       now_artist_cy(false, title_h, body_h) == 16);
 
 	/* The big cover: 200 px, e2 under the bar and e3 above the bottom. */
 	big = now_big_art_rect(true);
@@ -5031,18 +5060,19 @@ static void test_status_layout(void)
 	assert(on_top_screen(ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF),
 	                     0));
 
-	/* The account: card 24..88, credits 104..176 in rows of 18, the rule
-	 * and the notice where they were. */
+	/* The account: card 28..92, credits 108..180 in rows of 18, the rule
+	 * and the notice 4 px lower, three lines of it still on screen. */
 	card = about_card_rect(true);
-	assert(card.y == 24 && card.y + card.h == 88);
-	assert(about_avatar_rect(true).y == 32);
+	assert(card.y == 28 && card.y + card.h == 92);
+	assert(about_avatar_rect(true).y == 36);
 	assert(about_row_cy(true, 0) - about_row_pitch(true) / 2 + SP_1 / 2 ==
-	       104);
+	       108);
 	for (int i = 1; i < ABOUT_ROWS; i++)
 		assert(about_row_cy(true, i) - about_row_cy(true, i - 1) == 18);
-	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 176);
-	assert(about_rule_rect(true).y == about_rule_rect(false).y);
-	assert(about_notice_y(true) == about_notice_y(false));
+	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 180);
+	assert(about_rule_rect(true).y == about_rule_rect(false).y + 4);
+	assert(about_notice_y(true) == about_notice_y(false) + 4);
+	assert(about_notice_y(true) + 3 * 14 <= SCREEN_H);
 
 	/* Settings and the manager: from 36, as far under the bar as their
 	 * bottom is above the screen's, the description keeping its four lines
@@ -5208,7 +5238,7 @@ static void test_status_logic(void)
 	/* The bar's icons draw within rows 3..12 of their box: y 5..14, 5 px
 	 * under the top and 4 over the line (gen_icons.py). */
 	assert(STATUS_ICON_Y + 3 == 5 && STATUS_LINE_Y - (STATUS_ICON_Y + 13) == 4);
-	assert(STATUS_LINE_Y + OUTLINE_W + SP_1 == top_card_y(true));
+	assert(STATUS_LINE_Y + OUTLINE_W + SP_2 == top_card_y(true));
 
 	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
 	 * through whatever the strength; connected, its arcs, one at least
@@ -6631,15 +6661,20 @@ static void test_results_strip(void)
 
 	/* The strip and the card's cover below it, e2 apart, centred
 	 * together on the top screen: 24 px above, 24 below. */
-	assert(RESULTS_STRIP_Y == 24 && RESULTS_CARD_Y == 56);
-	assert(RESULTS_CARD_Y - (RESULTS_STRIP_Y + RESULTS_STRIP_H) == SP_2);
-	assert(SCREEN_H - (RESULTS_CARD_Y + ART_SIZE) == RESULTS_STRIP_Y);
+	assert(results_strip_y(false) == 24 && results_card_y(false) == 56);
+	assert(results_card_y(false) - (results_strip_y(false) + RESULTS_STRIP_H) == SP_2);
+	assert(SCREEN_H - (results_card_y(false) + ART_SIZE) == results_strip_y(false));
+	/* Under the status bar: equal gaps from it and to the bottom. */
+	assert(results_strip_y(true) - STATUS_H ==
+	       SCREEN_H - (results_card_y(true) + ART_SIZE));
+	ui_rect under = now_detail_art_rect(true);
+	assert(under.y - STATUS_H == SCREEN_H - under.y - under.h);
 	/* The card's text follows its cover down. */
-	ui_rect at = now_detail_art_rect_at(RESULTS_CARD_Y);
-	assert(at.y == RESULTS_CARD_Y && at.x == now_detail_art_rect().x);
-	assert(now_detail_text_dy_at(23, 15, 2, RESULTS_CARD_Y) -
-	       now_detail_text_dy(23, 15, 2) ==
-	       RESULTS_CARD_Y - now_detail_art_rect().y);
+	ui_rect at = now_detail_art_rect_at(results_card_y(false));
+	assert(at.y == results_card_y(false) && at.x == now_detail_art_rect(false).x);
+	assert(now_detail_text_dy_at(23, 15, 2, results_card_y(false)) -
+	       now_detail_text_dy(23, 15, 2, false) ==
+	       results_card_y(false) - now_detail_art_rect(false).y);
 
 	/* Only on Search, with the list on screen and no detail over it. */
 	assert(top_shows_strip(TAB_SEARCH, false, true));
@@ -6780,8 +6815,125 @@ static void test_cfg_entry_ok(void)
 	assert(!cfg_entry_ok(NULL, "v"));
 }
 
+static void test_results_swipe(void)
+{
+	results_swipe s;
+	results_swipe_reset(&s);
+	/* Nothing begun: no swipe, no step. */
+	assert(!results_swipe_update(&s, 200, 100));
+	assert(results_swipe_end(&s) == 0);
+
+	/* Undecided until DRAG_START px on either axis. */
+	results_swipe_begin(&s, 160, 100);
+	assert(!results_swipe_update(&s, 160 - DRAG_START + 1, 100));
+	assert(s.axis == SWIPE_UNDECIDED);
+	assert(results_swipe_update(&s, 160 - DRAG_START, 101));
+	/* Decided for the rest of the touch: going down does not undo it. */
+	assert(results_swipe_update(&s, 160 - SWIPE_MIN, 200));
+	/* Leftwards brings the next kind in. */
+	assert(results_swipe_end(&s) == 1);
+	assert(!s.down && results_swipe_end(&s) == 0);
+
+	results_swipe_begin(&s, 100, 100);
+	assert(results_swipe_update(&s, 100 + SWIPE_MIN, 100));
+	assert(results_swipe_end(&s) == -1);
+
+	/* Too short to change the kind, though no longer the list's. */
+	results_swipe_begin(&s, 100, 100);
+	assert(results_swipe_update(&s, 100 + SWIPE_MIN - 1, 100));
+	assert(results_swipe_end(&s) == 0);
+
+	/* A vertical drag, or a diagonal tie, stays the list's (6.9). */
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 103, 100 + DRAG_START));
+	assert(!results_swipe_update(&s, 100 + SWIPE_MIN * 2, 100 + DRAG_START));
+	assert(results_swipe_end(&s) == 0);
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 100 + DRAG_START, 100 + DRAG_START));
+	assert(results_swipe_end(&s) == 0);
+	/* Barely more across than down is a thumb scrolling, not a swipe. */
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 112, 90));
+	assert(results_swipe_end(&s) == 0);
+}
+
+static void test_list_fling(void)
+{
+	list_fling f;
+	/* Held still before lifting: nothing to coast on. */
+	list_fling_begin(&f, 150);
+	list_fling_track(&f, 130);
+	for (int i = 0; i < 6; i++)
+		list_fling_track(&f, 130);
+	list_fling_release(&f);
+	assert(!list_fling_active(&f) && list_fling_step(&f) == 0);
+
+	/* Moving up scrolls on downwards, ever slower, for FLING_FRAMES. */
+	list_fling_begin(&f, 200);
+	for (int y = 190; y >= 140; y -= 10)
+		list_fling_track(&f, y);
+	list_fling_release(&f);
+	assert(list_fling_active(&f));
+	int frames = 0, last = FLING_MAX;
+	while (list_fling_active(&f)) {
+		int step = list_fling_step(&f);
+		assert(step >= 0 && step <= last);
+		last = step;
+		frames++;
+	}
+	assert(frames == FLING_FRAMES);
+	assert(list_fling_step(&f) == 0);
+
+	/* The other way, and capped at FLING_MAX px a frame. */
+	list_fling_begin(&f, 40);
+	for (int y = 140; y <= 540; y += 100)
+		list_fling_track(&f, y);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -FLING_MAX);
+
+	/* Stopped, and a new touch forgets the last one's speed. */
+	list_fling_stop(&f);
+	assert(!list_fling_active(&f) && list_fling_step(&f) == 0);
+	list_fling_begin(&f, 100);
+	list_fling_release(&f);
+	assert(!list_fling_active(&f));
+
+	/* Flicks in a row add up, to FLING_BOOST_MAX. */
+	static const int want[] = { 20, 40, 60, FLING_BOOST_MAX };
+	list_fling_stop(&f);
+	for (int n = 0; n < 4; n++) {
+		list_fling_begin(&f, 200);
+		list_fling_track(&f, 180);
+		list_fling_release(&f);
+		assert(list_fling_step(&f) == want[n]);
+	}
+	/* Still remembered a little after the coast ends ... */
+	while (list_fling_active(&f))
+		assert(list_fling_step(&f) > 0);
+	for (int i = 0; i < FLING_CARRY / 2; i++)
+		list_fling_rest(&f);
+	list_fling_begin(&f, 200);
+	list_fling_track(&f, 180);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == FLING_BOOST_MAX);
+	/* ... but not the other way, */
+	list_fling_begin(&f, 180);
+	list_fling_track(&f, 200);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -20);
+	/* ... nor after FLING_CARRY frames. */
+	list_fling_begin(&f, 180);
+	for (int i = 0; i <= FLING_CARRY; i++)
+		list_fling_rest(&f);
+	list_fling_track(&f, 200);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -20);
+}
+
 int main(void)
 {
+	test_list_fling();
+	test_results_swipe();
 	test_cfg_entry_ok();
 	test_proto_length_bounds();
 	test_http_grow_size();

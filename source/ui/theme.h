@@ -14,7 +14,7 @@
 /* Fondo y superficies */
 #define COL_FONDO_SUP  THEME_RGB(0x1A, 0x70, 0x49)
 #define COL_FONDO_INF  THEME_RGB(0x13, 0x60, 0x40)
-#define COL_CAPA       THEME_RGB(0x0F, 0x4B, 0x30)
+#define COL_CAPA       THEME_RGB(0x0C, 0x3F, 0x28)
 #define COL_CAPA_ALTA  THEME_RGB(0x17, 0x60, 0x3E)
 #define COL_CAPA_LUZ   THEME_RGB(0x23, 0x7A, 0x52)
 #define COL_SOMBRA     THEME_RGB(0x08, 0x30, 0x1E)
@@ -29,7 +29,7 @@
 /* Texto */
 #define COL_TEXTO      THEME_RGB(0xFF, 0xFF, 0xFF)
 #define COL_TEXTO_2    THEME_RGB(0xC4, 0xEE, 0xD6)
-#define COL_TEXTO_OFF  THEME_RGB(0x8A, 0xBC, 0xA0)
+#define COL_TEXTO_OFF  THEME_RGB(0x92, 0xC3, 0xA8)
 
 /* Estado */
 #define COL_CORAL      THEME_RGB(0xFF, 0x7A, 0x66)
@@ -126,12 +126,9 @@ enum {
 	SPINNER_MINI_GAP = 2,  /* §5.18 separación 2 px; 3·4 + 2·2 = 16 px = ICON_S */
 	TAB_LIFT_ACTIVE = 2,  /* §5.12 pestaña activa: el borde inferior sube 2 px */
 	TAB_LIFT_PRESSED = 4, /* §5.12 pestaña pulsada: sube 4 px */
-	/* §5.17 franja de tipos: con la portada de la ficha debajo, a e2,
-	 * el bloque (24 + 8 + 160 = 192 px) va centrado en la altura:
-	 * franja en y 24..48, portada en y 56..216. */
+	/* §5.17 franja de tipos, con la portada de la ficha a e2 debajo
+	 * (results_strip_y, now_layout.h). */
 	RESULTS_STRIP_H = SP_6,
-	RESULTS_STRIP_Y = (SCREEN_H - (RESULTS_STRIP_H + SP_2 + ART_SIZE)) / 2,
-	RESULTS_CARD_Y = RESULTS_STRIP_Y + RESULTS_STRIP_H + SP_2,
 	RESULTS_BAND_H = 2,   /* §5.17 banda inferior del segmento activo */
 };
 

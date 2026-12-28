@@ -99,8 +99,8 @@ static inline bool top_shows_mini(top_mode mode, player_phase phase,
                                   bool page)
 {
 	return top_music_on(phase) &&
-	       ((mode == TOP_DETAIL && !page) || mode == TOP_DOWNLOADS ||
-	        mode == TOP_SETTINGS || mode == TOP_UPDATES);
+	       (((mode == TOP_DETAIL || mode == TOP_UPDATES) && !page) ||
+	        mode == TOP_DOWNLOADS || mode == TOP_SETTINGS);
 }
 
 /* The spinner, centred over whatever the top screen shows, on any tab:

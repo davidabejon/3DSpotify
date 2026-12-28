@@ -114,6 +114,15 @@ static inline const char *update_installed(void)
 	return "v" APP_VERSION_STR;
 }
 
+/* The mark on the Settings tab (STYLES.md 5.12): the release tagged `tag`
+ * is newer than `installed`, and it is not `seen`, the tag the Updates
+ * page last showed. A tag not known yet ("") never marks. */
+static inline bool update_unseen(const char *tag, const char *installed,
+                                 const char *seen)
+{
+	return update_is_newer(tag, installed) && strcmp(tag, seen) != 0;
+}
+
 /* --- Release notes ---------------------------------------------------- */
 
 /* The length of the UTF-8 sequence that starts with `c` (1 for a stray

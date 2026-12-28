@@ -84,13 +84,18 @@ typedef struct {
 	int press_index;
 	touch_track touch;
 	list_drag drag;
+	list_fling fling;      /* coasting after a drag (6.9) */
 	int edge_frames;
 	int edge_dir;
 
-	C2D_TextBuf buf, scratch;
-	bool stale;
+	/* A text buffer per slot, so a row can be laid out on its own. */
+	C2D_TextBuf buf[TRACK_LIST_WINDOW], scratch;
+	bool stale;   /* every row's text */
+	bool moved;   /* only rows new to the window */
 	lang_id parsed_lang;
-	/* Row base + i is entry i. */
+	/* Row i of the list is entry i % TRACK_LIST_WINDOW; slot_row says
+	 * which row an entry holds, -1 none. */
+	int slot_row[TRACK_LIST_WINDOW];
 	C2D_Text title[TRACK_LIST_WINDOW];
 	C2D_Text artist[TRACK_LIST_WINDOW];
 	C2D_Text duration[TRACK_LIST_WINDOW];
@@ -129,6 +134,9 @@ void track_list_scroll_to(track_list *l, int first);
 void track_list_extend(track_list *l, int count);
 /* No press, touch, drag or nudge in progress: entering the view. */
 void track_list_reset_input(track_list *l);
+/* The touch in progress is no longer the list's (a swipe took it): no
+ * press, no tap, no drag. */
+void track_list_cancel_touch(track_list *l);
 
 /* Focuses `index` on whole rows, as the buttons do (6.6). */
 void track_list_focus(track_list *l, int index);

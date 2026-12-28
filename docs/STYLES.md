@@ -26,7 +26,7 @@ Todos los colores son opacos (alfa 255).
 |----------------|-----------|------------------------------------------------------------|
 | `fondo_sup`    | `#1A7049` | Parte superior del degradado de fondo.                     |
 | `fondo_inf`    | `#136040` | Parte inferior del degradado de fondo.                     |
-| `capa`         | `#0F4B30` | Superficies: filas, paneles, pestañas, barra de botones.   |
+| `capa`         | `#0C3F28` | Superficies: filas, paneles, pestañas, barra de botones.   |
 | `capa_alta`    | `#17603E` | Relleno de botón secundario, pista de las barras.          |
 | `capa_luz`     | `#237A52` | Banda superior del relieve de `capa_alta`.                 |
 | `sombra`       | `#08301E` | Sombra dura, banda inferior del relieve neutro.            |
@@ -47,7 +47,7 @@ Todos los colores son opacos (alfa 255).
 |----------------|-----------|---------------------------------------------|
 | `texto`        | `#FFFFFF` | Texto principal.                            |
 | `texto_2`      | `#C4EED6` | Artista, álbum, metadatos, ayudas.          |
-| `texto_off`    | `#8ABCA0` | Deshabilitado. Solo sobre `capa`.           |
+| `texto_off`    | `#92C3A8` | Deshabilitado. Solo sobre `capa`.           |
 
 ### 2.4 Estado
 
@@ -81,6 +81,10 @@ Todos los colores son opacos (alfa 255).
 
 El mando del interruptor apagado (§5.21) es un cuadrado `texto_2` sin texto sobre la pista
 `sombra`; no es una combinación de texto.
+
+Las superficies se separan del fondo por luminosidad además de por el contorno: `capa` contra
+`fondo_inf` es 1.58:1 y `capa_alta` contra `capa` también; `texto_off` sobre `capa`, 6:1.
+Comprobar en consola real con el brillo bajo antes de tocar estos valores.
 
 Todas las combinaciones de la tabla tienen un contraste ≥ 4.5:1, también en estado pulsado
 (`musgo`, `capa` y `coral_osc` con su texto). Cualquier otra combinación está prohibida.
@@ -124,10 +128,10 @@ Fuente del sistema (`C2D_FontLoadSystem` o fuente por defecto de citro2d) para t
 ### 3.3 Reglas
 
 - No usar escalas por debajo de `t_meta`.
-- Una línea por dato. Recortar con `...` midiendo con `C2D_TextGetDimensions`. Única
-  excepción: la ficha de detalle de la pantalla superior (§7.12), donde el texto que no cabe
-  rueda (§5.15) en vez de recortarse, salvo la biografía del artista, que se ajusta por
-  palabras (§7.12).
+- Una línea por dato. Recortar con `...` midiendo con `C2D_TextGetDimensions`. Excepciones:
+  la ficha de detalle (§7.12) y la de lo que suena (§7.5) de la pantalla superior, y el
+  título, el artista y el álbum del reproductor (§7.5), donde el texto que no cabe rueda
+  (§5.15) en vez de recortarse. La biografía del artista se ajusta por palabras (§7.12).
 - Mayúscula solo al inicio de frase.
 - Alinear a la izquierda en listas y metadatos; centrar solo en pantallas de un único mensaje.
 - Coordenadas de texto en píxeles enteros.
@@ -146,7 +150,7 @@ Fuente del sistema (`C2D_FontLoadSystem` o fuente por defecto de citro2d) para t
 | Inferior  | 320×240  | Interacción  |
 
 - Zona de estado: con la barra de estado visible (§5.22, por defecto), la banda y 0..20 de la
-  superior es suya y el contenido de cada vista empieza en y ≥ 24 (`STATUS_H + e1`). Oculta
+  superior es suya y el contenido de cada vista empieza en y ≥ 28 (`STATUS_H + e2`); lo que va centrado en la altura se centra en y 20..240. Oculta
   desde Ajustes, la superior queda píxel a píxel como sin ella. Las medidas de cada vista con
   barra van junto a las de siempre (§7.5, §7.8, §7.12, §7.13).
 
@@ -272,7 +276,9 @@ Paneles no interactivos (barra de botones, paneles de detalle) y pestañas en re
 - Descarga: relleno `musgo` por delante del progreso.
 - Progreso: relleno `clorofila`.
 - Tirador: rectángulo 6×14 px `texto` con contorno 1 px `tinta`, centrado en el extremo del
-  progreso. Arrastrado con el táctil: relleno `lima` (estado pulsado, §6.3).
+  progreso. Arrastrado con el táctil: relleno `lima` (estado pulsado, §6.3). En el
+  reproductor solo se dibuja cuando se puede saltar (§5.5.1): mientras no, la barra no lo
+  lleva. La ficha de la pantalla superior, que no es táctil, lo lleva siempre.
 - Actualizar como máximo una vez por segundo, salvo mientras se arrastra: entonces sigue al
   dedo.
 
@@ -290,8 +296,9 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
 - Volumen: sigue al dedo en el mismo frame (§6.7).
 - Progreso: el tirador y el tiempo transcurrido siguen al dedo; la pista salta a ese punto al
   levantar el lápiz, no antes. Solo con la pista entera descargada (la capa de descarga
-  llena) y mientras suena o está en pausa (no cargando ni terminada); antes, tocar la barra no
-  hace nada. Si cambia la pista durante el arrastre, el arrastre se pierde.
+  llena) y mientras suena o está en pausa (no cargando ni terminada); antes, la barra no
+  tiene tirador y tocarla no mueve nada (mientras suena, una burbuja pide esperar a que se
+  descargue entera). Si cambia la pista durante el arrastre, el arrastre se pierde.
 
 ### 5.6 Barra de botones
 
@@ -348,7 +355,8 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
 
 ### 5.10 Iconos
 
-- 16×16 (barras, listas) y 24×24 (controles del reproductor).
+- 16×16 (barras, listas) y 24×24 (controles del reproductor). El juego de 24 px es:
+  reproducir, pausa, anterior y siguiente (`ICONS_M` en `gen_icons.py`).
 - Trazo de 2 px, formas geométricas, extremos rectos, alineados a la rejilla de píxeles, sin
   antialiasing.
 - Iconos sobre `clorofila`, `coral`, `ambar`: `tinta`. Sobre `capa`, `capa_alta` y fondo:
@@ -360,7 +368,7 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
   en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
   sincronizar (dos medios aros con punta de flecha), borrar (aspa), para la barra de estado
-  (§5.22) pila (contorno con su borne, que la app rellena), cargando (rayo), Wi-Fi (un
+  (§5.22), versión nueva (flecha maciza hacia arriba, §5.12), pila (contorno con su borne, que la app rellena), cargando (rayo), Wi-Fi (un
   punto y de uno a tres arcos), auriculares (diadema y dos copas) y temporizador (luna), y
   cruceta
   izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
@@ -421,6 +429,13 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   La pestaña nueva se activa en el mismo frame y muestra el estado pulsado.
 - No da la vuelta: en la primera y la última pestaña, el botón hacia fuera no hace nada.
 - Se dibuja después de la vista: las filas arrastradas pasan por debajo.
+- Marcas fijas junto al icono de una pestaña (16 px, a `e2` del borde derecho, en el color
+  del icono), que no se animan (§9): sin sesión, en «Búsqueda» (§7.15); y en «Ajustes»,
+  una flecha maciza hacia arriba mientras se conoce una versión nueva que aún no se ha
+  visto. Se quita al abrir Ajustes › Actualizaciones, y vuelve si aparece otra versión más
+  nueva. Lo visto no se guarda, como tampoco la comprobación (§7.8): en el siguiente
+  arranque vuelve hasta que se abra la página o se instale la versión. Es una forma, no un
+  color.
 
 ### 5.13 Código QR
 
@@ -456,15 +471,17 @@ enlace no es un botón:
 
 ### 5.15 Texto que rueda
 
-Para un dato que no cabe en su línea y que no se ve entero en ningún otro sitio: solo la
-ficha de detalle de la pantalla superior (§7.12). La biografía de un artista no rueda: un
-párrafo que se mueve no se puede leer (§7.12).
+Para un dato que no cabe en su línea: en la ficha de detalle (§7.12) y en la de lo que suena
+(§7.5) de la pantalla superior, y en el título, el artista y el álbum del reproductor, abajo
+(§7.5). La biografía de un artista no rueda: un párrafo que se mueve no se puede leer
+(§7.12).
 
 - Empieza quieto en su sitio durante 1,5 s (`MARQUEE_PAUSE_MS`).
 - Después se desplaza a la izquierda a 30 px/s (`MARQUEE_SPEED`), seguido de una copia del
   mismo texto 48 px (`MARQUEE_GAP`, 2·`e6`) por detrás. Cuando la copia llega a donde
   empezaba el original, vuelve a esperar: el salto no se ve.
-- Recortado a su columna con el scissor de la GPU: no pisa la carátula ni el margen.
+- Recortado a su columna con el scissor de la GPU: no pisa la carátula, el margen ni el
+  texto de al lado.
 - Cada línea rueda por su cuenta; las que caben no se mueven. Vuelve a empezar al cambiar
   de documento.
 - Lógica pura en `marquee_logic.h`.
@@ -520,14 +537,17 @@ La fila de lista (§5.3) en compacto, de una sola línea, para rejillas de 1, 2 
  └──────────────────────────────────────┘
 ```
 
+- Con la barra de estado (§5.22) el bloque se centra bajo ella: franja en y 34..58,
+  portada en y 66..226, 14 px libres arriba y abajo.
 - Franja de x 12 a 388 (`e3` de margen) y 24 px de alto (`RESULTS_STRIP_H` = `e6`). Con
   ella, la ficha de §7.12 baja: franja, `e2` y portada (24 + 8 + 160 = 192 px) van
-  centradas juntas en la altura, con 24 px arriba y abajo. Franja en y 24..48
-  (`RESULTS_STRIP_Y`), portada en y 56..216 (`RESULTS_CARD_Y`), y el texto de la ficha
+  centradas juntas en la altura, con 24 px arriba y abajo sin barra de estado: franja en y 24..48
+  (`results_strip_y`), portada en y 56..216 (`results_card_y`), y el texto de la ficha
   centrado junto a la portada, como siempre (alineado arriba con el mini reproductor,
   §5.18).
-- **No es un control:** en la pantalla superior no hay táctil, y el tipo se cambia con
-  izquierda/derecha en la inferior (§6.6). Por eso basta con 24 px de alto.
+- **No es un control:** en la pantalla superior no hay táctil, y el tipo se cambia en la
+  inferior con izquierda/derecha (§6.6) o deslizando sobre la lista (§7.4). Por eso basta
+  con 24 px de alto.
 - Un segmento por tipo que ofrece la búsqueda, separados 4 px (`GRID_GAP`); el resto de la
   división va a los primeros, como en la rejilla:
 
@@ -911,7 +931,18 @@ Duración:
 - Tocar una fila, cortada o no, la pone en foco sin mover la lista.
 - En cuanto se usa la cruceta o A, la lista vuelve a filas enteras (4 a la vista) con la
   fila en foco visible, en el mismo frame y sin transición (§6.6).
-- Sin inercia.
+- Inercia: si el lápiz se levanta mientras se movía (3 px por frame o más, `FLING_MIN`, con
+  24 como tope por gesto), la lista sigue 16 frames (`FLING_FRAMES`, ≈ 270 ms) frenando de forma
+  uniforme, sin pasar del primer ni del último elemento. Un toque mientras se mueve solo la
+  detiene: no pulsa lo que hay debajo (desde ese toque se puede volver a arrastrar).
+  Cualquier botón la detiene también. Vale para todas las listas, la rejilla de teselas,
+  Ajustes y el gestor. Solo pide frame mientras se mueve (§9). Lógica pura en
+  `list_logic.h` (`list_fling`).
+- Gestos seguidos en el mismo sentido se suman, hasta 72 px por frame (`FLING_BOOST_MAX`):
+  una lista larga se recorre con pocos gestos. La velocidad se recuerda 40 frames
+  (`FLING_CARRY`) desde que la lista para o se la detiene con el lápiz; un botón la olvida.
+- En los resultados de búsqueda, un gesto que empieza claramente en horizontal (más de
+  1,5 px en horizontal por cada uno en vertical) no es un arrastre: cambia de tipo (§7.4).
 
 ---
 
@@ -1062,8 +1093,16 @@ Error:
   resultado (respaldo), Canciones; si un tipo no tiene resultados, el primero que tenga.
 - **Cambio de tipo:** izquierda/derecha (§6.6), sin dar la vuelta y saltando los tipos sin
   resultados. Cada tipo conserva su foco y su desplazamiento: al volver a él, la lista está
-  como se dejó. Arriba/abajo mueven el foco; no hay saltos de 4 filas. No hay control táctil
-  para el tipo; el táctil enfoca, abre y arrastra como siempre.
+  como se dejó. Arriba/abajo mueven el foco; no hay saltos de 4 filas. El táctil enfoca,
+  abre y arrastra como siempre, y cambia de tipo deslizando en horizontal.
+- **Deslizar para cambiar de tipo:** un gesto horizontal sobre la lista hace lo mismo que
+  izquierda/derecha: hacia la izquierda, el tipo siguiente; hacia la derecha, el anterior.
+  Salta los tipos vacíos, no da la vuelta y en el extremo da el empujón de la franja
+  (§5.17). El eje lo deciden los primeros 8 px (`DRAG_START`) del lápiz y ya no cambia: más
+  de 1,5 px en horizontal por cada uno en vertical es un gesto de tipo (la fila tocada vuelve
+  a reposo y no se abre); si no, es el arrastre de la lista (§6.9). El tipo cambia al levantar el
+  lápiz, si se desplazó al menos 48 px (`SWIPE_MIN`) en horizontal. La barra de botones no
+  cambia: `[◀▶] Tipo` sigue nombrando la acción. Lógica pura en `results_logic.h`.
 - Desplazamiento continuo: la lista se mueve lo justo para mantener visible la fila en foco.
   Táctil: tocar una fila la pone en foco; tocar la fila en foco la abre; arrastrar desplaza la
   lista (§6.9). Indicador de desplazamiento (§5.11) cuando hay más de 4 filas.
@@ -1111,30 +1150,34 @@ Error:
   `t_cuerpo` · `texto_2`.
 - Superior: esta ficha (carátula 160×160, título, artista, álbum, tiempos y barra de
   progreso) en las demás pestañas; en «Reproducción», solo la carátula grande de 216×216
-  centrada, a `e3` arriba y abajo. Con la superior ocupada por otra cosa (un detalle, una
+  centrada, a `e3` arriba y abajo. El título, el artista o el álbum que no caben en la
+  columna de la ficha ruedan (§5.15). Con la superior ocupada por otra cosa (un detalle, una
   vista previa), el mini reproductor (§5.18) sigue diciendo qué suena.
-- Con la barra de estado (§5.22) la ficha baja 12 px: carátula 24..184, tiempos 200..214,
-  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo. La carátula grande pasa
+- Con la barra de estado (§5.22) la ficha baja 16 px: carátula 28..188, tiempos 204..218,
+  barra de progreso 221..229 (tirador 218..232), 8 px libres arriba y abajo. La carátula grande pasa
   a 200×200 en (100, 28) (`ART_BIG_BAR`): `e2` bajo la barra y `e3` abajo. Sin barra, lo
   de siempre.
 - Inferior, bajo la barra de pestañas: título `t_cabeza` · `texto` con la posición en la cola
   («3 de 24») en `t_meta` · `texto_2` a la derecha; debajo, artista y álbum en `t_cuerpo` ·
-  `texto_2`, cada uno en su mitad (132 px, separadas 4 px) y recortado a ella, y a su
+  `texto_2`, cada uno en su mitad (132 px, separadas 4 px), y a su
   derecha, a 4 px, el icono de descarga en un cuadrado de 32 px; botón central
   primario 48×48 y anterior y siguiente secundarios 40×40, centrados a 16 px; tiempo
   transcurrido y duración en `t_meta` · `texto_2`; barras de progreso y volumen debajo. La
   tabla de píxeles está en `player_logic.h`.
+- El título, el artista o el álbum que no caben en su sitio no se recortan: ruedan dentro de
+  él (§5.15), y vuelven a empezar al cambiar de pista o al volver a la pestaña. Pulsado, el
+  subrayado de uno que rueda ocupa todo su sitio.
 - Título, artista y álbum son enlaces (§5.14) de 32 px: abren el detalle de la canción
   (§7.10, con la cola como lista), del artista o del álbum (§7.11) en la pila de
   «Reproducción». Solo mientras la pista carga, suena o ha terminado; sin URI de artista o de
   álbum, ese enlace no responde. «3 de 24» no forma parte del enlace.
 - El icono de descarga dice dónde está la pista: flecha (no descargada, o falló), reloj (en
   cola), su porcentaje en `t_meta` (descargándose, tomado con el reloj: una vez por segundo)
-  o check en `lima` (en la SD). Es estático: nada se anima en el reproductor (§9). Tocarlo
+  o check en `lima` (en la SD). El icono es estático (§9). Tocarlo
   con flecha, o pulsar X, la descarga; una burbuja (§5.9) dice lo que pasó. La barra añade
   `[X] Descargar` mientras la flecha se ve. Borrar una descarga no se hace aquí: se hace en
   el detalle de canción (§7.10).
-- Los iconos de los controles son de 16 px mientras no exista el juego de 24 px (§5.10).
+- Los iconos de los tres controles son del juego de 24 px (§5.10).
 - Anterior y siguiente se deshabilitan (§6.1) en los extremos de la cola.
 - La cola depende de dónde se eligió la canción:
   - Canción suelta (un resultado de búsqueda, o su detalle): ella y 25 recomendaciones de
@@ -1334,7 +1377,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       limita las peticiones («GitHub está ocupado. Prueba más tarde»); una versión nueva
       no necesita burbuja: lo dice la superior. Sin conexión, la burbuja «Sin conexión
       para comprobarlo».
-    - Novedades: abre las notas de la última versión en la superior. Abiertas, la cruceta
+    - Novedades: abre las notas de la última versión en la superior, a toda pantalla como la
+      biografía (§7.12): solo el texto, sin panel ni mini reproductor. Abiertas, la cruceta
       las desplaza (arriba/abajo una línea, izquierda/derecha una página), A o B las
       cierran, y un toque también; barra `[▲▼] Desplazar [A] Cerrar [B] Cerrar`, como la
       biografía (§7.11). Cambiar de pestaña o salir de la página las cierra. Sin ninguna
@@ -1344,7 +1388,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       tengan conexión (para que Inicio cargue antes), la app pregunta sola. Si hay una
       versión nueva, el anuncio (§5.9) «Hay una versión nueva: mira en Ajustes», una sola
       vez, en la pantalla en la que se esté; al día
-      o con error, nada. No se guarda nada: cada arranque pregunta de nuevo. GitHub
+      o con error, nada. La marca de la pestaña «Ajustes» (§5.12) queda hasta que se abra
+      esta página. No se guarda nada: cada arranque pregunta de nuevo. GitHub
       permite 60 peticiones por hora y dirección sin autenticar; solo se envía el nombre
       y la versión de la app como `User-Agent`.
 - Confirmación: si algo suena (o carga, o está en pausa) una acción que pararía la música
@@ -1431,8 +1476,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   - Sin mini reproductor (§5.18), suene algo o no: los créditos llegan hasta x 384 y el
     aviso de marca, que `NOTICE` exige mantener visible, ocupa todo el ancho desde y 188;
     no queda una esquina libre de 40 px sin rehacerlos.
-  - Con la barra de estado (§5.22): cuenta 24..88 y créditos 104..176 en filas de 18 px; la
-    regla (180) y el aviso de marca (188..) no se mueven.
+  - Con la barra de estado (§5.22): cuenta 28..92 y créditos 108..180 en filas de 18 px; la
+    regla (184) y el aviso de marca (192..) bajan 4 px.
 - Superior en una página o un selector: un panel que dice dónde se está y qué hace la fila
   en foco, sobre el fondo y con las medidas de la ficha del gestor (§7.13), mini
   reproductor incluido (`settings_top_layout.h`). En el gestor, su propia ficha.
@@ -1495,9 +1540,9 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
     pasadas de Markdown a texto (sin `#`, `**` ni enlaces, las listas con «•», sin emoji,
     que las fuentes de la consola no dibujan), ajustadas por palabras. Sin respuesta
     todavía, la descripción de la fila en foco. En `texto_2`; abiertas con Novedades, en
-    `texto`. Lo que no cabe se lee desplazándolo, nunca se recorta.
+    `texto` y solas en la pantalla, donde va la biografía (`update_page_rect`). Lo que no cabe se lee desplazándolo, nunca se recorta.
   - Con el mini reproductor, el panel acaba encima de él y el cuerpo pierde las líneas
-    que tapa, como cualquier página.
+    que tapa, como cualquier página. Abiertas las notas, el mini no sale.
 
 ### 7.9 Detalles: navegación común
 
@@ -1707,10 +1752,10 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   idioma, encima del texto, a `e3` del borde y `e2` sobre él, la línea «Texto solo
   disponible en inglés» en `t_meta` · `texto_2`, que no se desplaza.
   Sin mini reproductor (§5.18), suene algo o no: es una página para leer y la ocupa
-  entera. Con la barra de estado (§5.22), empieza en y 24 en lugar de `e3`, con una línea
+  entera. Con la barra de estado (§5.22), empieza en y 28 en lugar de `e3`, con una línea
   menos a la vista.
-- La ficha de detalle (y bajo la franja de tipos, §5.17) es la misma con barra y sin ella:
-  la carátula va en y 40 (56 bajo la franja, que queda a `e1` de la barra).
+- La ficha de detalle (y bajo la franja de tipos, §5.17) se centra bajo la barra: la
+  carátula va en y 50 en lugar de 40 (66 en lugar de 56 bajo la franja).
   - Playlist: «Playlist» / «11 canciones» o «100 de 312 canciones» (crece con cada
     página). Sin propietario: el
     servicio solo da un id de usuario opaco. Descargada y comprobada (§7.11), una línea
@@ -1870,10 +1915,11 @@ a la página Descargas con el foco en «Gestor de descargas».
 
 ## 8. Movimiento
 
-- Duraciones en frames a 60 Hz. Máximo 8 frames.
+- Duraciones en frames a 60 Hz. Máximo 8 frames. Única excepción: la inercia de las listas
+  al soltar un arrastre, 16 frames (§6.9).
 - Cambios de estado en un solo frame, sin interpolación ni fundidos.
-- Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda de la
-  ficha de detalle (§5.15).
+- Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda
+  (§5.15).
 
 ---
 
@@ -1894,7 +1940,10 @@ a la página Descargas con el foco en «Gestor de descargas».
   - la barra de estado (§5.22): ≤ 1 vez por minuto, salvo cambios de batería o Wi-Fi.
 - La barra de estado lee la consola una vez por segundo, solo visible y con las pantallas
   encendidas; oculta, nada. Marca `dirty` en la superior solo cuando cambia lo que dibuja.
-- No dibujar indicadores de carga, marquesinas ni animaciones en bucle en el reproductor.
+- En el reproductor (la pantalla inferior de «Reproducción») no dibujar indicadores de carga
+  ni animaciones en bucle con el audio sonando: la única es el texto que rueda (§5.15). Él y
+  la ficha de lo que suena, arriba, marcan `dirty` además cada vez que un texto que rueda
+  avanza un píxel; si todo cabe, quedan quietos.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
   avanza un píxel (§5.15); si todo cabe, queda quieta.
@@ -1976,7 +2025,7 @@ a la página Descargas con el foco en «Gestor de descargas».
 /* Fondo y superficies */
 #define COL_FONDO_SUP  THEME_RGB(0x1A, 0x70, 0x49)
 #define COL_FONDO_INF  THEME_RGB(0x13, 0x60, 0x40)
-#define COL_CAPA       THEME_RGB(0x0F, 0x4B, 0x30)
+#define COL_CAPA       THEME_RGB(0x0C, 0x3F, 0x28)
 #define COL_CAPA_ALTA  THEME_RGB(0x17, 0x60, 0x3E)
 #define COL_CAPA_LUZ   THEME_RGB(0x23, 0x7A, 0x52)
 #define COL_SOMBRA     THEME_RGB(0x08, 0x30, 0x1E)
@@ -1991,7 +2040,7 @@ a la página Descargas con el foco en «Gestor de descargas».
 /* Texto */
 #define COL_TEXTO      THEME_RGB(0xFF, 0xFF, 0xFF)
 #define COL_TEXTO_2    THEME_RGB(0xC4, 0xEE, 0xD6)
-#define COL_TEXTO_OFF  THEME_RGB(0x8A, 0xBC, 0xA0)
+#define COL_TEXTO_OFF  THEME_RGB(0x92, 0xC3, 0xA8)
 
 /* Estado */
 #define COL_CORAL      THEME_RGB(0xFF, 0x7A, 0x66)
@@ -2024,6 +2073,7 @@ enum {
 	ART_SIZE = 160,
 	ART_BIG = 216,       /* carátula grande de la pantalla superior: 240 - 2·e3 */
 	ART_BIG_BAR = 200,   /* la misma con la barra de estado (§5.22) */
+
 	BTN_PLAY = 48, BTN_SKIP = 40,
 	GLYPH_H = 14,
 	PROGRESS_H = 8, VOLUME_H = 6,
@@ -2033,8 +2083,6 @@ enum {
 	GRID_GAP = SP_1,
 	/* §5.17 franja de tipos, centrada en la altura junto con la ficha */
 	RESULTS_STRIP_H = SP_6,
-	RESULTS_STRIP_Y = (SCREEN_H - (RESULTS_STRIP_H + SP_2 + ART_SIZE)) / 2,
-	RESULTS_CARD_Y = RESULTS_STRIP_Y + RESULTS_STRIP_H + SP_2,
 	RESULTS_BAND_H = 2,
 };
 
