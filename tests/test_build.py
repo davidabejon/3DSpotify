@@ -1542,8 +1542,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn(call, mini)
         # Wired into the top screen, asking for a frame only while shown.
         top = (ui_dir / "top.c").read_text(encoding="utf-8")
-        self.assertIn("top_shows_mini(mode, phase, top_detail_showing_page("
-                      "detail))", top)
+        self.assertIn("top_shows_mini(mode, phase, page)", top)
         self.assertIn("top_mini_draw(art, mini_rect(mode), spinning ? "
                       "spinner_step() : -1);", top)
         self.assertIn("top_mini_set(info);", top)

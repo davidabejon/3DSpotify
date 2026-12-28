@@ -52,7 +52,7 @@ typedef struct {
 	unsigned serial;
 	update_state state;
 	lang_id lang;
-	bool mini, bar;
+	bool mini, bar, reading;
 	str_id desc;
 } update_key;
 static update_key wrapped;
@@ -62,7 +62,6 @@ static int parsed_first = -1, parsed_visible;
 /* What was drawn. */
 static update_key drawn;
 static int drawn_scroll;
-static bool drawn_reading;
 static bool drawn_valid;
 /* What the last draw was for, for the scroll between draws. */
 static bool last_mini, last_bar;
@@ -119,6 +118,8 @@ static update_key key_now(bool mini, bool bar)
 	k.lang = lang_get();
 	k.mini = mini;
 	k.bar = bar;
+	/* The notes wrap wider on their own page. */
+	k.reading = reading;
 	/* Only while it shows: with a release, moving the focus changes
 	 * nothing up here. */
 	bool release = status && status->tag[0];
@@ -146,7 +147,9 @@ static void wrap_paragraph(const char *text, size_t len)
 		len = sizeof(para) - 1;
 	memcpy(para, text, len);
 	para[len] = '\0';
-	total += text_wrap(para, (float)settings_top_body_w(),
+	int width = reading ? update_page_rect(last_bar).w
+	                    : settings_top_body_w();
+	total += text_wrap(para, (float)width,
 	                   BODY_LINES_MAX - total, measure_body, NULL,
 	                   lines + total);
 }
@@ -258,7 +261,8 @@ static void wrap(const update_key *k)
 
 static int visible_lines(bool mini, bool bar)
 {
-	int n = settings_top_body_lines(mini, bar);
+	int n = reading ? update_page_lines(bar)
+	                : settings_top_body_lines(mini, bar);
 	return n > BODY_VISIBLE_MAX ? BODY_VISIBLE_MAX : n;
 }
 
@@ -346,7 +350,7 @@ bool top_update_dirty(void)
 {
 	update_key k = key_now(last_mini, last_bar);
 	return !drawn_valid || memcmp(&k, &drawn, sizeof(k)) != 0 ||
-	       scroll != drawn_scroll || reading != drawn_reading;
+	       scroll != drawn_scroll;
 }
 
 void top_update_draw(bool mini, bool bar)
@@ -372,18 +376,30 @@ void top_update_draw(bool mini, bool bar)
 		parsed_visible = visible;
 	}
 
-	ui_panel(settings_top_panel_rect(mini, bar));
+	/* Read, the notes alone, in `texto`; otherwise under the panel's head,
+	 * in `texto_2`, as a description. */
 	int x = settings_top_text_x();
-	ui_text(&title_text, x, settings_top_title_cy(bar), TXT_TITULO, COL_TEXTO);
-	ui_fill(settings_top_rule_rect(bar), COL_CAPA_LUZ);
-	ui_text(&state_text, x, settings_top_label_cy(bar), TXT_CABEZA, COL_TEXTO);
-	ui_text(&versions_text, x, settings_top_value_cy(bar), TXT_CUERPO,
-	        COL_CLOROFILA);
-	/* The notes in `texto` while read, `texto_2` otherwise, as a
-	 * description. */
-	u32 ink = reading ? COL_TEXTO : COL_TEXTO_2;
-	for (int i = 0; i < body_shown; i++) {
-		int cy = settings_top_desc_cy(bar, true, i);
+	int cy = settings_top_desc_cy(bar, true, 0);
+	ui_rect track = settings_top_scroll_track(mini, bar);
+	u32 ink = COL_TEXTO_2;
+	if (reading) {
+		ui_rect page = update_page_rect(bar);
+		x = page.x;
+		cy = page.y + SETTINGS_TOP_LINE_H / 2;
+		track = (ui_rect){ SCREEN_TOP_W - SP_3 - SETTINGS_TOP_SCROLL_W,
+		                   page.y, SETTINGS_TOP_SCROLL_W, page.h };
+		ink = COL_TEXTO;
+	} else {
+		ui_panel(settings_top_panel_rect(mini, bar));
+		ui_text(&title_text, x, settings_top_title_cy(bar), TXT_TITULO,
+		        COL_TEXTO);
+		ui_fill(settings_top_rule_rect(bar), COL_CAPA_LUZ);
+		ui_text(&state_text, x, settings_top_label_cy(bar), TXT_CABEZA,
+		        COL_TEXTO);
+		ui_text(&versions_text, x, settings_top_value_cy(bar), TXT_CUERPO,
+		        COL_CLOROFILA);
+	}
+	for (int i = 0; i < body_shown; i++, cy += SETTINGS_TOP_LINE_H) {
 		if (has_pre[i])
 			ui_text(&body_text[i], x, cy, TXT_CUERPO, ink);
 		if (has_hl[i])
@@ -394,7 +410,6 @@ void top_update_draw(bool mini, bool bar)
 	}
 	/* 5.11: only when it does not fit. */
 	if (total > visible && visible > 0) {
-		ui_rect track = settings_top_scroll_track(mini, bar);
 		track.h = visible * SETTINGS_TOP_LINE_H;
 		int thumb_h = track.h * visible / total;
 		if (thumb_h < SP_3)
@@ -407,6 +422,5 @@ void top_update_draw(bool mini, bool bar)
 
 	drawn = k;
 	drawn_scroll = scroll;
-	drawn_reading = reading;
 	drawn_valid = true;
 }

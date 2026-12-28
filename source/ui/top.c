@@ -120,7 +120,11 @@ void top_set_results(const results_strip *s)
 /* Whether the mini player shows over `mode` (5.18). */
 static bool shows_mini(top_mode mode)
 {
-	return top_shows_mini(mode, phase, top_detail_showing_page(detail));
+	/* A page being read, the biography or the release's notes, takes the
+	 * whole screen. */
+	bool page = mode == TOP_UPDATES ? top_update_reading()
+	                                : top_detail_showing_page(detail);
+	return top_shows_mini(mode, phase, page);
 }
 
 bool top_dirty(app_tab tab, const artwork_state *art)

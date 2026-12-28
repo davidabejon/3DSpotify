@@ -4412,7 +4412,7 @@ static void test_top_mode(void)
 	/* The mini player (5.18): over a detail's card and the downloads
 	 * manager while music is on; never where the top screen already shows
 	 * the track, or nothing plays, on Settings' account, or over an
-	 * artist's whole biography. */
+	 * artist's whole biography or the release's notes being read. */
 	static const top_mode modes[] = {
 		TOP_LOGO, TOP_NOW_CARD, TOP_ART_BIG, TOP_DETAIL, TOP_ABOUT,
 		TOP_DOWNLOADS, TOP_SETTINGS, TOP_UPDATES
@@ -4420,10 +4420,10 @@ static void test_top_mode(void)
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++)
 			for (int page = 0; page < 2; page++) {
-				bool expect = ((modes[m] == TOP_DETAIL && !page) ||
+				bool expect = (((modes[m] == TOP_DETAIL ||
+				                 modes[m] == TOP_UPDATES) && !page) ||
 				               modes[m] == TOP_DOWNLOADS ||
-				               modes[m] == TOP_SETTINGS ||
-				               modes[m] == TOP_UPDATES) &&
+				               modes[m] == TOP_SETTINGS) &&
 				              top_music_on(phases[i]);
 				assert(top_shows_mini(modes[m], phases[i], page) ==
 				       expect);
@@ -4434,6 +4434,14 @@ static void test_top_mode(void)
 	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, false));
 	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_FINISHED, false));
 	assert(!top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, true));
+	/* Reading the release's notes takes the whole screen too. */
+	assert(top_shows_mini(TOP_UPDATES, PLAYER_PHASE_PLAYING, false));
+	assert(!top_shows_mini(TOP_UPDATES, PLAYER_PHASE_PLAYING, true));
+	for (int b = 0; b < 2; b++) {
+		ui_rect page = update_page_rect(b);
+		assert(page.y == top_card_y(b) && page.y + page.h == SCREEN_H - SP_3);
+		assert(update_page_lines(b) > settings_top_body_lines(false, b));
+	}
 	assert(top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_PLAYING, false));
 	assert(!top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_IDLE, false));
 	assert(!top_shows_mini(TOP_ABOUT, PLAYER_PHASE_PLAYING, false));

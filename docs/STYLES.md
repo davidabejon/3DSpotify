@@ -1377,7 +1377,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       limita las peticiones («GitHub está ocupado. Prueba más tarde»); una versión nueva
       no necesita burbuja: lo dice la superior. Sin conexión, la burbuja «Sin conexión
       para comprobarlo».
-    - Novedades: abre las notas de la última versión en la superior. Abiertas, la cruceta
+    - Novedades: abre las notas de la última versión en la superior, a toda pantalla como la
+      biografía (§7.12): solo el texto, sin panel ni mini reproductor. Abiertas, la cruceta
       las desplaza (arriba/abajo una línea, izquierda/derecha una página), A o B las
       cierran, y un toque también; barra `[▲▼] Desplazar [A] Cerrar [B] Cerrar`, como la
       biografía (§7.11). Cambiar de pestaña o salir de la página las cierra. Sin ninguna
@@ -1539,9 +1540,9 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
     pasadas de Markdown a texto (sin `#`, `**` ni enlaces, las listas con «•», sin emoji,
     que las fuentes de la consola no dibujan), ajustadas por palabras. Sin respuesta
     todavía, la descripción de la fila en foco. En `texto_2`; abiertas con Novedades, en
-    `texto`. Lo que no cabe se lee desplazándolo, nunca se recorta.
+    `texto` y solas en la pantalla, donde va la biografía (`update_page_rect`). Lo que no cabe se lee desplazándolo, nunca se recorta.
   - Con el mini reproductor, el panel acaba encima de él y el cuerpo pierde las líneas
-    que tapa, como cualquier página.
+    que tapa, como cualquier página. Abiertas las notas, el mini no sale.
 
 ### 7.9 Detalles: navegación común
 
