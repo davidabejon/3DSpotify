@@ -39,36 +39,90 @@ static inline int lyrics_visible_rows(bool bar, int row_h)
 	return n > LYRICS_ROWS_VISIBLE_MAX ? LYRICS_ROWS_VISIBLE_MAX : n;
 }
 
-/* Synced lyrics: the current line (the first one before any is) centred in
- * the column, those around it above and below while they fit whole.
- * Returns how many were placed in `out`, which holds `visible`. */
-static inline int lyrics_place_synced(int count, int current, int visible,
-                                      lyrics_rows_fn rows_of, void *ctx,
-                                      lyrics_placed *out)
+/* Synced lyrics are a stack of verses in pixels, the current one centred in
+ * the column and set larger, `gap` between them. Every verse is wrapped for
+ * the large size, so it keeps its rows whichever size it is drawn at. */
+typedef struct {
+	int row_h, big_h;   /* a row's height, and the current verse's */
+	int gap, area_h;
+} lyrics_metrics;
+
+/* A change of verse slides the stack for this long. */
+#define LYRICS_ANIM_MS 300
+/* Further than this many verses (a seek), it jumps instead. */
+#define LYRICS_ANIM_MAX_JUMP 3
+
+/* The verse in the middle: the first one before any is sung. */
+static inline int lyrics_anchor(int count, int current)
 {
-	if (count <= 0 || visible <= 0)
-		return 0;
-	int anchor = current < 0 ? 0 : current >= count ? count - 1 : current;
-	int height = rows_of(anchor, ctx);
-	int top = height < visible ? (visible - height) / 2 : 0;
-	int n = 0;
-	out[n++] = (lyrics_placed){ anchor, top };
-	int row = top;
-	for (int i = anchor - 1; i >= 0 && n < visible; i--) {
-		row -= rows_of(i, ctx);
-		if (row < 0)
-			break;
-		out[n++] = (lyrics_placed){ i, row };
-	}
-	row = top + height;
-	for (int i = anchor + 1; i < count && n < visible; i++) {
-		int rows = rows_of(i, ctx);
-		if (row + rows > visible)
-			break;
-		out[n++] = (lyrics_placed){ i, row };
-		row += rows;
-	}
-	return n;
+	return current < 0 ? 0 : current >= count ? count - 1 : current;
+}
+
+static inline int lyrics_block_h(int line, int current, lyrics_rows_fn rows_of,
+                                 void *ctx, const lyrics_metrics *m)
+{
+	return rows_of(line, ctx) * (line == current ? m->big_h : m->row_h);
+}
+
+/* Where verse `line` starts, from the column's top, with `current` (-1 for
+ * none) being sung. It may fall outside the column. */
+static inline int lyrics_stack_y(int count, int current, int line,
+                                 lyrics_rows_fn rows_of, void *ctx,
+                                 const lyrics_metrics *m)
+{
+	int anchor = lyrics_anchor(count, current);
+	int y = (m->area_h -
+	         lyrics_block_h(anchor, current, rows_of, ctx, m)) / 2;
+	for (int i = anchor; i < line; i++)
+		y += lyrics_block_h(i, current, rows_of, ctx, m) + m->gap;
+	for (int i = anchor - 1; i >= line; i--)
+		y -= lyrics_block_h(i, current, rows_of, ctx, m) + m->gap;
+	return y;
+}
+
+/* Whether verse `line` is whole inside the column; the middle one always
+ * counts. */
+static inline bool lyrics_stack_shows(int count, int current, int line,
+                                      lyrics_rows_fn rows_of, void *ctx,
+                                      const lyrics_metrics *m)
+{
+	if (line == lyrics_anchor(count, current))
+		return true;
+	int y = lyrics_stack_y(count, current, line, rows_of, ctx, m);
+	return y >= 0 &&
+	       y + lyrics_block_h(line, current, rows_of, ctx, m) <= m->area_h;
+}
+
+/* The verses that show, `*first` to `*last`; false with no lyrics. */
+static inline bool lyrics_stack_range(int count, int current,
+                                      lyrics_rows_fn rows_of, void *ctx,
+                                      const lyrics_metrics *m, int *first,
+                                      int *last)
+{
+	if (count <= 0)
+		return false;
+	*first = *last = lyrics_anchor(count, current);
+	while (*first > 0 && lyrics_stack_shows(count, current, *first - 1,
+	                                        rows_of, ctx, m))
+		(*first)--;
+	while (*last < count - 1 &&
+	       lyrics_stack_shows(count, current, *last + 1, rows_of, ctx, m))
+		(*last)++;
+	return true;
+}
+
+/* How far a slide of LYRICS_ANIM_MS has gone, 0 to 1, slowing at the end. */
+static inline float lyrics_ease(unsigned ms)
+{
+	if (ms >= LYRICS_ANIM_MS)
+		return 1.0f;
+	float left = 1.0f - (float)ms / LYRICS_ANIM_MS;
+	return 1.0f - left * left * left;
+}
+
+static inline float lyrics_mix(float from, float to, float t)
+{
+	return from + (to - from) * t;
 }
 
 /* Plain lyrics: the page from line `first` down. */

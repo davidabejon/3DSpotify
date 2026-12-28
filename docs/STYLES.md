@@ -1204,8 +1204,12 @@ Error:
   - Columna de x 16 a 384, de y 12 (28 con la barra de estado) a 228, texto `t_cuerpo`
     centrado. Los versos se parten por palabras y ninguno se recorta ni se enseña a medias
     (`lyrics_layout.h`).
-  - Sincronizadas: el verso que suena en `texto`, centrado en la altura; los demás en
-    `texto_2`, y avanzan con la canción. Se redibuja solo al cambiar de verso (§9).
+  - Sincronizadas: el verso que suena, centrado en la altura, en `t_titulo` · `lima`; los
+    demás en `t_cuerpo` · `texto_2`, separados `e1`. Todos se parten al ancho del tamaño
+    grande, así que no cambian de líneas al crecer. Al cambiar de verso la pila se desliza
+    en 300 ms, frenando al final: el nuevo crece y se enciende, el anterior encoge, y los
+    que entran o salen se funden. Un salto de más de tres versos (buscar en la barra) no se
+    desliza. Se dibuja cada frame solo mientras dura el deslizamiento (§9).
   - Sin sincronizar: en `texto`, desde arriba; el botón deslizante las desplaza un verso
     (mantenido, sigue), con el indicador de §5.11 si no caben. La cruceta sigue siendo el
     volumen; el botón deslizante no lo cambia en esta pestaña.
@@ -2056,6 +2060,8 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
   ni animaciones en bucle con el audio sonando: la única es el texto que rueda (§5.15). Él y
   la ficha de lo que suena, arriba, marcan `dirty` además cada vez que un texto que rueda
   avanza un píxel; si todo cabe, quedan quietos.
+- Las letras sincronizadas (§7.5) son la única animación de la superior en «Reproducción»:
+  300 ms a cada cambio de verso, y quietas entre uno y otro.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
   avanza un píxel (§5.15); si todo cabe, queda quieta.

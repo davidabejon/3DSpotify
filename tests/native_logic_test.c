@@ -6361,21 +6361,35 @@ static void test_lyrics_layout(void)
 
 	int rows[8] = { 1, 1, 2, 1, 3, 1, 1, 1 };
 	lyrics_placed out[LYRICS_ROWS_VISIBLE_MAX];
-	/* The current line is centred; only whole lines around it. */
-	int n = lyrics_place_synced(8, 3, 7, lyric_rows, rows, out);
-	assert(out[0].line == 3 && out[0].row == 3);
-	assert(n == 4);
-	assert(out[1].line == 2 && out[1].row == 1);
-	assert(out[2].line == 1 && out[2].row == 0);
-	/* Line 4 takes three rows: rows 4 to 6 are just enough. */
-	assert(out[3].line == 4 && out[3].row == 4);
-	/* Before the first line is sung, it waits in the middle. */
-	n = lyrics_place_synced(8, -1, 7, lyric_rows, rows, out);
-	assert(out[0].line == 0 && out[0].row == 3 && n > 1);
-	assert(lyrics_place_synced(0, -1, 7, lyric_rows, rows, out) == 0);
-	/* A line taller than the column still shows. */
-	assert(lyrics_place_synced(8, 4, 2, lyric_rows, rows, out) == 1);
-	assert(out[0].row == 0);
+	/* The verse being sung is centred and taller; the others stack around
+	 * it, `gap` apart. */
+	const lyrics_metrics m = { 10, 20, 4, 100 };
+	int y3 = lyrics_stack_y(8, 3, 3, lyric_rows, rows, &m);
+	assert(y3 == 40);
+	assert(lyrics_stack_y(8, 3, 2, lyric_rows, rows, &m) == y3 - 4 - 20);
+	assert(lyrics_stack_y(8, 3, 4, lyric_rows, rows, &m) == y3 + 20 + 4);
+	assert(lyrics_stack_y(8, 3, 5, lyric_rows, rows, &m) ==
+	       y3 + 20 + 4 + 30 + 4);
+	/* Only whole verses inside the column show. */
+	int first, last;
+	assert(lyrics_stack_range(8, 3, lyric_rows, rows, &m, &first, &last));
+	assert(first == 1 && last == 4);
+	/* Before the first is sung it waits in the middle, small. */
+	assert(lyrics_stack_y(8, -1, 0, lyric_rows, rows, &m) == 45);
+	assert(!lyrics_stack_range(0, -1, lyric_rows, rows, &m, &first,
+	                           &last));
+	/* A verse taller than the column still shows, alone. */
+	const lyrics_metrics tiny = { 10, 20, 4, 30 };
+	assert(lyrics_stack_range(8, 4, lyric_rows, rows, &tiny, &first,
+	                          &last));
+	assert(first == 4 && last == 4);
+	/* The slide: from 0 to 1, fastest at the start, and it ends. */
+	assert(lyrics_ease(0) == 0.0f);
+	assert(lyrics_ease(LYRICS_ANIM_MS / 2) > 0.5f);
+	assert(lyrics_ease(LYRICS_ANIM_MS) == 1.0f);
+	assert(lyrics_ease(LYRICS_ANIM_MS * 10) == 1.0f);
+	assert(lyrics_mix(10.0f, 20.0f, 0.5f) == 15.0f);
+	int n;
 
 	/* A page: from its first line, whole ones only. */
 	n = lyrics_place_page(8, 2, 5, lyric_rows, rows, out);
