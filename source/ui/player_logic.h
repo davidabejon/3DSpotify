@@ -4,13 +4,16 @@
  *
  * Bottom screen, 320 x 240:
  *   tabs       0..32   the tab bar (tabs_logic.h)
- *   track     36..68   link zone: the title, "3/24" on the right
+ *   track     36..68   link zone: the title, x 8..244
+ *   position  36..68   link zone "3 of 24", x 248..312: opens the queue
  *   artist    72..104  link zone, x 8..140  } 132 px each,
  *   album     72..104  link zone, x 144..276} SP_1 apart
  *   download  72..104  x 280..312: where the track is in the downloads,
  *                      a TOUCH_MIN square, SP_1 right of the album
  *   controls 108..156  previous 40x40, play/pause 48x48, next 40x40,
  *                      centred, SP_4 apart
+ *   modes    116..148  shuffle at x 8..40, repeat at x 280..312, TOUCH_MIN
+ *                      squares against the margins
  *   times    163..177  elapsed on the left, duration on the right
  *   progress 180..188  progress bar, its handle 177..191
  *   volume   201..207  "Vol." and the volume bar
@@ -45,6 +48,8 @@ typedef enum {
 	PLAYER_CONTROL_PREV,
 	PLAYER_CONTROL_PLAY,
 	PLAYER_CONTROL_NEXT,
+	PLAYER_CONTROL_SHUFFLE,
+	PLAYER_CONTROL_REPEAT,
 	PLAYER_CONTROL_COUNT
 } player_control;
 
@@ -56,6 +61,7 @@ typedef enum {
 	PLAYER_LINK_TRACK,
 	PLAYER_LINK_ARTIST,
 	PLAYER_LINK_ALBUM,
+	PLAYER_LINK_QUEUE,      /* "3 of 24": the queue */
 	PLAYER_LINK_COUNT
 } player_link;
 
@@ -67,6 +73,9 @@ static inline bool player_links_enabled(player_phase phase)
 	       phase == PLAYER_PHASE_FINISHED;
 }
 
+/* The room of the queue position: "500 of 500" fits it. */
+#define PLAYER_QUEUE_W 64
+
 static inline ui_rect player_link_rect(int link)
 {
 	int top = TAB_H + SP_1;
@@ -75,12 +84,16 @@ static inline ui_rect player_link_rect(int link)
 	int half = (width - TOUCH_MIN - SP_1 - SP_1) / 2;
 	int second = top + TOUCH_MIN + SP_1;
 	switch (link) {
+	case PLAYER_LINK_QUEUE:
+		return (ui_rect){ SCREEN_BOTTOM_W - SP_2 - PLAYER_QUEUE_W, top,
+		                  PLAYER_QUEUE_W, TOUCH_MIN };
 	case PLAYER_LINK_ARTIST:
 		return (ui_rect){ SP_2, second, half, TOUCH_MIN };
 	case PLAYER_LINK_ALBUM:
 		return (ui_rect){ SP_2 + half + SP_1, second, half, TOUCH_MIN };
 	default:
-		return (ui_rect){ SP_2, top, width, TOUCH_MIN };
+		return (ui_rect){ SP_2, top, width - PLAYER_QUEUE_W - SP_1,
+		                  TOUCH_MIN };
 	}
 }
 
@@ -116,10 +129,27 @@ static inline ui_rect player_control_rect(int control)
 		r = (ui_rect){ play_x + BTN_PLAY + SP_4, skip_y, BTN_SKIP,
 		               BTN_SKIP };
 		break;
+	case PLAYER_CONTROL_SHUFFLE:
+	case PLAYER_CONTROL_REPEAT:
+		r = (ui_rect){ control == PLAYER_CONTROL_SHUFFLE
+		                   ? SP_2 : SCREEN_BOTTOM_W - SP_2 - TOUCH_MIN,
+		               PLAYER_CONTROLS_TOP + (BTN_PLAY - TOUCH_MIN) / 2,
+		               TOUCH_MIN, TOUCH_MIN };
+		break;
 	default:
 		r = (ui_rect){ play_x, PLAYER_CONTROLS_TOP, BTN_PLAY, BTN_PLAY };
 		break;
 	}
+	return r;
+}
+
+/* The mark under the icon of a side button that is on: with its fill, the
+ * state shows by more than colour. `body`: the button as drawn (moved while
+ * pressed). */
+static inline ui_rect player_mark_rect(ui_rect body)
+{
+	ui_rect r = { body.x + (body.w - 3 * SP_1) / 2, body.y + body.h - 6,
+	              3 * SP_1, 2 };
 	return r;
 }
 
@@ -273,17 +303,24 @@ static inline void player_sample_download(player_download_sample *sample,
  * of the play order, the next one `direction` (-1 or +1) away whose track
  * `playable` says can play, or -1. `order` maps positions to the queue's
  * indexes, as playback_order does. Like queue_step, it never wraps around
- * the ends: a queue played through stops instead of starting over. */
+ * the ends unless `wrap` (the queue repeats), when it looks all the way
+ * round, `pos` itself last. */
 static inline int playback_next_playable(int pos, int count, int direction,
                                          const int *order,
-                                         const bool *playable)
+                                         const bool *playable, bool wrap)
 {
 	if (count <= 0 || pos < -1 || pos > count ||
 	    (direction != -1 && direction != 1))
 		return -1;
-	for (int p = pos + direction; p >= 0 && p < count; p += direction)
+	for (int i = 1; i <= count; i++) {
+		int p = pos + direction * i;
+		if (wrap)
+			p = (p % count + count) % count;
+		else if (p < 0 || p >= count)
+			break;
 		if (playable[order[p]])
 			return p;
+	}
 	return -1;
 }
 

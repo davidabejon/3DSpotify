@@ -19,9 +19,12 @@ typedef struct {
 	app_tab active;
 	bool pressed[TAB_COUNT];
 	bool offline;
+	bool update;
 } tabbar_look;
 /* No connection: a mark on the Search tab, what it costs most. */
 static bool offline;
+/* A newer version not seen yet: a mark on the Settings tab, where it is. */
+static bool update;
 static tabbar_look drawn;
 static bool drawn_valid;
 
@@ -43,6 +46,11 @@ void tabbar_set_active(app_tab tab)
 void tabbar_set_offline(bool on)
 {
 	offline = on;
+}
+
+void tabbar_set_update(bool on)
+{
+	update = on;
 }
 
 app_tab tabbar_active(void)
@@ -110,6 +118,7 @@ static tabbar_look current_look(void)
 	for (int i = 0; i < TAB_COUNT; i++)
 		look.pressed[i] = press_down(&press[i]);
 	look.offline = offline;
+	look.update = update;
 	return look;
 }
 
@@ -118,7 +127,8 @@ bool tabbar_dirty(void)
 	if (!drawn_valid)
 		return true;
 	tabbar_look look = current_look();
-	if (look.active != drawn.active || look.offline != drawn.offline)
+	if (look.active != drawn.active || look.offline != drawn.offline ||
+	    look.update != drawn.update)
 		return true;
 	for (int i = 0; i < TAB_COUNT; i++)
 		if (look.pressed[i] != drawn.pressed[i])
@@ -161,9 +171,11 @@ static void draw_tab(int tab, bool pressed)
 	}
 	C2D_Image icon = icon_image(tab_icons[tab]);
 	ui_icon(&icon, r.x + (r.w - ICON_S) / 2, r.y + (r.h - ICON_S) / 2, ink);
-	/* Still, beside the tab's own icon (9): searching needs a connection. */
-	if (offline && tab == TAB_SEARCH) {
-		C2D_Image mark = icon_image(ICON_OFFLINE);
+	/* Still, beside the tab's own icon (9): searching needs a connection,
+	 * and a new version is in Settings. A shape, not a tint. */
+	if ((offline && tab == TAB_SEARCH) || (update && tab == TAB_SETTINGS)) {
+		C2D_Image mark = icon_image(tab == TAB_SEARCH ? ICON_OFFLINE
+		                                              : ICON_NEW_VERSION);
 		ui_icon(&mark, r.x + r.w - SP_2 - ICON_S, r.y + (r.h - ICON_S) / 2,
 		        ink);
 	}

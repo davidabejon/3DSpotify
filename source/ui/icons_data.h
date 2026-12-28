@@ -3,6 +3,7 @@
 #define ICONS_DATA_H
 
 #define ICON_MASK_SIZE 16
+#define ICON_M_MASK_SIZE 24
 
 typedef enum {
 	ICON_SEARCH,
@@ -18,6 +19,8 @@ typedef enum {
 	ICON_HEART,
 	ICON_NEXT,
 	ICON_SHUFFLE,
+	ICON_REPEAT,
+	ICON_REPEAT_ONE,
 	ICON_USER,
 	ICON_DOWNLOAD,
 	ICON_DOWNLOADED,
@@ -25,6 +28,7 @@ typedef enum {
 	ICON_ALBUM,
 	ICON_PLAYLIST,
 	ICON_OFFLINE,
+	ICON_NEW_VERSION,
 	ICON_DPAD_LR,
 	ICON_DPAD_UD,
 	ICON_INFO,
@@ -45,7 +49,17 @@ typedef enum {
 	ICON_COUNT
 } icon_id;
 
+/* The 24 px set: the player's controls. */
+typedef enum {
+	ICON_M_PLAY,
+	ICON_M_PAUSE,
+	ICON_M_PREV,
+	ICON_M_NEXT,
+	ICON_M_COUNT
+} icon_m_id;
+
 /* 0 or 255 per pixel, row by row from the top. */
 extern const unsigned char icon_masks[ICON_COUNT][ICON_MASK_SIZE * ICON_MASK_SIZE];
+extern const unsigned char icon_m_masks[ICON_M_COUNT][ICON_M_MASK_SIZE * ICON_M_MASK_SIZE];
 
 #endif

@@ -102,7 +102,7 @@ language on any screen.
 | **Home** | Liked Songs, your downloads and your six most recent playlists (**Show more** lists up to 24). |
 | **Search** | Songs, artists, albums and playlists, plus your last three searches. |
 | **Playing** | The current track, its controls and the volume. |
-| **Settings** | General, Playback, Downloads and Account options. |
+| **Settings** | General, Playback, Downloads, Account and Updates options. |
 
 - Tap a tab, or use **L/R** (and **ZL/ZR** on New 3DS), to switch. Music keeps
   playing on every tab.
@@ -116,19 +116,38 @@ language on any screen.
 |---|---|---|---|---|
 | **A** | Open playlist | Play song / open result | Pause / resume | Play from that song |
 | **B** | — | Back | Back to Search | Back one level |
-| **X** | — | Song detail | Download track | Song detail |
-| **Y** | Search | New search | — | Shuffle on/off |
+| **X** | — | Song detail | Show/hide lyrics | Song detail |
+| **Y** | Search | New search | Queue | Shuffle on/off |
+| **Circle Pad** | Move | Move | Scroll plain lyrics | Move |
 | **D-pad** | Move | Up/down: move · left/right: result type | Left/right: track · up/down: volume | Move |
 
+On **Search**, you can also swipe sideways on the results to change the type.
+
 On the **Playing** tab, tap the title, artist or album to open its detail, and
-drag the progress bar to seek once the track is fully loaded. A single song is
+drag the progress bar to seek once the track is fully loaded. The buttons at
+either side of the controls switch shuffle and cycle repeat (off, queue, song).
+Tap "3 of 24", or press **Y**, to see the queue: play any song in it, or press
+**X** twice to remove one. A single song is
 followed by an endless radio of similar songs; an album or playlist plays its
 own list, in order or shuffled.
+
+### Lyrics
+
+Press **X** on
+the **Playing** tab to swap the cover for the lyrics on the top screen. Synced
+lyrics follow the song; plain ones scroll with the Circle Pad. They are on by
+default; **Settings → Playback → Lyrics** turns them off.
+
+> [!IMPORTANT]
+> Lyrics come from [LRCLIB](https://lrclib.net), a third party that is not
+> Spotify. With the setting on, the app sends it the title, artist, album and
+> length of each track you play. With it off, the app never contacts
+> lrclib.net.
 
 ### Downloads and offline mode
 
 Songs, albums and playlists (Liked Songs too) can be saved to the SD card from
-their detail screen, or with **X** on the **Playing** tab. They download in the
+their detail screen, or with the download icon on the **Playing** tab. They download in the
 background, one song at a time. Spotify limits how many audio keys an account
 can request, so a large playlist takes a while.
 
@@ -148,9 +167,10 @@ plays only what is downloaded. **Retry connection** (Home) or **Reconnect**
 | Category | Options |
 |---|---|
 | **General** | Language, tab on start, status bar, what closing the lid does, clear recent searches. |
-| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps), sleep timer. |
+| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps), lyrics, sleep timer. |
 | **Downloads** | Download manager, sync playlists on start, download quality. |
 | **Account** | Reconnect, pair another account. |
+| **Updates** | Installed and latest version, check for updates, release notes, check on start. |
 
 ## Building the native client
 

@@ -39,7 +39,7 @@ void top_detail_invalidate(void);
 bool top_detail_dirty(const detail_doc *doc, const artwork_state *art);
 
 /* `art_y`: the cover's top, -1 for the card alone (centred on the
- * screen's height); RESULTS_CARD_Y under the strip of kinds. */
+ * screen's height); results_card_y under the strip of kinds. */
 void top_detail_draw(const detail_doc *doc, artwork_state *art, int art_y);
 
 /* An artist with `bio_open` shows its whole biography instead of the card,

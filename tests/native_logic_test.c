@@ -1,4 +1,5 @@
 #include "about_layout.h"
+#include "art_blur.h"
 #include "art_cache_logic.h"
 #include "artist_logic.h"
 #include "art_url.h"
@@ -11,6 +12,8 @@
 #include "home_feed_logic.h"
 #include "home_logic.h"
 #include "http_logic.h"
+#include "lyrics_layout.h"
+#include "lyrics_logic.h"
 #include "json3ds.h"
 #include "image_util.h"
 #include "lang.h"
@@ -35,6 +38,7 @@
 #include "stream_chunks.h"
 #include "sync_logic.h"
 #include "autosync_logic.h"
+#include "cfg_logic.h"
 #include "spotify_id.h"
 #include "settings_nav_logic.h"
 #include "settings_top_layout.h"
@@ -45,6 +49,7 @@
 #include "thumb_queue.h"
 #include "theme.h"
 #include "top_logic.h"
+#include "update_logic.h"
 
 #include <assert.h>
 #include <math.h>
@@ -1810,11 +1815,107 @@ static void test_downloads_manager_list(void)
 	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_ROOT) == TOP_ABOUT);
 	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_PAGE) ==
 	       TOP_SETTINGS);
+	assert(top_mode_in_settings(TOP_ABOUT, TOP_SETTINGS_UPDATES) ==
+	       TOP_UPDATES);
+	assert(top_mode_in_settings(TOP_DETAIL, TOP_SETTINGS_UPDATES) ==
+	       TOP_DETAIL);
 	/* A detail, or another tab, keeps its own. */
 	assert(top_mode_in_settings(TOP_DETAIL, TOP_SETTINGS_MANAGER) ==
 	       TOP_DETAIL);
 	assert(top_mode_in_settings(TOP_NOW_CARD, TOP_SETTINGS_PAGE) ==
 	       TOP_NOW_CARD);
+}
+
+static void test_update_logic(void)
+{
+	/* Tags as releases are named, and what follows the numbers. */
+	app_version v;
+	assert(update_parse_version("v1.3.1", &v) && v.major == 1 &&
+	       v.minor == 3 && v.micro == 1);
+	assert(update_parse_version("V1.3", &v) && v.major == 1 &&
+	       v.minor == 3 && v.micro == 0);
+	assert(update_parse_version("2", &v) && v.major == 2 && v.minor == 0);
+	assert(update_parse_version("1.4.0-beta", &v) && v.minor == 4);
+	assert(update_parse_version(" v0.2 ", &v) && v.minor == 2);
+	assert(!update_parse_version("", &v));
+	assert(!update_parse_version("v", &v));
+	assert(!update_parse_version("latest", &v));
+	assert(!update_parse_version("v1.x", &v));
+	assert(!update_parse_version("1.3a", &v));
+	assert(!update_parse_version("v99999.0", &v));
+	assert(!update_parse_version(NULL, &v));
+
+	/* Newer by any number, compared as numbers, not as text. */
+	assert(update_is_newer("v1.3.2", "1.3.1"));
+	assert(update_is_newer("v1.4", "1.3.9"));
+	assert(update_is_newer("v2.0.0", "1.9.9"));
+	assert(update_is_newer("v1.10.0", "1.9.0"));
+	assert(!update_is_newer("v1.3.1", "1.3.1"));
+	assert(!update_is_newer("v1.3", "1.3.0"));
+	assert(!update_is_newer("v1.3", "1.3.1"));
+	assert(!update_is_newer("v1.2.9", "1.3.0"));
+	/* An unreadable tag never nags. */
+	assert(!update_is_newer("nightly", "1.3.1"));
+	assert(!update_is_newer("v9.0", "dev"));
+	app_version a = { 1, 3, 1 }, b = { 1, 3, 1 };
+	assert(update_version_cmp(a, b) == 0);
+	b.micro = 2;
+	assert(update_version_cmp(a, b) < 0 && update_version_cmp(b, a) > 0);
+	/* The host build has no build.py: 0.0.0, older than any release. */
+	assert(strcmp(update_installed(), "v" APP_VERSION_STR) == 0);
+	assert(update_parse_version(update_installed(), &v));
+
+	/* GitHub's notes, plain: headings, bullets, bold, links, emoji and
+	 * blank runs. */
+	char out[256];
+	update_notes_plain("## What's Changed\r\n\r\n### Changes\r\n\r\n"
+	                   "- **Bold** item with [a link](https://x.y/z).\r\n"
+	                   "* `code` too\r\n\r\n\r\n"
+	                   "### \xe2\x9a\xa0\xef\xb8\x8f Known issue\r\n"
+	                   "---\r\n"
+	                   "**Full Changelog**: [v1.3...v1.3.1](https://g/c)",
+	                   out, sizeof(out));
+	assert(strcmp(out, "What's Changed\n\nChanges\n\n"
+	                   "\xe2\x80\xa2 Bold item with a link.\n"
+	                   "\xe2\x80\xa2 code too\n\n"
+	                   "Known issue\n\n"
+	                   "Full Changelog: v1.3...v1.3.1") == 0);
+	/* Accents stay; a line of emoji alone goes, and so does its gap. */
+	update_notes_plain("Canci\xc3\xb3n\n\n\xf0\x9f\x8e\xb5\n\nFin", out,
+	                   sizeof(out));
+	assert(strcmp(out, "Canci\xc3\xb3n\n\nFin") == 0);
+	/* Nothing, and nothing but blanks. */
+	assert(update_notes_plain(NULL, out, sizeof(out)) == 0 && !out[0]);
+	assert(update_notes_plain("\r\n \n\n", out, sizeof(out)) == 0 && !out[0]);
+	/* What does not fit is cut at a whole line. */
+	char small[16];
+	size_t len = update_notes_plain("first line\nsecond line\n", small,
+	                                sizeof(small));
+	assert(strcmp(small, "first line") == 0 && len == 10);
+	assert(update_notes_plain("a line far too long for it", small,
+	                          sizeof(small)) == 0 && !small[0]);
+	/* An unclosed link or a lone underscore is text. */
+	update_notes_plain("see [this and snake_case", out, sizeof(out));
+	assert(strcmp(out, "see [this and snake_case") == 0);
+	update_notes_plain("line<br>break", out, sizeof(out));
+	assert(strcmp(out, "linebreak") == 0);
+
+	/* The Settings tab's mark: a newer version whose page was not seen. */
+	assert(update_unseen("v1.4.0", "v1.3.1", ""));
+	assert(!update_unseen("v1.4.0", "v1.3.1", "v1.4.0"));
+	assert(update_unseen("v1.5.0", "v1.3.1", "v1.4.0"));
+	assert(!update_unseen("v1.3.1", "v1.3.1", ""));
+	assert(!update_unseen("", "v1.3.1", ""));
+
+	/* The announcement floats SP_2 above Home's "Show more" and the
+	 * bubbles, covering neither, under the tab bar, narrower than a row. */
+	ui_rect card = list_announce_rect(), more = home_more_rect();
+	ui_rect bubble = list_bubble_rect(100.0f);
+	assert(card.y + card.h + SP_2 == more.y);
+	assert(card.y + card.h + SHADOW_OFF <= bubble.y);
+	assert(card.y > TAB_H);
+	assert(card.x > more.x && card.x + card.w < more.x + more.w);
+	assert(card.x * 2 + card.w == SCREEN_BOTTOM_W);
 }
 
 static void test_offline_rows(void)
@@ -2269,6 +2370,145 @@ static void test_queue_order(void)
 		assert(order[i] == played[i]);
 }
 
+static void test_queue_repeat(void)
+{
+	assert(queue_repeat_next(QUEUE_REPEAT_OFF) == QUEUE_REPEAT_QUEUE);
+	assert(queue_repeat_next(QUEUE_REPEAT_QUEUE) == QUEUE_REPEAT_TRACK);
+	assert(queue_repeat_next(QUEUE_REPEAT_TRACK) == QUEUE_REPEAT_OFF);
+	assert(queue_wraps(QUEUE_REPEAT_QUEUE, false));
+	assert(!queue_wraps(QUEUE_REPEAT_QUEUE, true));
+	assert(!queue_wraps(QUEUE_REPEAT_TRACK, false));
+	assert(!queue_wraps(QUEUE_REPEAT_OFF, false));
+
+	assert(queue_step_wrap(2, 3, 1, false) == -1);
+	assert(queue_step_wrap(2, 3, 1, true) == 0);
+	assert(queue_step_wrap(0, 3, -1, true) == 2);
+	assert(queue_step_wrap(1, 3, 1, true) == 2);
+	assert(queue_step_wrap(0, 1, 1, true) == 0);
+	assert(queue_step_wrap(0, 0, 1, true) == -1);
+	assert(queue_step_wrap(3, 3, 1, true) == -1);
+	assert(queue_step_wrap(0, 3, 0, true) == -1);
+
+	/* Repeating a track only changes what follows its end. */
+	assert(queue_after_end(1, 3, QUEUE_REPEAT_TRACK, false) == 1);
+	assert(queue_after_end(1, 3, QUEUE_REPEAT_OFF, false) == 2);
+	assert(queue_after_end(2, 3, QUEUE_REPEAT_OFF, false) == -1);
+	assert(queue_after_end(2, 3, QUEUE_REPEAT_QUEUE, true) == 0);
+	assert(queue_after_end(3, 3, QUEUE_REPEAT_TRACK, false) == -1);
+
+	/* Offline, a repeated queue looks all the way round, the position
+	 * itself last. */
+	static const int order[4] = { 0, 1, 2, 3 };
+	static const bool second[4] = { false, true, false, false };
+	assert(playback_next_playable(3, 4, 1, order, second, true) == 1);
+	assert(playback_next_playable(1, 4, 1, order, second, true) == 1);
+	assert(playback_next_playable(0, 4, -1, order, second, true) == 1);
+	assert(playback_next_playable(-1, 4, 1, order, second, true) == 1);
+	assert(playback_next_playable(4, 4, -1, order, second, true) == 1);
+	assert(playback_next_playable(1, 4, 1, order, second, false) == -1);
+}
+
+static void test_queue_growth_and_removal(void)
+{
+	int order[64], seen[64];
+	uint32_t rng = 7;
+	/* Shuffled, a page slots in among what is left without reordering
+	 * what was already there. */
+	queue_order_start(order, 8, 3, true, &rng);
+	memcpy(seen, order, 8 * sizeof(order[0]));
+	assert(queue_order_append(order, 8, 20, 2, true, &rng) == 28);
+	assert(queue_is_permutation(order, 28));
+	assert(order[0] == seen[0] && order[1] == seen[1] && order[2] == seen[2]);
+	int last = -1;
+	for (int i = 0; i < 8; i++) {
+		int at = queue_position_of(order, 28, seen[i]);
+		assert(at > last);
+		last = at;
+	}
+	/* In order it only grows at the end; shuffled, rows may move. */
+	queue_order_identity(order, 3);
+	memcpy(seen, order, 3 * sizeof(order[0]));
+	assert(queue_order_append(order, 3, 2, 0, false, &rng) == 5);
+	assert(queue_only_grew(seen, 3, order, 5));
+	assert(!queue_only_grew(seen, 3, order, 2));
+	order[1] = 4;
+	order[4] = 1;
+	assert(!queue_only_grew(seen, 3, order, 5));
+
+	/* Removing closes the gap, in the order and in the numbering. */
+	int list[4] = { 2, 0, 3, 1 };
+	assert(queue_order_remove(list, 4, 1) == 0);
+	assert(list[0] == 1 && list[1] == 2 && list[2] == 0);
+	assert(queue_is_permutation(list, 3));
+	assert(queue_order_remove(list, 3, 2) == 0);
+	assert(list[0] == 0 && list[1] == 1);
+	assert(queue_order_remove(list, 2, 2) == -1);
+	assert(queue_order_remove(list, 2, -1) == -1);
+	assert(queue_position_of(list, 2, 5) == -1);
+
+	/* The focus follows its track; a removed one leaves the position. */
+	int now[4] = { 3, 2, 1, 0 };
+	assert(queue_focus_follow(now, 4, 2, 0) == 1);
+	assert(queue_focus_follow(now, 4, -1, 2) == 2);
+	assert(queue_focus_follow(now, 3, -1, 3) == 2);
+	assert(queue_focus_follow(now, 0, -1, 3) == 0);
+	/* A removed row hands the focus to the one before it. */
+	assert(queue_focus_removed(3) == 2);
+	assert(queue_focus_removed(0) == 0);
+
+	/* A radio does not bring back what was removed. */
+	static sp_track fresh[3];
+	static const char gone[2][SP_URI_MAX] = { "spotify:track:b",
+	                                          "spotify:track:z" };
+	snprintf(fresh[0].uri, sizeof(fresh[0].uri), "spotify:track:a");
+	snprintf(fresh[1].uri, sizeof(fresh[1].uri), "spotify:track:b");
+	snprintf(fresh[2].uri, sizeof(fresh[2].uri), "spotify:track:c");
+	assert(queue_drop_uris(fresh, 3, gone, 2) == 2);
+	assert(strcmp(fresh[1].uri, "spotify:track:c") == 0);
+	assert(queue_drop_uris(fresh, 2, gone, 0) == 2);
+}
+
+static void test_queue_layout(void)
+{
+	/* The header under the tab bar, then 3 rows clear of the button bar. */
+	list_frame f = list_queue_frame();
+	ui_rect header = list_queue_header_rect();
+	assert(header.y == TAB_H && header.y + header.h == f.top);
+	ui_rect last = list_row_rect_in(f, f.rows - 1);
+	assert(list_row_rect_in(f, 0).y == f.top + SP_1);
+	assert(last.y + last.h <= SCREEN_H - BAR_H);
+	ui_rect back = list_queue_back_rect(), zone = list_queue_back_zone();
+	assert(back.y >= header.y && back.y + back.h < header.y + header.h);
+	assert(ui_rect_contains(zone, back.x, back.y));
+	assert(ui_rect_contains(zone, back.x + back.w - 1, back.y + back.h - 1));
+	assert(zone.y + zone.h == f.top && zone.w >= TOUCH_MIN);
+	assert(list_hit_row_in(f, SP_2 + 1, f.top - 1, 0, 10) == -1);
+	/* A trailing slot scrolls with the rows and is no row. */
+	assert(list_max_scroll_in(f, 5) == 2 * LIST_PITCH);
+	f.tail = 1;
+	assert(list_max_scroll_in(f, 5) == 3 * LIST_PITCH);
+	assert(list_max_scroll_in(f, 1) == 0);
+	assert(list_hit_row_in(f, SP_2 + 1, list_row_rect_in(f, 1).y, 0, 1) ==
+	       -1);
+}
+
+static void test_queue_top_screen(void)
+{
+	/* With no card for the focused row (the track playing), the queue
+	 * shows the now playing card in place of the big cover. */
+	top_mode big = top_mode_for(TAB_PLAYER, PLAYER_PHASE_PLAYING, false);
+	assert(big == TOP_ART_BIG);
+	assert(top_mode_in_queue(big, true) == TOP_NOW_CARD);
+	assert(top_mode_in_queue(big, false) == TOP_ART_BIG);
+	assert(top_mode_in_queue(TOP_DETAIL, true) == TOP_DETAIL);
+	assert(top_mode_in_queue(TOP_LOGO, true) == TOP_LOGO);
+	/* The lyrics take the big cover's place and nothing else's. */
+	assert(top_mode_with_lyrics(TOP_ART_BIG, true) == TOP_LYRICS);
+	assert(top_mode_with_lyrics(TOP_ART_BIG, false) == TOP_ART_BIG);
+	assert(top_mode_with_lyrics(TOP_DETAIL, true) == TOP_DETAIL);
+	assert(top_mode_with_lyrics(TOP_NOW_CARD, true) == TOP_NOW_CARD);
+}
+
 static void test_queue_drop_known(void)
 {
 	static sp_track queue[2], fresh[5];
@@ -2553,6 +2793,10 @@ static void test_marquee(void)
 		assert(offset >= last && offset < marquee_span(w));
 		last = offset;
 	}
+	/* As a view draws it: -1 for a text that fits, else the offset. */
+	assert(marquee_roll(5000, 150, box) == -1);
+	assert(marquee_roll(0, w, box) == 0);
+	assert(marquee_roll(MARQUEE_PAUSE_MS + 1000, w, box) == MARQUEE_SPEED);
 	/* It reaches the copy's start, then begins again from rest. */
 	assert(last >= marquee_span(w) - 1);
 	assert(marquee_offset(period, w, box) == 0);
@@ -2821,6 +3065,12 @@ static void test_theme_contrast(void)
 	};
 	for (size_t i = 0; i < COUNT(on_capa); i++)
 		assert(contrast(on_capa[i], COL_CAPA) >= 4.5);
+
+	/* Resting rows stand off the background without their outline alone
+	 * (2.1), and disabled text has room over the minimum. */
+	assert(contrast(COL_CAPA, COL_FONDO_INF) >= 1.5);
+	assert(contrast(COL_CAPA_ALTA, COL_CAPA) >= 1.5);
+	assert(contrast(COL_TEXTO_OFF, COL_CAPA) >= 5.5);
 
 	assert(contrast(COL_TEXTO, COL_CAPA_ALTA) >= 4.5);
 	assert(contrast(COL_TEXTO_2, COL_CAPA_ALTA) >= 4.5);
@@ -3396,12 +3646,29 @@ static void test_settings_model(void)
 	assert(settings_find(SETTINGS_ID_CAT_DOWNLOADS, NULL)->desc == STR_COUNT);
 	assert(settings_find(SETTINGS_ID_CAT_ACCOUNT, NULL)->desc == STR_COUNT);
 
-	/* Four categories, and the rows where the plan puts them. */
+	/* Five categories, and the rows where the plan puts them. */
 	assert(level[SETTINGS_PAGE_MANAGER] == 2 &&
 	       level[SETTINGS_PAGE_PICKER] == 2);
 	int n;
 	settings_page_entries(SETTINGS_PAGE_ROOT, &n);
-	assert(n == 4);
+	assert(n == 5);
+	/* Updates last, its state as its summary; checking first on its
+	 * page, the switch last. */
+	assert(settings_index_of(SETTINGS_PAGE_ROOT, SETTINGS_ID_CAT_UPDATES) ==
+	       4);
+	assert(settings_find(SETTINGS_ID_CAT_UPDATES, NULL)->desc == STR_COUNT);
+	assert(settings_find(SETTINGS_ID_CAT_UPDATES, NULL)->target ==
+	       SETTINGS_PAGE_UPDATES);
+	assert(settings_index_of(SETTINGS_PAGE_UPDATES,
+	                         SETTINGS_ID_UPDATE_CHECK) == 0);
+	assert(settings_index_of(SETTINGS_PAGE_UPDATES,
+	                         SETTINGS_ID_UPDATE_NOTES) == 1);
+	assert(settings_index_of(SETTINGS_PAGE_UPDATES,
+	                         SETTINGS_ID_UPDATE_AUTO) == 2);
+	assert(settings_find(SETTINGS_ID_UPDATE_AUTO, NULL)->kind ==
+	       SETTINGS_KIND_TOGGLE);
+	assert(settings_find(SETTINGS_ID_UPDATE_CHECK, NULL)->confirm ==
+	       STR_COUNT);
 	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
 	                         SETTINGS_ID_MANAGER) == 0);
 	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
@@ -3452,10 +3719,10 @@ static void test_settings_model(void)
 	assert(settings_choice_desc(SETTINGS_ID_START_TAB, 0) == STR_COUNT);
 	assert(settings_find(SETTINGS_ID_CLEAR_SEARCHES, NULL)->confirm ==
 	       STR_SETTINGS_CONFIRM_CLEAR_SEARCHES);
-	/* Playback: the sound, the streaming's quality and the sleep timer;
-	 * the downloads' quality is with the downloads. */
+	/* Playback: the sound, the streaming's quality, the lyrics and the
+	 * sleep timer; the downloads' quality is with the downloads. */
 	settings_page_entries(SETTINGS_PAGE_PLAYBACK, &n);
-	assert(n == 3);
+	assert(n == 4);
 	assert(settings_index_of(SETTINGS_PAGE_PLAYBACK,
 	                         SETTINGS_ID_DOWNLOAD_QUALITY) == -1);
 	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
@@ -3495,18 +3762,19 @@ static void test_settings_layout(void)
 	assert(settings_view_top() == TAB_H &&
 	       settings_view_bottom() == hints.y);
 
-	/* The root: its categories are a list's rows, four of them fit. */
+	/* The root: its categories are a list's rows, four of them fit and
+	 * the fifth is a scroll away. */
 	settings_layout root = settings_layout_of(SETTINGS_PAGE_ROOT,
 	                                          SETTINGS_ID_NONE);
-	assert(!root.header && root.count == 4);
-	for (int i = 0; i < root.count; i++) {
+	assert(!root.header && root.count == 5);
+	for (int i = 0; i < 4; i++) {
 		ui_rect r = settings_row_rect(&root, i), l = list_row_rect(i);
 		assert(r.x == l.x && r.y == l.y && r.w == l.w && r.h == l.h);
 		assert(settings_hit_test(&root, r.x, r.y, 0) == i);
 		assert(settings_hit_test(&root, r.x + r.w - 1, r.y + r.h - 1, 0) ==
 		       i);
 	}
-	assert(settings_max_scroll(&root) == 0);
+	assert(settings_max_scroll(&root) == LIST_PITCH);
 	/* No header to tap on the root. */
 	assert(settings_hit_test(&root, 10, TAB_H + SP_1 + 1, 0) == 0);
 
@@ -3550,11 +3818,14 @@ static void test_settings_layout(void)
 	assert(last.y + last.h == 212 && last.y + last.h + SP_1 == hints.y);
 	assert(settings_max_scroll(&four) == 0);
 
-	/* The real pages fit: none scrolls yet. */
+	/* The real pages fit but General, whose fifth row scrolls into
+	 * view. */
 	for (int p = SETTINGS_PAGE_GENERAL; p <= SETTINGS_PAGE_ACCOUNT; p++) {
 		settings_layout l = settings_layout_of((settings_page)p,
 		                                       SETTINGS_ID_NONE);
-		assert(l.header && settings_max_scroll(&l) == 0);
+		assert(l.header);
+		assert((settings_max_scroll(&l) > 0) ==
+		       (p == SETTINGS_PAGE_GENERAL));
 		assert(settings_row_rect(&l, 0).y == 72);
 		assert(settings_hit_test(&l, 10, 40, 0) == SETTINGS_HIT_BACK);
 		/* The name is no target: only the button goes back. */
@@ -3752,6 +4023,41 @@ static void test_player_layout(void)
 	       PLAYER_CONTROL_NONE);
 	assert(player_hit_test(10, 10) == PLAYER_CONTROL_NONE);
 
+	/* The side buttons: TOUCH_MIN squares against the margins, clear of
+	 * the other controls, the links and the seek zone. */
+	ui_rect shuffle = player_control_rect(PLAYER_CONTROL_SHUFFLE);
+	ui_rect repeat = player_control_rect(PLAYER_CONTROL_REPEAT);
+	assert(shuffle.x == SP_2 && shuffle.w == TOUCH_MIN &&
+	       shuffle.h == TOUCH_MIN);
+	assert(repeat.x + repeat.w == SCREEN_BOTTOM_W - SP_2 &&
+	       repeat.y == shuffle.y);
+	assert(shuffle.x + shuffle.w < prev.x);
+	assert(next.x + next.w < repeat.x);
+	assert(player_hit_test(shuffle.x, shuffle.y) == PLAYER_CONTROL_SHUFFLE);
+	assert(player_hit_test(repeat.x + 1, repeat.y + 1) ==
+	       PLAYER_CONTROL_REPEAT);
+	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++) {
+		ui_rect a = player_control_rect(i);
+		assert(a.y + a.h <= player_seek_zone(20).y);
+		for (int j = 0; j < PLAYER_LINK_COUNT; j++)
+			assert(a.y >= player_link_rect(j).y +
+			              player_link_rect(j).h);
+		for (int j = i + 1; j < PLAYER_CONTROL_COUNT; j++) {
+			ui_rect c = player_control_rect(j);
+			assert(a.x + a.w <= c.x || c.x + c.w <= a.x);
+		}
+	}
+	/* The queue's link: at the right of the title, which makes room. */
+	ui_rect place = player_link_rect(PLAYER_LINK_QUEUE);
+	ui_rect title = player_link_rect(PLAYER_LINK_TRACK);
+	assert(place.x + place.w == SCREEN_BOTTOM_W - SP_2);
+	assert(place.y == title.y && place.h == TOUCH_MIN);
+	assert(title.x + title.w + SP_1 == place.x);
+	/* The mark of a button that is on stays inside it, under the icon. */
+	ui_rect mark = player_mark_rect(shuffle);
+	assert(mark.y >= shuffle.y + (shuffle.h + ICON_S) / 2);
+	assert(mark.y + mark.h < shuffle.y + shuffle.h - BEVEL_W);
+
 	/* The links (plan 4.4): touch zones of TOUCH_MIN, the track across the
 	 * content width, then the artist and the album side by side, SP_1
 	 * apart, all under the tab bar and above the controls. */
@@ -3760,7 +4066,8 @@ static void test_player_layout(void)
 	ui_rect link_album = player_link_rect(PLAYER_LINK_ALBUM);
 	assert(PLAYER_CONTROLS_TOP == 108);
 	assert(link_track.x == SP_2 && link_track.y == 36 &&
-	       link_track.w == SCREEN_BOTTOM_W - 2 * SP_2 &&
+	       link_track.w ==
+	           SCREEN_BOTTOM_W - 2 * SP_2 - PLAYER_QUEUE_W - SP_1 &&
 	       link_track.h == TOUCH_MIN);
 	/* The second row leaves its right end to the download icon. */
 	assert(link_artist.x == 8 && link_artist.y == 72 &&
@@ -3985,13 +4292,13 @@ static void test_now_layout(void)
 
 		/* The detail card: the cover centred on the screen's height,
 		 * shadow included on screen, and the text block centred on it. */
-		ui_rect dart = now_detail_art_rect();
+		ui_rect dart = now_detail_art_rect(false);
 		assert(dart.x == art.x && dart.w == art.w && dart.h == art.h);
 		assert(dart.y == SCREEN_H - dart.y - dart.h);
 		assert(on_top_screen(ui_rect_offset(dart, ART_SHADOW_OFF,
 		                                    ART_SHADOW_OFF), SP_3));
 		for (int count = 0; count <= NOW_LINES; count++) {
-			int dy = now_detail_text_dy(title_h, body_h, count);
+			int dy = now_detail_text_dy(title_h, body_h, count, false);
 			int top = now_title_cy(false, title_h) + dy - title_h / 2;
 			int bottom = count ? now_line_cy(false, title_h, body_h, count - 1) +
 			                     dy + body_h / 2
@@ -4090,15 +4397,15 @@ static void test_mini_player_layout(void)
 {
 	/* 5.18: its corner on what it sits by. Over the card, the cover's
 	 * bottom, in the text column: alone and under the strip of kinds. */
-	int art_y = now_detail_art_rect().y;
+	int art_y = now_detail_art_rect(false).y;
 	ui_rect card = now_mini_card_rect(art_y);
 	assert(card.x == 188 && card.y == 160);
 	assert(card.x == now_text_x());
 	assert(card.x + card.w == SCREEN_TOP_W - SP_3);
 	assert(card.y + card.h == art_y + ART_SIZE);
-	ui_rect strip = now_mini_card_rect(RESULTS_CARD_Y);
+	ui_rect strip = now_mini_card_rect(results_card_y(false));
 	assert(strip.x == 188 && strip.y == 176);
-	assert(strip.y + strip.h == RESULTS_CARD_Y + ART_SIZE);
+	assert(strip.y + strip.h == results_card_y(false) + ART_SIZE);
 	/* Under the manager's card, on its panel's edges. */
 	ui_rect panel = now_mini_panel_rect();
 	assert(panel.x == 184 && panel.y == 184);
@@ -4113,15 +4420,15 @@ static void test_mini_player_layout(void)
 	 * line starts on it, with or without the strip. */
 	assert(now_title_cy(false, 23) + now_detail_text_dy_top_at(art_y) - 23 / 2 ==
 	       art_y);
-	assert(now_detail_text_dy_top_at(RESULTS_CARD_Y) -
-	       now_detail_text_dy_top_at(art_y) == RESULTS_CARD_Y - art_y);
+	assert(now_detail_text_dy_top_at(results_card_y(false)) -
+	       now_detail_text_dy_top_at(art_y) == results_card_y(false) - art_y);
 	/* Clear of the mini player, e2 above it, with the nominal 23/15/14:
 	 * four lines, alone and under the strip; the artist with listeners
 	 * and the shorter biography. Without the mini player, five lines of
 	 * biography still end beside the cover. */
 	assert(detail_block_bottom(art_y, 23, 15, NOW_LINES, 14, 0) <=
 	       now_mini_clear_bottom(card));
-	assert(detail_block_bottom(RESULTS_CARD_Y, 23, 15, NOW_LINES, 14, 0) <=
+	assert(detail_block_bottom(results_card_y(false), 23, 15, NOW_LINES, 14, 0) <=
 	       now_mini_clear_bottom(strip));
 	assert(now_detail_bio_lines(true) == ARTIST_BIO_LINES - 1);
 	assert(now_detail_bio_lines(false) == ARTIST_BIO_LINES);
@@ -4283,15 +4590,16 @@ static void test_top_mode(void)
 	/* The mini player (5.18): over a detail's card and the downloads
 	 * manager while music is on; never where the top screen already shows
 	 * the track, or nothing plays, on Settings' account, or over an
-	 * artist's whole biography. */
+	 * artist's whole biography or the release's notes being read. */
 	static const top_mode modes[] = {
 		TOP_LOGO, TOP_NOW_CARD, TOP_ART_BIG, TOP_DETAIL, TOP_ABOUT,
-		TOP_DOWNLOADS, TOP_SETTINGS
+		TOP_DOWNLOADS, TOP_SETTINGS, TOP_UPDATES
 	};
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
 		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++)
 			for (int page = 0; page < 2; page++) {
-				bool expect = ((modes[m] == TOP_DETAIL && !page) ||
+				bool expect = (((modes[m] == TOP_DETAIL ||
+				                 modes[m] == TOP_UPDATES) && !page) ||
 				               modes[m] == TOP_DOWNLOADS ||
 				               modes[m] == TOP_SETTINGS) &&
 				              top_music_on(phases[i]);
@@ -4304,6 +4612,14 @@ static void test_top_mode(void)
 	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, false));
 	assert(top_shows_mini(TOP_DETAIL, PLAYER_PHASE_FINISHED, false));
 	assert(!top_shows_mini(TOP_DETAIL, PLAYER_PHASE_PLAYING, true));
+	/* Reading the release's notes takes the whole screen too. */
+	assert(top_shows_mini(TOP_UPDATES, PLAYER_PHASE_PLAYING, false));
+	assert(!top_shows_mini(TOP_UPDATES, PLAYER_PHASE_PLAYING, true));
+	for (int b = 0; b < 2; b++) {
+		ui_rect page = update_page_rect(b);
+		assert(page.y == top_card_y(b) && page.y + page.h == SCREEN_H - SP_3);
+		assert(update_page_lines(b) > settings_top_body_lines(false, b));
+	}
 	assert(top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_PLAYING, false));
 	assert(!top_shows_mini(TOP_DOWNLOADS, PLAYER_PHASE_IDLE, false));
 	assert(!top_shows_mini(TOP_ABOUT, PLAYER_PHASE_PLAYING, false));
@@ -4901,18 +5217,18 @@ static void test_status_layout(void)
 	assert(panel.y == 16 && panel.y + panel.h == 176);
 
 	/* Shown: the card 12 px lower and ending at 228 with its handle. */
-	assert(top_card_y(true) == STATUS_H + SP_1 && top_card_y(true) == 24);
+	assert(top_card_y(true) == STATUS_H + SP_2 && top_card_y(true) == 28);
 	art = now_art_rect(true);
-	assert(art.x == 12 && art.y == 24 && art.y + art.h == 184);
-	assert(now_times_top(true) == 200);
+	assert(art.x == 12 && art.y == 28 && art.y + art.h == 188);
+	assert(now_times_top(true) == 204);
 	prog = now_progress_rect(true, meta_h);
-	assert(prog.y == 217 && prog.y + prog.h == 225);
+	assert(prog.y == 221 && prog.y + prog.h == 229);
 	int handle_top = prog.y + prog.h / 2 - HANDLE_H / 2;
-	assert(handle_top == 214 && handle_top + HANDLE_H == 228);
+	assert(handle_top == 218 && handle_top + HANDLE_H == 232);
 	assert(handle_top >= now_times_top(true) + meta_h);
 	assert(now_title_cy(true, title_h) - title_h / 2 >= 24);
 	assert(now_artist_cy(true, title_h, body_h) -
-	       now_artist_cy(false, title_h, body_h) == 12);
+	       now_artist_cy(false, title_h, body_h) == 16);
 
 	/* The big cover: 200 px, e2 under the bar and e3 above the bottom. */
 	big = now_big_art_rect(true);
@@ -4922,18 +5238,19 @@ static void test_status_layout(void)
 	assert(on_top_screen(ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF),
 	                     0));
 
-	/* The account: card 24..88, credits 104..176 in rows of 18, the rule
-	 * and the notice where they were. */
+	/* The account: card 28..92, credits 108..180 in rows of 18, the rule
+	 * and the notice 4 px lower, three lines of it still on screen. */
 	card = about_card_rect(true);
-	assert(card.y == 24 && card.y + card.h == 88);
-	assert(about_avatar_rect(true).y == 32);
+	assert(card.y == 28 && card.y + card.h == 92);
+	assert(about_avatar_rect(true).y == 36);
 	assert(about_row_cy(true, 0) - about_row_pitch(true) / 2 + SP_1 / 2 ==
-	       104);
+	       108);
 	for (int i = 1; i < ABOUT_ROWS; i++)
 		assert(about_row_cy(true, i) - about_row_cy(true, i - 1) == 18);
-	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 176);
-	assert(about_rule_rect(true).y == about_rule_rect(false).y);
-	assert(about_notice_y(true) == about_notice_y(false));
+	assert(about_row_cy(true, ABOUT_ROWS - 1) + 18 / 2 + SP_1 / 2 == 180);
+	assert(about_rule_rect(true).y == about_rule_rect(false).y + 4);
+	assert(about_notice_y(true) == about_notice_y(false) + 4);
+	assert(about_notice_y(true) + 3 * 14 <= SCREEN_H);
 
 	/* Settings and the manager: from 36, as far under the bar as their
 	 * bottom is above the screen's, the description keeping its four lines
@@ -5099,7 +5416,7 @@ static void test_status_logic(void)
 	/* The bar's icons draw within rows 3..12 of their box: y 5..14, 5 px
 	 * under the top and 4 over the line (gen_icons.py). */
 	assert(STATUS_ICON_Y + 3 == 5 && STATUS_LINE_Y - (STATUS_ICON_Y + 13) == 4);
-	assert(STATUS_LINE_Y + OUTLINE_W + SP_1 == top_card_y(true));
+	assert(STATUS_LINE_Y + OUTLINE_W + SP_2 == top_card_y(true));
 
 	/* Wi-Fi: unknown draws nothing; no connection, the fan struck
 	 * through whatever the strength; connected, its arcs, one at least
@@ -6028,28 +6345,156 @@ static void test_downloads_retry_and_busy(void)
 	assert(!dl_player_busy(false, false, false));
 }
 
+/* Rows of each line of a made-up lyric: ctx is the table. */
+static int lyric_rows(int line, void *ctx)
+{
+	return ((const int *)ctx)[line];
+}
+
+static void test_lyrics_layout(void)
+{
+	/* Under the status bar when it shows, and shorter for it. */
+	ui_rect plain = lyrics_area(false), under = lyrics_area(true);
+	assert(plain.y == SP_3 && plain.y + plain.h == SCREEN_H - SP_3);
+	assert(under.y >= STATUS_H && under.y + under.h == SCREEN_H - SP_3);
+	assert(plain.x + plain.w + SP_2 + LYRICS_SCROLL_W <= SCREEN_TOP_W);
+	assert(lyrics_visible_rows(false, 15) == 14);
+	assert(lyrics_visible_rows(true, 15) == 13);
+	assert(lyrics_visible_rows(false, 1) == LYRICS_ROWS_VISIBLE_MAX);
+	assert(lyrics_visible_rows(false, 0) == 0);
+
+	int rows[8] = { 1, 1, 2, 1, 3, 1, 1, 1 };
+	lyrics_placed out[LYRICS_ROWS_VISIBLE_MAX];
+	/* The verse being sung is centred and taller; the others stack around
+	 * it, `gap` apart. */
+	const lyrics_metrics m = { 10, 20, 4, 100 };
+	int y3 = lyrics_stack_y(8, 3, 3, lyric_rows, rows, &m);
+	assert(y3 == 40);
+	assert(lyrics_stack_y(8, 3, 2, lyric_rows, rows, &m) == y3 - 4 - 20);
+	assert(lyrics_stack_y(8, 3, 4, lyric_rows, rows, &m) == y3 + 20 + 4);
+	assert(lyrics_stack_y(8, 3, 5, lyric_rows, rows, &m) ==
+	       y3 + 20 + 4 + 30 + 4);
+	/* Only whole verses inside the column show. */
+	int first, last;
+	assert(lyrics_stack_range(8, 3, lyric_rows, rows, &m, &first, &last));
+	assert(first == 1 && last == 4);
+	/* Before the first is sung it waits in the middle, small. */
+	assert(lyrics_stack_y(8, -1, 0, lyric_rows, rows, &m) == 45);
+	assert(!lyrics_stack_range(0, -1, lyric_rows, rows, &m, &first,
+	                           &last));
+	/* A verse taller than the column still shows, alone. */
+	const lyrics_metrics tiny = { 10, 20, 4, 30 };
+	assert(lyrics_stack_range(8, 4, lyric_rows, rows, &tiny, &first,
+	                          &last));
+	assert(first == 4 && last == 4);
+	/* The slide: from 0 to 1, fastest at the start, and it ends. */
+	assert(lyrics_ease(0) == 0.0f);
+	assert(lyrics_ease(LYRICS_ANIM_MS / 2) > 0.5f);
+	assert(lyrics_ease(LYRICS_ANIM_MS) == 1.0f);
+	assert(lyrics_ease(LYRICS_ANIM_MS * 10) == 1.0f);
+	assert(lyrics_mix(10.0f, 20.0f, 0.5f) == 15.0f);
+	int n;
+
+	/* A page: from its first line, whole ones only. */
+	n = lyrics_place_page(8, 2, 5, lyric_rows, rows, out);
+	assert(n == 2 && out[0].line == 2 && out[1].line == 3);
+	assert(out[1].row == 2);
+	/* The furthest a page goes: the rest fits, and no more. */
+	assert(lyrics_max_scroll(8, 7, lyric_rows, rows) == 3);
+	assert(lyrics_max_scroll(8, 16, lyric_rows, rows) == 0);
+	assert(lyrics_max_scroll(5, 2, lyric_rows, rows) == 4);
+	assert(lyrics_max_scroll(0, 7, lyric_rows, rows) == 0);
+}
+
+static void test_lyrics_cover(void)
+{
+	/* The change goes from where it was, either way, and ends. */
+	assert(lyrics_fade(0.0f, true, 0) == 0.0f);
+	assert(lyrics_fade(0.0f, true, LYRICS_FADE_MS) == 1.0f);
+	assert(lyrics_fade(1.0f, false, LYRICS_FADE_MS * 2) == 0.0f);
+	assert(lyrics_fade(0.5f, false, 0) == 0.5f);
+	assert(lyrics_fade(0.0f, true, LYRICS_FADE_MS / 2) > 0.5f);
+	/* The words wait for the veil. */
+	assert(lyrics_text_alpha(0.0f) == 0.0f);
+	assert(lyrics_text_alpha(0.4f) == 0.0f);
+	assert(lyrics_text_alpha(1.0f) == 1.0f);
+
+	/* The soft copy: a flat colour stays itself, in RGBA again, and a
+	 * hard edge is smoothed. */
+	static uint8_t tex[64 * 64 * 4];
+	static uint8_t soft[ART_BLUR_SIZE * ART_BLUR_SIZE * 4];
+	for (int y = 0; y < 64; y++)
+		for (int x = 0; x < 64; x++) {
+			uint8_t *p = tex + image_morton_offset(x, y, 64) * 4;
+			p[0] = 255;                  /* A */
+			p[1] = 30;                   /* B */
+			p[2] = 20;                   /* G */
+			p[3] = x < 32 ? 0 : 255;     /* R */
+		}
+	art_blur(tex, 64, 64, 64, soft);
+	const uint8_t *left = soft + (10 * ART_BLUR_SIZE) * 4;
+	const uint8_t *right = left + (ART_BLUR_SIZE - 1) * 4;
+	const uint8_t *middle = left + (ART_BLUR_SIZE / 2) * 4;
+	assert(left[0] == 0 && right[0] == 255);
+	assert(middle[0] > 40 && middle[0] < 215);
+	assert(left[1] == 20 && left[2] == 30 && left[3] == 255);
+}
+
+static void test_lyrics_logic(void)
+{
+	assert(lyrics_may_ask(true, true, true, false));
+	/* Off, nothing is ever sent; nor while a track is being prepared. */
+	assert(!lyrics_may_ask(false, true, true, false));
+	assert(!lyrics_may_ask(true, false, true, false));
+	assert(!lyrics_may_ask(true, true, false, false));
+	assert(!lyrics_may_ask(true, true, true, true));
+
+	bool on = false;
+	assert(lyrics_toggle(&on, false, true, LYRICS_READY) == LYRICS_SAY_OFF);
+	assert(!on);
+	assert(lyrics_toggle(&on, true, false, LYRICS_READY) ==
+	       LYRICS_SAY_NOTHING);
+	assert(on && lyrics_shows(on, true, LYRICS_READY));
+	/* A track without them: the cover, and X says why. */
+	assert(!lyrics_shows(on, true, LYRICS_NONE));
+	assert(lyrics_toggle(&on, true, true, LYRICS_NONE) == LYRICS_SAY_NONE);
+	assert(lyrics_toggle(&on, true, true, LYRICS_ERROR) == LYRICS_SAY_ERROR);
+	assert(on);
+	on = false;
+	assert(lyrics_toggle(&on, true, false, LYRICS_WAITING) ==
+	       LYRICS_SAY_OFFLINE);
+	assert(!on);
+	/* Asked for while they are on their way, and taken back. */
+	assert(lyrics_toggle(&on, true, true, LYRICS_SEARCHING) ==
+	       LYRICS_SAY_SEARCHING);
+	assert(on);
+	assert(lyrics_toggle(&on, true, true, LYRICS_SEARCHING) ==
+	       LYRICS_SAY_NOTHING);
+	assert(!on);
+}
+
 static void test_playback_next_playable(void)
 {
 	/* Five tracks played in a shuffled order; only 1 and 3 downloaded. */
 	const int order[5] = { 4, 1, 0, 3, 2 };
 	const bool playable[5] = { false, true, false, true, false };
 	/* From the start: position 1 (track 1), then 3 (track 3), then none. */
-	assert(playback_next_playable(-1, 5, 1, order, playable) == 1);
-	assert(playback_next_playable(1, 5, 1, order, playable) == 3);
-	assert(playback_next_playable(3, 5, 1, order, playable) == -1);
+	assert(playback_next_playable(-1, 5, 1, order, playable, false) == 1);
+	assert(playback_next_playable(1, 5, 1, order, playable, false) == 3);
+	assert(playback_next_playable(3, 5, 1, order, playable, false) == -1);
 	/* Backwards the same, and no wrapping at the start. */
-	assert(playback_next_playable(4, 5, -1, order, playable) == 3);
-	assert(playback_next_playable(3, 5, -1, order, playable) == 1);
-	assert(playback_next_playable(1, 5, -1, order, playable) == -1);
-	assert(playback_next_playable(0, 5, -1, order, playable) == -1);
+	assert(playback_next_playable(4, 5, -1, order, playable, false) == 3);
+	assert(playback_next_playable(3, 5, -1, order, playable, false) == 1);
+	assert(playback_next_playable(1, 5, -1, order, playable, false) == -1);
+	assert(playback_next_playable(0, 5, -1, order, playable, false) == -1);
 	/* From past the end backwards: the last playable one. */
-	assert(playback_next_playable(5, 5, -1, order, playable) == 3);
+	assert(playback_next_playable(5, 5, -1, order, playable, false) == 3);
 	/* Nothing playable, or nonsense in: none. */
 	const bool none[5] = { false };
-	assert(playback_next_playable(-1, 5, 1, order, none) == -1);
-	assert(playback_next_playable(0, 0, 1, order, playable) == -1);
-	assert(playback_next_playable(0, 5, 0, order, playable) == -1);
-	assert(playback_next_playable(9, 5, -1, order, playable) == -1);
+	assert(playback_next_playable(-1, 5, 1, order, none, false) == -1);
+	assert(playback_next_playable(0, 0, 1, order, playable, false) == -1);
+	assert(playback_next_playable(0, 5, 0, order, playable, false) == -1);
+	assert(playback_next_playable(9, 5, -1, order, playable, false) == -1);
 }
 
 /* A file under tests/fixtures, NUL-terminated; the caller frees it. */
@@ -6522,15 +6967,20 @@ static void test_results_strip(void)
 
 	/* The strip and the card's cover below it, e2 apart, centred
 	 * together on the top screen: 24 px above, 24 below. */
-	assert(RESULTS_STRIP_Y == 24 && RESULTS_CARD_Y == 56);
-	assert(RESULTS_CARD_Y - (RESULTS_STRIP_Y + RESULTS_STRIP_H) == SP_2);
-	assert(SCREEN_H - (RESULTS_CARD_Y + ART_SIZE) == RESULTS_STRIP_Y);
+	assert(results_strip_y(false) == 24 && results_card_y(false) == 56);
+	assert(results_card_y(false) - (results_strip_y(false) + RESULTS_STRIP_H) == SP_2);
+	assert(SCREEN_H - (results_card_y(false) + ART_SIZE) == results_strip_y(false));
+	/* Under the status bar: equal gaps from it and to the bottom. */
+	assert(results_strip_y(true) - STATUS_H ==
+	       SCREEN_H - (results_card_y(true) + ART_SIZE));
+	ui_rect under = now_detail_art_rect(true);
+	assert(under.y - STATUS_H == SCREEN_H - under.y - under.h);
 	/* The card's text follows its cover down. */
-	ui_rect at = now_detail_art_rect_at(RESULTS_CARD_Y);
-	assert(at.y == RESULTS_CARD_Y && at.x == now_detail_art_rect().x);
-	assert(now_detail_text_dy_at(23, 15, 2, RESULTS_CARD_Y) -
-	       now_detail_text_dy(23, 15, 2) ==
-	       RESULTS_CARD_Y - now_detail_art_rect().y);
+	ui_rect at = now_detail_art_rect_at(results_card_y(false));
+	assert(at.y == results_card_y(false) && at.x == now_detail_art_rect(false).x);
+	assert(now_detail_text_dy_at(23, 15, 2, results_card_y(false)) -
+	       now_detail_text_dy(23, 15, 2, false) ==
+	       results_card_y(false) - now_detail_art_rect(false).y);
 
 	/* Only on Search, with the list on screen and no detail over it. */
 	assert(top_shows_strip(TAB_SEARCH, false, true));
@@ -6540,8 +6990,261 @@ static void test_results_strip(void)
 	assert(!top_shows_strip(TAB_PLAYER, false, true));
 }
 
+static void test_proto_length_bounds(void)
+{
+	pbv v;
+	uint64_t num;
+
+	/* Field 1, bytes, length 2^64-1: the sum with the offset wraps. */
+	static const uint8_t huge[] = {
+		0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+		'x', 'y',
+	};
+	assert(!pb_get_bytes(huge, sizeof(huge), 1, &v));
+	assert(!pb_get_varint(huge, sizeof(huge), 2, &num));
+
+	/* A length one past what is there. */
+	static const uint8_t over[] = { 0x0a, 0x03, 'a', 'b' };
+	assert(!pb_get_bytes(over, sizeof(over), 1, &v));
+
+	/* A varint cut short. */
+	static const uint8_t cut[] = { 0x0a, 0x80 };
+	assert(!pb_get_bytes(cut, sizeof(cut), 1, &v));
+
+	/* Exactly what is there still reads. */
+	static const uint8_t exact[] = { 0x0a, 0x02, 'a', 'b' };
+	assert(pb_get_bytes(exact, sizeof(exact), 1, &v));
+	assert(v.len == 2 && v.p == exact + 2);
+
+	/* And a nested path through a bad length fails rather than reading on. */
+	static const uint8_t nested[] = {
+		0x0a, 0x0b,
+		0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+	};
+	static const uint32_t path[] = { 1, 1 };
+	assert(!pb_dig(nested, sizeof(nested), path, 2, &v));
+}
+
+static void test_http_grow_size(void)
+{
+	const size_t limit = 512 * 1024;
+	size_t want = 0;
+
+	/* What fits stays; the first grow is 8 KB, then doublings. */
+	assert(http_grow_size(8192, 100, 200, limit, &want) && want == 8192);
+	assert(http_grow_size(0, 0, 10, limit, &want) && want == 8192);
+	assert(http_grow_size(8192, 8000, 1000, limit, &want) && want == 16384);
+	assert(http_grow_size(0, 0, limit - 1, limit, &want) && want == limit);
+
+	/* Over the limit, by a little or by a wrap. */
+	assert(!http_grow_size(0, 0, limit, limit, &want));
+	assert(!http_grow_size(8192, 100, SIZE_MAX, limit, &want));
+	assert(!http_grow_size(0, 0, SIZE_MAX, limit, &want));
+	assert(!http_grow_size(8192, 100, (size_t)0xFFFFFFFFu, limit, &want));
+	assert(!http_grow_size(0, 0, (size_t)0x80000000u, limit, &want));
+	assert(!http_grow_size(8192, limit + 1, 0, limit, &want));
+
+	/* A huge limit (the audio's) still never doubles into zero. */
+	assert(!http_grow_size(8192, 0, SIZE_MAX / 2 + 2, SIZE_MAX, &want));
+}
+
+static void test_http_dechunk(void)
+{
+	/* Two chunks and the terminator. */
+	char ok[] = "4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n";
+	size_t n = http_dechunk(ok, strlen(ok));
+	assert(n == 9 && strcmp(ok, "Wikipedia") == 0);
+
+	/* A size past the end, by a little or near 4 GB: what came before
+	 * stays, nothing is copied from beyond. */
+	char over[] = "3\r\nabc\r\n10\r\nde\r\n";
+	n = http_dechunk(over, strlen(over));
+	assert(n == 3 && strcmp(over, "abc") == 0);
+
+	char huge[] = "2\r\nab\r\nfffffff0\r\ncd\r\n";
+	n = http_dechunk(huge, strlen(huge));
+	assert(n == 2 && strcmp(huge, "ab") == 0);
+
+	char wrap[] = "ffffffffffffffff\r\nxy\r\n";
+	n = http_dechunk(wrap, strlen(wrap));
+	assert(n == 0 && wrap[0] == '\0');
+}
+
+static void test_http_head_safe(void)
+{
+	/* What the client sends today passes. */
+	assert(http_head_safe("spclient.wg.spotify.com",
+	                      "/playlist/v2/playlist/37i9dQZF1DXcBWIGoYBM5M"
+	                      "?decorate=attributes,length&from=0&length=24",
+	                      "GET", "BQDtoken-_.", NULL,
+	                      "application/x-protobuf", NULL));
+	assert(http_head_safe("api-partner.spotify.com", "/pathfinder/v2/query",
+	                      "POST", "tok", "application/json;charset=UTF-8",
+	                      "application/json",
+	                      "User-Agent: Mozilla/5.0 (Windows NT 10.0)\r\n"));
+	assert(http_head_safe("lrclib.net",
+	                      "/api/get?artist_name=Bj%C3%B6rk&track_name=Jo%C3%B0a",
+	                      "GET", NULL, NULL, NULL, ""));
+	assert(http_head_safe("audio-ak.example.net:443", "/a/b?sig=x%2By", "GET",
+	                      NULL, NULL, NULL, NULL));
+
+	/* CR, LF, spaces or controls where they could split the head. */
+	assert(!http_path_safe("/x HTTP/1.1\r\nHost: evil\r\n\r\nGET /"));
+	assert(!http_path_safe("/x\ny"));
+	assert(!http_path_safe("/a b"));
+	assert(!http_path_safe("relative"));
+	assert(!http_path_safe("/caf\xc3\xa9"));
+	assert(!http_value_safe("token\r\nX-Evil: 1"));
+	assert(!http_host_safe("host\r\nX: y"));
+	assert(!http_host_safe("a/b"));
+	assert(!http_host_safe(""));
+	assert(!http_extra_safe("X-A: 1"));            /* no CRLF */
+	assert(!http_extra_safe("X-A: 1\r\n\r\n"));    /* blank line */
+	assert(!http_extra_safe("X-A: 1\nX-B: 2\r\n")); /* bare LF */
+	assert(!http_extra_safe("NoColon\r\n"));
+	assert(!http_head_safe("h", "/", "GET X", NULL, NULL, NULL, NULL));
+	assert(!http_head_safe("h", "/", "", NULL, NULL, NULL, NULL));
+}
+
+static void test_cfg_entry_ok(void)
+{
+	assert(cfg_entry_ok("profile", "Name\x1fpremium\x1f" "ES"));
+	assert(cfg_entry_ok("profile_art", "https://i.scdn.co/image/ab67"));
+	assert(cfg_entry_ok("searches", NULL));
+
+	/* A line break would write a key of its own. */
+	assert(!cfg_entry_ok("profile", "Name\nrefresh_token=evil"));
+	assert(!cfg_entry_ok("profile_art", "https://i.scdn.co/x\r\nscope=y"));
+	assert(!cfg_entry_ok("a=b", "v"));
+	assert(!cfg_entry_ok("#key", "v"));
+	assert(!cfg_entry_ok("", "v"));
+	assert(!cfg_entry_ok(NULL, "v"));
+}
+
+static void test_results_swipe(void)
+{
+	results_swipe s;
+	results_swipe_reset(&s);
+	/* Nothing begun: no swipe, no step. */
+	assert(!results_swipe_update(&s, 200, 100));
+	assert(results_swipe_end(&s) == 0);
+
+	/* Undecided until DRAG_START px on either axis. */
+	results_swipe_begin(&s, 160, 100);
+	assert(!results_swipe_update(&s, 160 - DRAG_START + 1, 100));
+	assert(s.axis == SWIPE_UNDECIDED);
+	assert(results_swipe_update(&s, 160 - DRAG_START, 101));
+	/* Decided for the rest of the touch: going down does not undo it. */
+	assert(results_swipe_update(&s, 160 - SWIPE_MIN, 200));
+	/* Leftwards brings the next kind in. */
+	assert(results_swipe_end(&s) == 1);
+	assert(!s.down && results_swipe_end(&s) == 0);
+
+	results_swipe_begin(&s, 100, 100);
+	assert(results_swipe_update(&s, 100 + SWIPE_MIN, 100));
+	assert(results_swipe_end(&s) == -1);
+
+	/* Too short to change the kind, though no longer the list's. */
+	results_swipe_begin(&s, 100, 100);
+	assert(results_swipe_update(&s, 100 + SWIPE_MIN - 1, 100));
+	assert(results_swipe_end(&s) == 0);
+
+	/* A vertical drag, or a diagonal tie, stays the list's (6.9). */
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 103, 100 + DRAG_START));
+	assert(!results_swipe_update(&s, 100 + SWIPE_MIN * 2, 100 + DRAG_START));
+	assert(results_swipe_end(&s) == 0);
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 100 + DRAG_START, 100 + DRAG_START));
+	assert(results_swipe_end(&s) == 0);
+	/* Barely more across than down is a thumb scrolling, not a swipe. */
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 112, 90));
+	assert(results_swipe_end(&s) == 0);
+}
+
+static void test_list_fling(void)
+{
+	list_fling f;
+	/* Held still before lifting: nothing to coast on. */
+	list_fling_begin(&f, 150);
+	list_fling_track(&f, 130);
+	for (int i = 0; i < 6; i++)
+		list_fling_track(&f, 130);
+	list_fling_release(&f);
+	assert(!list_fling_active(&f) && list_fling_step(&f) == 0);
+
+	/* Moving up scrolls on downwards, ever slower, for FLING_FRAMES. */
+	list_fling_begin(&f, 200);
+	for (int y = 190; y >= 140; y -= 10)
+		list_fling_track(&f, y);
+	list_fling_release(&f);
+	assert(list_fling_active(&f));
+	int frames = 0, last = FLING_MAX;
+	while (list_fling_active(&f)) {
+		int step = list_fling_step(&f);
+		assert(step >= 0 && step <= last);
+		last = step;
+		frames++;
+	}
+	assert(frames == FLING_FRAMES);
+	assert(list_fling_step(&f) == 0);
+
+	/* The other way, and capped at FLING_MAX px a frame. */
+	list_fling_begin(&f, 40);
+	for (int y = 140; y <= 540; y += 100)
+		list_fling_track(&f, y);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -FLING_MAX);
+
+	/* Stopped, and a new touch forgets the last one's speed. */
+	list_fling_stop(&f);
+	assert(!list_fling_active(&f) && list_fling_step(&f) == 0);
+	list_fling_begin(&f, 100);
+	list_fling_release(&f);
+	assert(!list_fling_active(&f));
+
+	/* Flicks in a row add up, to FLING_BOOST_MAX. */
+	static const int want[] = { 20, 40, 60, FLING_BOOST_MAX };
+	list_fling_stop(&f);
+	for (int n = 0; n < 4; n++) {
+		list_fling_begin(&f, 200);
+		list_fling_track(&f, 180);
+		list_fling_release(&f);
+		assert(list_fling_step(&f) == want[n]);
+	}
+	/* Still remembered a little after the coast ends ... */
+	while (list_fling_active(&f))
+		assert(list_fling_step(&f) > 0);
+	for (int i = 0; i < FLING_CARRY / 2; i++)
+		list_fling_rest(&f);
+	list_fling_begin(&f, 200);
+	list_fling_track(&f, 180);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == FLING_BOOST_MAX);
+	/* ... but not the other way, */
+	list_fling_begin(&f, 180);
+	list_fling_track(&f, 200);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -20);
+	/* ... nor after FLING_CARRY frames. */
+	list_fling_begin(&f, 180);
+	for (int i = 0; i <= FLING_CARRY; i++)
+		list_fling_rest(&f);
+	list_fling_track(&f, 200);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -20);
+}
+
 int main(void)
 {
+	test_list_fling();
+	test_results_swipe();
+	test_cfg_entry_ok();
+	test_proto_length_bounds();
+	test_http_grow_size();
+	test_http_dechunk();
+	test_http_head_safe();
 	test_login_qr_url();
 	test_login_qr_fits();
 	test_login_layout();
@@ -6549,6 +7252,7 @@ int main(void)
 	test_login_notice_and_hints();
 	test_tabs();
 	test_settings_model();
+	test_update_logic();
 	test_settings_layout();
 	test_settings_focus_and_stack();
 	test_settings_top_layout();
@@ -6655,5 +7359,12 @@ int main(void)
 	test_offline_start();
 	test_offline_owner();
 	test_playback_next_playable();
+	test_queue_repeat();
+	test_queue_growth_and_removal();
+	test_queue_layout();
+	test_queue_top_screen();
+	test_lyrics_layout();
+	test_lyrics_logic();
+	test_lyrics_cover();
 	return 0;
 }

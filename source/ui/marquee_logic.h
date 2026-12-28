@@ -48,4 +48,12 @@ static inline int marquee_offset(unsigned ms, int text_w, int box_w)
 	return offset < marquee_span(text_w) ? offset : 0;
 }
 
+/* What a view keeps and draws for one line: -1 for a text that fits, drawn
+ * where it is, else how far it has rolled. */
+static inline int marquee_roll(unsigned ms, int text_w, int box_w)
+{
+	return marquee_rolls(text_w, box_w) ? marquee_offset(ms, text_w, box_w)
+	                                    : -1;
+}
+
 #endif

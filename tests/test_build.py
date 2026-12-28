@@ -416,7 +416,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("KEY_L)", source)
             self.assertNotIn("KEY_R)", source)
         # Rows are cut in pixels, never the duration (5.3, 3.3).
-        self.assertIn("ui_parse_fitted(&l->title[i]", rows)
+        self.assertIn("ui_parse_fitted(&l->title[w]", rows)
         # The thumbnail and its note placeholder are the shared ui_art.
         self.assertIn("ui_art(list_thumb_rect(row)", rows)
         draw = (ui_dir / "draw.c").read_text(encoding="utf-8")
@@ -489,7 +489,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("top_set_results(top_shows_strip(active_tab,", frame)
         top = (root / "ui" / "top.c").read_text(encoding="utf-8")
         self.assertIn("top_strip_dirty(&strip)", top)
-        self.assertIn("top_strip_draw(&strip)", top)
+        self.assertIn("top_strip_draw(&strip, bar_on)", top)
         # One delay for every preview's picture.
         theme = (root / "ui" / "theme.h").read_text(encoding="utf-8")
         self.assertIn("PREVIEW_DELAY = 18", theme)
@@ -798,7 +798,7 @@ class BuildTests(unittest.TestCase):
         card = (ui_dir / "top_detail.c").read_text(encoding="utf-8")
         self.assertIn("top_now_draw_header(art, true,", card)
         self.assertNotIn("ui_parse_fitted", card)
-        self.assertIn("marquee_offset(", card)
+        self.assertIn("marquee_roll(", card)
         top_now = (ui_dir / "top_now.c").read_text(encoding="utf-8")
         self.assertIn("ui_text_marquee(", top_now)
         draw = (ui_dir / "draw.c").read_text(encoding="utf-8")
@@ -1006,10 +1006,11 @@ class BuildTests(unittest.TestCase):
         # the detail alike.
         self.assertIn("downloads_add_track_keyed(",
                       body(app, "static str_id download_track("))
-        # The player's X shows its press before it acts (6.5).
+        # X is the lyrics'; the player downloads with its icon, which shows
+        # its press before it acts (6.5).
         update = body(player, "player_action view_player_update(")
-        self.assertIn("queue(PLAYER_ACTION_DOWNLOAD, &press_glyph[GLYPH_X]);",
-                      update)
+        self.assertIn("return PLAYER_ACTION_LYRICS;", update)
+        self.assertIn("queue(PLAYER_ACTION_DOWNLOAD, press);", player)
         # The share is read with the clock, not every frame (9).
         self.assertIn("DL_SAMPLE_FRAMES", view)
 
@@ -1271,13 +1272,49 @@ class BuildTests(unittest.TestCase):
         self.assertIn('"search_results.c"', native)
         self.assertIn('"json3ds.c"', native)
 
+    def test_lyrics_are_opt_out_and_said_to_go_to_a_third_party(self):
+        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        # On unless the config says otherwise, and off nothing is looked up.
+        self.assertIn('lyrics_setting = !cfg_get("lyrics"', app)
+        self.assertIn("lyrics_setting && top_music_on(player.phase)", app)
+        feed = (build.ROOT / "ui" / "lyrics_feed.c").read_text(
+            encoding="utf-8")
+        # The document is a global, and the lookup stays below the decoder.
+        self.assertIn("static lyrics_doc doc;", feed)
+        self.assertIn("background_priority()", feed)
+        for name in ("README.md", "README_es.md"):
+            readme = (build.ROOT.parent / name).read_text(encoding="utf-8")
+            self.assertIn("lrclib.net", readme)
+
+    def test_queue_page_removal_and_growth_stay_safe(self):
+        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        remove = app[app.index("static void queue_remove("):
+                     app.index("static void queue_feed_tick(")]
+        # The track playing stays; a radio remembers what was removed.
+        self.assertIn("at == queue_pos", remove)
+        self.assertIn("queue_gone[", remove)
+        take = app[app.index("static void queue_take("):
+                   app.index("static void queue_jump(")]
+        self.assertIn("queue_drop_uris(", take)
+        # A new queue shows the player, not the old queue's page.
+        play = app[app.index("static void queue_play("):
+                   app.index("static void queue_play_radio(")]
+        self.assertIn("queue_open = false;", play)
+        view = (build.ROOT / "ui" / "view_queue.c").read_text(
+            encoding="utf-8")
+        # X is asked twice.
+        self.assertIn("armed == track", view)
+        # The top screen's picture follows the focus even before the full
+        # cover is asked for: the thumbnail's URL counts as a change.
+        self.assertIn("strcmp(doc->art_small, detail_art_small)", app)
+
     def test_native_queue_boundaries_and_cleanup_order_are_explicit(self):
         app = (build.ROOT / "main.c").read_text(
             encoding="utf-8"
         )
         skip = app[app.index("static void player_skip("):
                    app.index("static void player_hold(")]
-        self.assertIn("queue_step(queue_pos, playback_queue_count", skip)
+        self.assertIn("queue_step_wrap(queue_pos, playback_queue_count", skip)
         logic = (build.ROOT / "ui" / "queue_logic.h").read_text(
             encoding="utf-8"
         )
@@ -1288,6 +1325,13 @@ class BuildTests(unittest.TestCase):
                    app.index("static void player_toggle(")]
         self.assertIn("player.phase == PLAYER_PHASE_FINISHED", pump)
         self.assertNotIn("PLAYER_PHASE_FAILED", pump)
+        # Repeating one track starts it over from memory: nothing is
+        # released, so no key nor download is asked for again.
+        rewind = app[app.index("static void player_rewind(void)"):
+                     app.index("static pump_step pump_end(")]
+        self.assertIn("s->source_pos = SPOTIFY_OGG_HEADER;", rewind)
+        self.assertNotIn("player_release", rewind)
+        self.assertNotIn("download_reap", rewind)
         cleanup = app[app.index("static void player_release(void)"):
                       app.index("static void player_fail(")]
         # The download is stopped (or abandoned) before the decoder and the
@@ -1324,7 +1368,7 @@ class BuildTests(unittest.TestCase):
         self.assertLess(loop.index("player_pump();"),
                         loop.index("switch (active_tab)"))
         # Pause holds the clock; the keyboard holds the track.
-        elapsed = app[app.index("static unsigned player_elapsed("):
+        elapsed = app[app.index("static uint32_t player_position_ms("):
                       app.index("static player_info player_snapshot(")]
         self.assertIn("if (!player.paused && !player.held)", elapsed)
         self.assertIn("s->displayed_played_frames = played_frames", elapsed)
@@ -1502,7 +1546,7 @@ class BuildTests(unittest.TestCase):
         top = (ui_dir / "top_now.c").read_text(encoding="utf-8")
         # The same bar, times, fitting, sampling and texts as the player.
         for call in ("ui_progress(", "player_progress_permille(",
-                     "player_format_time(", "ui_parse_fitted(",
+                     "player_format_time(", "marquee_roll(",
                      "player_sample_download(", "STR_PLAYER_FINISHED_TITLE",
                      "STR_UNTITLED", "STR_UNKNOWN_ARTIST",
                      "artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF)",
@@ -1542,8 +1586,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn(call, mini)
         # Wired into the top screen, asking for a frame only while shown.
         top = (ui_dir / "top.c").read_text(encoding="utf-8")
-        self.assertIn("top_shows_mini(mode, phase, top_detail_showing_page("
-                      "detail))", top)
+        self.assertIn("top_shows_mini(mode, phase, page)", top)
         self.assertIn("top_mini_draw(art, mini_rect(mode), spinning ? "
                       "spinner_step() : -1);", top)
         self.assertIn("top_mini_set(info);", top)
@@ -1555,7 +1598,7 @@ class BuildTests(unittest.TestCase):
         start = top.index("static ui_rect mini_rect(")
         place = top[start:top.index("\n}\n", start)]
         for call in ("now_mini_panel_rect()",
-                     "now_mini_card_rect(strip_on ? RESULTS_CARD_Y"):
+                     "now_mini_card_rect(strip_on ? results_card_y(bar_on)"):
             self.assertIn(call, place)
         # The download spinner turns in it, in place of its icon, and at
         # the centre only where it does not show.
@@ -1579,7 +1622,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("top ? now_detail_text_dy_top_at(art_y)", top_now)
         self.assertIn("now_detail_text_dy_meta_at(", top_now)
         card = (ui_dir / "top_detail.c").read_text(encoding="utf-8")
-        self.assertIn("top_now_draw_header(art, true, mini, art_y,", card)
+        self.assertIn("top_now_draw_header(art, true, mini, art_y, bar,", card)
         self.assertIn("now_detail_bio_lines(mini)", card)
         self.assertIn("mini != parsed_mini", card)
         self.assertIn("top_detail_set_mini(top_shows_mini(TOP_DETAIL, phase, "

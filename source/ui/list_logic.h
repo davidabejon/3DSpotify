@@ -103,17 +103,20 @@ typedef struct {
 	int top;
 	int rows;
 	int lead;
+	/* Slots after the last row, which scroll with the rows: the queue's
+	 * "Adding similar songs..." */
+	int tail;
 } list_frame;
 
 static inline list_frame list_frame_full(void)
 {
-	list_frame f = { TAB_H, RESULTS_PER_PAGE, 0 };
+	list_frame f = { TAB_H, RESULTS_PER_PAGE, 0, 0 };
 	return f;
 }
 
 static inline list_frame list_frame_led(void)
 {
-	list_frame f = { TAB_H, RESULTS_PER_PAGE, 1 };
+	list_frame f = { TAB_H, RESULTS_PER_PAGE, 1, 0 };
 	return f;
 }
 
@@ -124,6 +127,36 @@ static inline ui_rect list_lead_button_rect(int scroll)
 {
 	ui_rect r = { SP_2, TAB_H + SP_1 + SP_1 - scroll,
 	              SCREEN_BOTTOM_W - 2 * SP_2, TOUCH_MIN };
+	return r;
+}
+
+/* The queue (7.16): its header under the tab bar, and 3 rows under it. */
+#define LIST_QUEUE_HEADER_H 36
+
+static inline list_frame list_queue_frame(void)
+{
+	list_frame f = { TAB_H + LIST_QUEUE_HEADER_H, 3, 0, 0 };
+	return f;
+}
+
+static inline ui_rect list_queue_header_rect(void)
+{
+	ui_rect r = { 0, TAB_H, SCREEN_BOTTOM_W, LIST_QUEUE_HEADER_H };
+	return r;
+}
+
+/* The header's back button, centred in it, and where the stylus takes it:
+ * TOUCH_MIN wide, the header's height. */
+static inline ui_rect list_queue_back_rect(void)
+{
+	ui_rect r = { SP_2, TAB_H + (LIST_QUEUE_HEADER_H - SP_6) / 2, SP_6,
+	              SP_6 };
+	return r;
+}
+
+static inline ui_rect list_queue_back_zone(void)
+{
+	ui_rect r = { 0, TAB_H, SP_2 + TOUCH_MIN, LIST_QUEUE_HEADER_H };
 	return r;
 }
 
@@ -162,7 +195,7 @@ static inline int list_text_x(ui_rect row)
 /* The furthest the list scrolls: its last row at the bottom. */
 static inline int list_max_scroll_in(list_frame f, int count)
 {
-	int slots = count + f.lead;
+	int slots = count + f.lead + f.tail;
 	return slots > f.rows ? (slots - f.rows) * LIST_PITCH : 0;
 }
 
@@ -345,6 +378,104 @@ static inline int list_drag_scroll(const list_drag *d, int y, int count)
 	return list_drag_scroll_in(list_frame_full(), d, y, count);
 }
 
+/* Drag inertia (6.9): a list let go of while moving coasts on for
+ * FLING_FRAMES, slowing evenly to rest. It tracks the stylus while it is
+ * down, gives the px to scroll each frame once it lifts, and the view
+ * stops it at either end, on a new touch and on any button. Flicking
+ * again the same way soon after adds to the speed it had, so a long list
+ * is crossed in a few flicks. */
+enum {
+	FLING_FRAMES = 16,   /* the one motion over the 8 frames of §8 */
+	FLING_MIN = 3,       /* px per frame: slower than this just stops */
+	FLING_MAX = 24,      /* one flick */
+	FLING_BOOST_MAX = 72,   /* flicks in a row */
+	FLING_CARRY = 40,    /* frames a coast's speed is remembered */
+	FLING_ONE = 256,     /* fixed point of `speed` */
+};
+
+typedef struct {
+	int last_y;
+	int speed;   /* scroll px per frame, in 1/FLING_ONE */
+	int left;    /* frames still to coast; 0 at rest */
+	int carry;   /* speed of the coast before this touch */
+	int age;     /* frames since that coast ended or was caught */
+} list_fling;
+
+static inline void list_fling_stop(list_fling *f)
+{
+	f->speed = f->left = f->carry = f->age = 0;
+}
+
+/* One more frame away from the last coast. */
+static inline void list_fling_rest(list_fling *f)
+{
+	if (f->carry && ++f->age > FLING_CARRY)
+		f->carry = 0;
+}
+
+/* A new touch at `y`: it stops a coast, remembering its speed. */
+static inline void list_fling_begin(list_fling *f, int y)
+{
+	if (f->left > 0) {
+		f->carry = f->speed;
+		f->age = 0;
+	}
+	f->speed = f->left = 0;
+	f->last_y = y;
+}
+
+/* Each further frame the stylus is down: the speed follows it, half the
+ * last frame's and half what came before, so holding still before lifting
+ * leaves none. The first movement counts whole: a quick flick lasts only a
+ * few frames. */
+static inline void list_fling_track(list_fling *f, int y)
+{
+	int moved = (f->last_y - y) * FLING_ONE;
+	f->speed = f->speed ? (f->speed + moved) / 2 : moved;
+	f->last_y = y;
+	list_fling_rest(f);
+}
+
+/* The stylus lifted at the end of a drag. */
+static inline void list_fling_release(list_fling *f)
+{
+	int min = FLING_MIN * FLING_ONE, max = FLING_MAX * FLING_ONE;
+	if (f->speed > -min && f->speed < min) {
+		list_fling_stop(f);
+		return;
+	}
+	f->speed = f->speed > max ? max : f->speed < -max ? -max : f->speed;
+	if ((f->speed > 0 && f->carry > 0) || (f->speed < 0 && f->carry < 0)) {
+		int boost = FLING_BOOST_MAX * FLING_ONE;
+		f->speed += f->carry;
+		f->speed = f->speed > boost ? boost
+		         : f->speed < -boost ? -boost : f->speed;
+	}
+	f->carry = f->age = 0;
+	f->left = FLING_FRAMES;
+}
+
+static inline bool list_fling_active(const list_fling *f)
+{
+	return f->left > 0;
+}
+
+/* The px to add to the scroll this frame; 0 at rest. */
+static inline int list_fling_step(list_fling *f)
+{
+	if (f->left <= 0)
+		return 0;
+	int step = f->speed * f->left / (FLING_FRAMES * FLING_ONE);
+	/* Never 0 while coasting: the views take that for an end. */
+	if (!step)
+		step = f->speed > 0 ? 1 : -1;
+	if (!--f->left) {
+		f->carry = f->speed;
+		f->age = 0;
+	}
+	return step;
+}
+
 /* The scroll indicator (5.11): a track against the right edge of the
  * screen, between the bars, and a thumb sized and placed in proportion to
  * the visible part of the list. */
@@ -364,7 +495,7 @@ static inline ui_rect list_scroll_thumb_in(list_frame f, int scroll,
                                            int count)
 {
 	ui_rect track = list_scroll_track_in(f);
-	int slots = count + f.lead;
+	int slots = count + f.lead + f.tail;
 	if (slots <= f.rows)
 		return track;
 	int h = track.h * f.rows / slots;
@@ -443,6 +574,20 @@ static inline ui_rect list_bubble_rect(float content_width)
 		w = SCREEN_BOTTOM_W - 2 * SP_2;
 	ui_rect r = { (SCREEN_BOTTOM_W - w) / 2,
 	              SCREEN_H - BAR_H - SP_2 - BUBBLE_H, w, BUBBLE_H };
+	return r;
+}
+
+/* An announcement (5.9): a card floating SP_2 above where the bubbles
+ * and Home's "Show more" sit (176..208), so it covers neither: 128..168,
+ * SP_4 in from the sides, narrower than a row. Its countdown takes the
+ * top right corner; the icon and the text are centred both ways. */
+#define ANNOUNCE_CARD_H 40
+
+static inline ui_rect list_announce_rect(void)
+{
+	int bottom = SCREEN_H - BAR_H - SP_2 - TOUCH_MIN - SP_2;
+	ui_rect r = { SP_4, bottom - ANNOUNCE_CARD_H,
+	              SCREEN_BOTTOM_W - 2 * SP_4, ANNOUNCE_CARD_H };
 	return r;
 }
 

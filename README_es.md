@@ -103,7 +103,7 @@ Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 | **Inicio** | Canciones que te gustan, tus descargas y tus seis playlists más recientes (**Mostrar más** lista hasta 24). |
 | **Búsqueda** | Canciones, artistas, álbumes y playlists, y tus tres últimas búsquedas. |
 | **Reproducción** | La canción actual, sus controles y el volumen. |
-| **Ajustes** | Opciones de General, Reproducción, Descargas y Cuenta. |
+| **Ajustes** | Opciones de General, Reproducción, Descargas, Cuenta y Actualizaciones. |
 
 - Toca una pestaña, o usa **L/R** (y **ZL/ZR** en New 3DS), para cambiar. La
   música sigue sonando en todas las pestañas.
@@ -117,21 +117,42 @@ Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 |---|---|---|---|---|
 | **A** | Abrir playlist | Reproducir canción / abrir resultado | Pausar / reanudar | Reproducir desde esa canción |
 | **B** | — | Volver | Volver a Búsqueda | Subir un nivel |
-| **X** | — | Detalle de la canción | Descargar canción | Detalle de la canción |
-| **Y** | Buscar | Nueva búsqueda | — | Aleatorio sí/no |
+| **X** | — | Detalle de la canción | Mostrar/ocultar la letra | Detalle de la canción |
+| **Y** | Buscar | Nueva búsqueda | Cola | Aleatorio sí/no |
+| **Botón deslizante** | Moverse | Moverse | Desplazar la letra sin sincronizar | Moverse |
 | **Cruceta** | Moverse | Arriba/abajo: moverse · izq./der.: tipo de resultado | Izq./der.: canción · arriba/abajo: volumen | Moverse |
+
+En **Búsqueda**, también puedes deslizar en horizontal sobre los resultados
+para cambiar de tipo.
 
 En la pestaña **Reproducción**, toca el título, el artista o el álbum para
 abrir su detalle, y arrastra la barra de progreso para saltar cuando la
-canción esté descargada entera. Una canción suelta va seguida de una radio
+canción esté descargada entera. Los botones a los lados de los controles
+activan el aleatorio y cambian la repetición (no, cola, canción). Toca
+«3 de 24», o pulsa **Y**, para ver la cola: reproduce cualquier canción de
+ella, o pulsa **X** dos veces para quitarla. Una canción suelta va seguida de una radio
 infinita de canciones parecidas; un álbum o una playlist reproduce su propia
 lista, en orden o aleatoria.
+
+### Letras
+
+Pulsa **X**
+en la pestaña **Reproducción** para cambiar la carátula de la pantalla superior
+por la letra. Las sincronizadas siguen la canción; las demás se desplazan con
+el botón deslizante. Vienen activadas; se apagan en **Ajustes → Reproducción →
+Letras**.
+
+> [!IMPORTANT]
+> Las letras vienen de [LRCLIB](https://lrclib.net), un tercero que no es
+> Spotify. Con el ajuste activado, la app le envía el título, el artista, el
+> álbum y la duración de cada canción que escuchas. Con él apagado, la app
+> nunca contacta con lrclib.net.
 
 ### Descargas y modo sin conexión
 
 Las canciones, álbumes y playlists (también Canciones que te gustan) se pueden
-guardar en la SD desde su detalle, o con **X** en la pestaña
-**Reproducción**. Se descargan en segundo plano, una canción cada vez. Spotify
+guardar en la SD desde su detalle, o con el icono de descarga de
+la pestaña **Reproducción**. Se descargan en segundo plano, una canción cada vez. Spotify
 limita cuántas claves de audio puede pedir una cuenta, así que una playlist
 grande tarda un rato.
 
@@ -152,9 +173,10 @@ solo reproduce lo descargado. **Reintentar conexión** (Inicio) o
 | Categoría | Opciones |
 |---|---|
 | **General** | Idioma, pestaña al abrir, barra de estado, qué hace cerrar la tapa, borrar búsquedas recientes. |
-| **Reproducción** | Estéreo o mono, calidad de streaming (96/160/320 kbps), temporizador. |
+| **Reproducción** | Estéreo o mono, calidad de streaming (96/160/320 kbps), letras, temporizador. |
 | **Descargas** | Gestor de descargas, sincronizar playlists al iniciar, calidad de descarga. |
 | **Cuenta** | Volver a conectar, emparejar otra cuenta. |
+| **Actualizaciones** | Versión instalada y última, buscar actualizaciones, novedades, comprobar al iniciar. |
 
 ## Compilar el cliente nativo
 

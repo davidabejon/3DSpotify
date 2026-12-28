@@ -10,8 +10,8 @@
  *   rule      180      1 px across, between the credits and the notice
  *   notice    188..    the trademark notice, wrapped, at most three lines
  *
- * With the status bar (`bar`, status_layout.h): the card at 24..88 and the
- * credits at 104..176 in rows of 18 px; the rule and the notice stay put.
+ * With the status bar (`bar`, status_layout.h): the card at 28..92 and the
+ * credits at 108..180 in rows of 18 px; the rule and the notice 4 px lower.
  */
 #ifndef ABOUT_LAYOUT_H
 #define ABOUT_LAYOUT_H
@@ -78,7 +78,7 @@ static inline int about_value_w(void)
 	return SCREEN_TOP_W - ABOUT_MARGIN - about_value_x();
 }
 
-/* The rule under the credits, 1 px high: at 180 either way. */
+/* The rule under the credits, 1 px high: at 180, 184 with the bar. */
 static inline ui_rect about_rule_rect(bool bar)
 {
 	int pitch = about_row_pitch(bar);

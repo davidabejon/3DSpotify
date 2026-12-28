@@ -198,8 +198,10 @@ void ui_icon_button(ui_rect r, ui_button_kind kind, ui_control_look look,
 {
 	u32 ink;
 	ui_rect body = button_body(r, kind, look, &ink);
-	ui_icon(icon, body.x + (body.w - ICON_S) / 2,
-	        body.y + (body.h - ICON_S) / 2, ink);
+	/* 16 or 24 px (5.10): centred by its own size. */
+	if (icon && icon->tex)
+		ui_icon(icon, body.x + (body.w - icon->subtex->width) / 2,
+		        body.y + (body.h - icon->subtex->height) / 2, ink);
 }
 
 void ui_button(ui_rect r, ui_button_kind kind, ui_control_look look,
@@ -423,6 +425,33 @@ void ui_bubble(ui_rect r, const C2D_Image *icon, const C2D_Text *text)
 	int x = body.x + SP_3;
 	ui_icon(icon, x, cy - ICON_S / 2, COL_TEXTO);
 	ui_text(text, x + ICON_S + SP_1, cy, TXT_CUERPO, COL_TEXTO);
+}
+
+void ui_announce(ui_rect r, const C2D_Image *icon, const C2D_Text *text,
+                 const C2D_Text *count)
+{
+	ui_rect body = ui_bevel_rect(r, COL_CLOROFILA, COL_MENTA, COL_MUSGO,
+	                             false);
+	/* Where the countdown starts: the text keeps SP_1 clear of it. */
+	int count_x = body.x + body.w - SP_3;
+	if (count) {
+		count_x = body.x + body.w - SP_2 -
+		          ui_px_ceil(ui_text_width(count, TXT_META));
+		ui_text(count, count_x,
+		        body.y + SP_1 + ui_line_height(TXT_META) / 2, TXT_META,
+		        COL_TINTA);
+	}
+	/* The icon and the text centred both ways; one long enough to reach
+	 * the countdown moves left, never past the margin. */
+	int cy = body.y + body.h / 2;
+	int w = ICON_S + SP_1 + ui_px_ceil(ui_text_width(text, TXT_CUERPO));
+	int x = body.x + (body.w - w) / 2;
+	if (x + w > count_x - SP_1)
+		x = count_x - SP_1 - w;
+	if (x < body.x + SP_3)
+		x = body.x + SP_3;
+	ui_icon(icon, x, cy - ICON_S / 2, COL_TINTA);
+	ui_text(text, x + ICON_S + SP_1, cy, TXT_CUERPO, COL_TINTA);
 }
 
 float ui_bubble_loading_content_width(const C2D_Text *text)

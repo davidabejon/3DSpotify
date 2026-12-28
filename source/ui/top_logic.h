@@ -18,6 +18,8 @@ typedef enum {
 	TOP_LOGO,
 	TOP_NOW_CARD,
 	TOP_ART_BIG,
+	/* The player's lyrics, in the big cover's place (top_lyrics.h). */
+	TOP_LYRICS,
 	/* The detail on top of the active tab, or the focused tile or result
 	 * previewed: its card (STYLES.md 7.12). */
 	TOP_DETAIL,
@@ -29,14 +31,19 @@ typedef enum {
 	TOP_DOWNLOADS,
 	/* A page of Settings: where it is and what the focused row does
 	 * (top_settings.h). */
-	TOP_SETTINGS
+	TOP_SETTINGS,
+	/* Settings' Updates page: the versions and the release's notes
+	 * (top_update.h), in the same panel. */
+	TOP_UPDATES
 } top_mode;
 
-/* Where Settings is: its root, a page or a picker, or the manager. */
+/* Where Settings is: its root, a page or a picker, the manager, or the
+ * Updates page. */
 typedef enum {
 	TOP_SETTINGS_ROOT,
 	TOP_SETTINGS_PAGE,
-	TOP_SETTINGS_MANAGER
+	TOP_SETTINGS_MANAGER,
+	TOP_SETTINGS_UPDATES
 } top_settings_level;
 
 /* Music counts as playing while loading, playing (paused too) and once
@@ -63,14 +70,30 @@ static inline top_mode top_mode_for(app_tab tab, player_phase phase,
 	return tab == TAB_PLAYER ? TOP_ART_BIG : TOP_NOW_CARD;
 }
 
+/* The queue's page (7.16) shows the "now playing" card, with its times,
+ * where the player shows the big cover. */
+static inline top_mode top_mode_in_queue(top_mode mode, bool queue_page)
+{
+	return queue_page && mode == TOP_ART_BIG ? TOP_NOW_CARD : mode;
+}
+
+/* X on the player (7.5): the lyrics take the big cover's place, and only
+ * its place. */
+static inline top_mode top_mode_with_lyrics(top_mode mode, bool lyrics)
+{
+	return lyrics && mode == TOP_ART_BIG ? TOP_LYRICS : mode;
+}
+
 /* Settings' top screen by where it is: the account on the root, the
- * manager's card with the manager, the page's panel anywhere else. */
+ * manager's card with the manager, the versions on the Updates page, the
+ * page's panel anywhere else. */
 static inline top_mode top_mode_in_settings(top_mode mode,
                                             top_settings_level level)
 {
 	if (mode != TOP_ABOUT)
 		return mode;
 	return level == TOP_SETTINGS_MANAGER ? TOP_DOWNLOADS
+	     : level == TOP_SETTINGS_UPDATES ? TOP_UPDATES
 	     : level == TOP_SETTINGS_PAGE ? TOP_SETTINGS : TOP_ABOUT;
 }
 
@@ -92,8 +115,8 @@ static inline bool top_shows_mini(top_mode mode, player_phase phase,
                                   bool page)
 {
 	return top_music_on(phase) &&
-	       ((mode == TOP_DETAIL && !page) || mode == TOP_DOWNLOADS ||
-	        mode == TOP_SETTINGS);
+	       (((mode == TOP_DETAIL || mode == TOP_UPDATES) && !page) ||
+	        mode == TOP_DOWNLOADS || mode == TOP_SETTINGS);
 }
 
 /* The spinner, centred over whatever the top screen shows, on any tab:

@@ -36,6 +36,7 @@ HOSTS = [
     "api.spotify.com",               # /v1/me: the profile picture
     "i.scdn.co",                     # cover art
     "lrclib.net",                    # synced lyrics
+    "api.github.com",                # the latest release (update3ds)
     "audio-ak-spotify-com.akamaized.net",
     "audio-fa.scdn.co",
 ]
@@ -57,6 +58,7 @@ ALWAYS = [
     "Starfield Root Certificate Authority - G2",
     "Amazon Root CA 1",
     "Baltimore CyberTrust Root",
+    "USERTrust RSA Certification Authority",  # GitHub's RSA chain
 ]
 
 

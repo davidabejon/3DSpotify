@@ -49,6 +49,7 @@ void tile_grid_reset_input(tile_grid *g)
 	g->press_index = -1;
 	g->touch.target = -1;
 	g->drag.down = g->drag.dragging = false;
+	list_fling_stop(&g->fling);
 	g->edge_frames = 0;
 }
 
@@ -84,6 +85,7 @@ void tile_grid_set(tile_grid *g, const sp_playlist_ref *items, int count,
 
 void tile_grid_focus(tile_grid *g, int index)
 {
+	list_fling_stop(&g->fling);
 	g->selected = list_clamp(index, g->count);
 	g->scroll = grid_align(&g->geom, g->scroll, g->selected, g->count) *
 	            GRID_PITCH;
@@ -219,20 +221,49 @@ void tile_grid_release(tile_grid *g)
 		press_end(&g->press);
 }
 
+/* One frame of inertia, up to either end. */
+static void coast(tile_grid *g)
+{
+	if (!list_fling_active(&g->fling)) {
+		list_fling_rest(&g->fling);
+		return;
+	}
+	int scroll = g->scroll + list_fling_step(&g->fling);
+	int max = grid_max_scroll(&g->geom, g->count);
+	scroll = scroll < 0 ? 0 : scroll > max ? max : scroll;
+	if (scroll == g->scroll) {
+		list_fling_stop(&g->fling);
+		return;
+	}
+	g->scroll = scroll;
+	follow_window(g);
+}
+
 tile_grid_touch tile_grid_update_touch(tile_grid *g, u32 down, u32 held,
                                        u32 up)
 {
+	/* As the list (6.9): a touch catches a coasting grid and nothing
+	 * else, a button stops it. */
+	bool caught = (down & KEY_TOUCH) && list_fling_active(&g->fling);
+	if (down & ~(u32)KEY_TOUCH)
+		list_fling_stop(&g->fling);
+	if (!((held | up) & KEY_TOUCH))
+		coast(g);
 	if (up & KEY_TOUCH) {
 		bool was_drag = g->drag.dragging;
 		g->drag.down = false;
 		if (was_drag) {
 			g->drag.dragging = false;
+			list_fling_release(&g->fling);
 			return TILE_GRID_BUSY;
 		}
 	} else if (held & KEY_TOUCH) {
 		touchPosition pos;
 		hidTouchRead(&pos);
+		if (!(down & KEY_TOUCH))
+			list_fling_track(&g->fling, pos.py);
 		if (down & KEY_TOUCH) {
+			list_fling_begin(&g->fling, pos.py);
 			if (grid_area_contains(&g->geom, pos.px, pos.py) &&
 			    !tabbar_touching())
 				list_drag_begin(&g->drag, pos.py, g->scroll);
@@ -255,7 +286,7 @@ tile_grid_touch tile_grid_update_touch(tile_grid *g, u32 down, u32 held,
 	}
 
 	int hit = -1;
-	if (held & KEY_TOUCH) {
+	if ((held & KEY_TOUCH) && !caught) {
 		touchPosition pos;
 		hidTouchRead(&pos);
 		hit = grid_hit(&g->geom, g->count, pos.px, pos.py, g->scroll);

@@ -46,7 +46,7 @@ APP_DESCRIPTION = "Native Spotify client for Nintendo 3DS"
 APP_PUBLISHER = "David Abejon"
 # The .cia's title version, as installers show it (FBI: "1.3.1 (v1073)").
 # Bump it with every release; the .cia says 0.0.0 otherwise.
-APP_VERSION = (1, 3, 1)
+APP_VERSION = (1, 4, 0)
 # The Home Menu plays at most ~3 s of banner audio; a longer clip makes the
 # banner too large and can hang the menu.
 BANNER_AUDIO_SECONDS = 2.9
@@ -264,6 +264,12 @@ def title_version() -> int:
     return (major << 10) | (minor << 4) | micro
 
 
+def app_version_string() -> str:
+    """APP_VERSION as the app shows it and releases are tagged, without the
+    "v": "1.3.1"."""
+    return ".".join(str(part) for part in APP_VERSION)
+
+
 # Signature type -> bytes up to the signed body: type, signature, padding.
 CIA_SIGNATURE_SIZE = {0x10003: 0x240, 0x10004: 0x140, 0x10005: 0x80}
 TICKET_VERSION_OFFSET = 0xA6
@@ -373,6 +379,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%H:%M:%S")
     flags = ["-std=gnu11", "-D__3DS__", f'-DBUILD_STAMP="{stamp}"',
+             # The installed version, which the update check compares with
+             # the latest release's tag (update_logic.h).
+             f'-DAPP_VERSION_STR="{app_version_string()}"',
              "-O0" if args.debug else "-O2", "-g", "-mword-relocations",
              "-ffunction-sections", "-fdata-sections", *defines,
              # Debug-only diagnostics, such as the search trace.
