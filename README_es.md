@@ -203,6 +203,10 @@ python -m unittest discover -s tests
 La prueba C de codificación, cola y cancelación se ejecuta si hay un compilador
 C nativo disponible; en caso contrario, unittest la marca como omitida.
 
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) ejecuta estas pruebas y las
+de TLS (`tests/tls3ds_test.c`) en Linux y compila el `.3dsx`, en cada pull
+request a `main`.
+
 El artefacto queda en
 `source\dist\3ds\3DSpotify\3DSpotify.3dsx`. Cópialo a
 `SD:/3ds/3DSpotify/` y ejecútalo desde Homebrew Launcher, o envíalo desde el

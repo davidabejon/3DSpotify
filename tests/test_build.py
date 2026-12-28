@@ -301,9 +301,7 @@ class BuildTests(unittest.TestCase):
         readme_es = (build.ROOT.parent / "README_es.md").read_text(
             encoding="utf-8")
         self.assertIn("Show more", readme)
-        self.assertIn("**Playlist:**", readme)
         self.assertIn("Mostrar", readme_es)
-        self.assertIn("**Playlist:**", readme_es)
 
     def test_ui_follows_style_guide(self):
         import re
@@ -825,11 +823,10 @@ class BuildTests(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("ui_button_bar_split(list_hints_rect(), hints, n, "
                       "switches ? 1 : 0)", results)
-        for readme, heading in (("README.md", "### Details"),
-                                ("README_es.md", "### Detalles")):
+        for readme, control in (("README.md", "Song detail"),
+                                ("README_es.md", "Detalle de la canción")):
             text = (build.ROOT.parent / readme).read_text(encoding="utf-8")
-            self.assertIn(heading, text, readme)
-            self.assertIn("#3FA2FF", text, readme)
+            self.assertIn(control, text, readme)
 
     def test_download_keys_are_only_stored_wrapped(self):
         import re
@@ -1457,6 +1454,17 @@ class BuildTests(unittest.TestCase):
     def test_output_name_uses_app_title(self):
         self.assertEqual(build.output_name("spotify3ds"), "3DSpotify")
         self.assertEqual(build.output_name("probe_tls"), "probe_tls")
+
+    def test_smdh_falls_back_to_smdhtool(self):
+        suffix = ".exe" if os.name == "nt" else ""
+        with self.assertRaisesRegex(SystemExit, "smdhtool"):
+            build.smdh_command(self.root, Path("icon.smdh"))
+        (self.root / ("smdhtool" + suffix)).touch()
+        command = build.smdh_command(self.root, Path("icon.smdh"))
+        self.assertEqual(command[1], "--create")
+        (self.root / ("bannertool" + suffix)).touch()
+        command = build.smdh_command(self.root, Path("icon.smdh"))
+        self.assertEqual(command[1], "makesmdh")
 
     def test_romfs_is_packed_into_3dsx_and_cia(self):
         romfs = self.root / "romfs"

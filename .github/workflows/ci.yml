@@ -1,0 +1,53 @@
+# Ejecuta los tests en Linux y compila la app.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # En Linux hay compilador de host: el test de C no se omite.
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+      # Solo necesita las cabeceras de mbedTLS, con la versión y el hash que
+      # fija source/build.py.
+      - name: Tests de TLS
+        run: |
+          python -c 'import sys; sys.path.insert(0, "source"); import build; build.mbedtls_tree(True)'
+          cc -std=gnu11 -Wall -Wextra -Werror \
+            -I tests/tls3ds_stubs -I source/platform3ds \
+            -I source/deps/mbedtls-*/include \
+            tests/tls3ds_test.c -o "$RUNNER_TEMP/tls3ds_test"
+          "$RUNNER_TEMP/tls3ds_test"
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # La imagen trae Python 3.11, y build.py pide 3.12 para extraer mbedTLS:
+      # se descarga fuera y dentro solo se compila.
+      - name: Descargar mbedTLS
+        run: python -c 'import sys; sys.path.insert(0, "source"); import build; build.mbedtls_tree(True)'
+      - name: Compilar
+        run: >
+          docker run --rm -v "$PWD:/src" -w /src
+          devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+          python3 source/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3DSpotify
+          path: source/dist/3ds/3DSpotify/3DSpotify.3dsx
+          if-no-files-found: error
