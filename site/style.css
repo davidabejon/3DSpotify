@@ -10,7 +10,7 @@
 	/* Fondo y superficies (§2.1) */
 	--fondo-sup: #1A7049;
 	--fondo-inf: #136040;
-	--capa: #0F4B30;
+	--capa: #0C3F28;
 	--capa-alta: #17603E;
 	--capa-luz: #237A52;
 	--sombra: #08301E;
@@ -25,7 +25,7 @@
 	/* Texto (§2.3) */
 	--texto: #FFFFFF;
 	--texto-2: #C4EED6;
-	--texto-off: #8ABCA0;
+	--texto-off: #92C3A8;
 
 	/* Estado (§2.4) */
 	--coral: #FF7A66;

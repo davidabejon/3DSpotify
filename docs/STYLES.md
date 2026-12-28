@@ -26,7 +26,7 @@ Todos los colores son opacos (alfa 255).
 |----------------|-----------|------------------------------------------------------------|
 | `fondo_sup`    | `#1A7049` | Parte superior del degradado de fondo.                     |
 | `fondo_inf`    | `#136040` | Parte inferior del degradado de fondo.                     |
-| `capa`         | `#0F4B30` | Superficies: filas, paneles, pestañas, barra de botones.   |
+| `capa`         | `#0C3F28` | Superficies: filas, paneles, pestañas, barra de botones.   |
 | `capa_alta`    | `#17603E` | Relleno de botón secundario, pista de las barras.          |
 | `capa_luz`     | `#237A52` | Banda superior del relieve de `capa_alta`.                 |
 | `sombra`       | `#08301E` | Sombra dura, banda inferior del relieve neutro.            |
@@ -47,7 +47,7 @@ Todos los colores son opacos (alfa 255).
 |----------------|-----------|---------------------------------------------|
 | `texto`        | `#FFFFFF` | Texto principal.                            |
 | `texto_2`      | `#C4EED6` | Artista, álbum, metadatos, ayudas.          |
-| `texto_off`    | `#8ABCA0` | Deshabilitado. Solo sobre `capa`.           |
+| `texto_off`    | `#92C3A8` | Deshabilitado. Solo sobre `capa`.           |
 
 ### 2.4 Estado
 
@@ -81,6 +81,10 @@ Todos los colores son opacos (alfa 255).
 
 El mando del interruptor apagado (§5.21) es un cuadrado `texto_2` sin texto sobre la pista
 `sombra`; no es una combinación de texto.
+
+Las superficies se separan del fondo por luminosidad además de por el contorno: `capa` contra
+`fondo_inf` es 1.58:1 y `capa_alta` contra `capa` también; `texto_off` sobre `capa`, 6:1.
+Comprobar en consola real con el brillo bajo antes de tocar estos valores.
 
 Todas las combinaciones de la tabla tienen un contraste ≥ 4.5:1, también en estado pulsado
 (`musgo`, `capa` y `coral_osc` con su texto). Cualquier otra combinación está prohibida.
@@ -2003,7 +2007,7 @@ a la página Descargas con el foco en «Gestor de descargas».
 /* Fondo y superficies */
 #define COL_FONDO_SUP  THEME_RGB(0x1A, 0x70, 0x49)
 #define COL_FONDO_INF  THEME_RGB(0x13, 0x60, 0x40)
-#define COL_CAPA       THEME_RGB(0x0F, 0x4B, 0x30)
+#define COL_CAPA       THEME_RGB(0x0C, 0x3F, 0x28)
 #define COL_CAPA_ALTA  THEME_RGB(0x17, 0x60, 0x3E)
 #define COL_CAPA_LUZ   THEME_RGB(0x23, 0x7A, 0x52)
 #define COL_SOMBRA     THEME_RGB(0x08, 0x30, 0x1E)
@@ -2018,7 +2022,7 @@ a la página Descargas con el foco en «Gestor de descargas».
 /* Texto */
 #define COL_TEXTO      THEME_RGB(0xFF, 0xFF, 0xFF)
 #define COL_TEXTO_2    THEME_RGB(0xC4, 0xEE, 0xD6)
-#define COL_TEXTO_OFF  THEME_RGB(0x8A, 0xBC, 0xA0)
+#define COL_TEXTO_OFF  THEME_RGB(0x92, 0xC3, 0xA8)
 
 /* Estado */
 #define COL_CORAL      THEME_RGB(0xFF, 0x7A, 0x66)

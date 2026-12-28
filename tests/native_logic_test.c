@@ -2924,6 +2924,12 @@ static void test_theme_contrast(void)
 	for (size_t i = 0; i < COUNT(on_capa); i++)
 		assert(contrast(on_capa[i], COL_CAPA) >= 4.5);
 
+	/* Resting rows stand off the background without their outline alone
+	 * (2.1), and disabled text has room over the minimum. */
+	assert(contrast(COL_CAPA, COL_FONDO_INF) >= 1.5);
+	assert(contrast(COL_CAPA_ALTA, COL_CAPA) >= 1.5);
+	assert(contrast(COL_TEXTO_OFF, COL_CAPA) >= 5.5);
+
 	assert(contrast(COL_TEXTO, COL_CAPA_ALTA) >= 4.5);
 	assert(contrast(COL_TEXTO_2, COL_CAPA_ALTA) >= 4.5);
 
