@@ -1307,6 +1307,13 @@ class BuildTests(unittest.TestCase):
                    app.index("static void player_toggle(")]
         self.assertIn("player.phase == PLAYER_PHASE_FINISHED", pump)
         self.assertNotIn("PLAYER_PHASE_FAILED", pump)
+        # Repeating one track starts it over from memory: nothing is
+        # released, so no key nor download is asked for again.
+        rewind = app[app.index("static void player_rewind(void)"):
+                     app.index("static pump_step pump_end(")]
+        self.assertIn("s->source_pos = SPOTIFY_OGG_HEADER;", rewind)
+        self.assertNotIn("player_release", rewind)
+        self.assertNotIn("download_reap", rewind)
         cleanup = app[app.index("static void player_release(void)"):
                       app.index("static void player_fail(")]
         # The download is stopped (or abandoned) before the decoder and the

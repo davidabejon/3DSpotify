@@ -1188,7 +1188,8 @@ Error:
     apagado. Se guarda. Encendido, el icono del bucle; repitiendo la canción, el bucle con un
     «1».
   - Repetir la canción: al terminar vuelve a empezar; anterior y siguiente siguen cambiando
-    de pista.
+    de pista. Empieza desde lo que ya está en memoria, sin pantalla de carga ni nada pedido a
+    la red.
   - Repetir la cola: al terminar la última sigue la primera, y anterior y siguiente dan la
     vuelta. Mientras aún pueden llegar pistas al final (una radio, o una playlist con páginas
     por cargar, con conexión y sitio en la cola) no da la vuelta.

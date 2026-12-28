@@ -1240,8 +1240,41 @@ typedef enum {
 	PUMP_END      /* finished or failed: player.phase says which */
 } pump_step;
 
+/* Repeating the track: it is all here already, so it starts over from
+ * memory, with no key nor download to ask for again. The decoder is closed
+ * and pump_once opens a new one at the file's start. */
+static void player_rewind(void)
+{
+	player_stream *s = &player.s;
+	stb_vorbis_close(s->decoder);
+	s->decoder = NULL;
+	s->decoder_open = false;
+	ndspChnWaveBufClear(0);
+	for (int i = 0; i < PLAYER_WAVE_BUFFERS; i++) {
+		s->waves[i].status = NDSP_WBUF_DONE;
+		s->wave_submitted[i] = false;
+	}
+	s->decoded = NULL;
+	s->decoded_samples = s->decoded_offset = 0;
+	s->input_len = 0;
+	s->pcm_frames = 0;
+	s->eof = false;
+	s->final_wave_submitted = false;
+	s->source_pos = SPOTIFY_OGG_HEADER;
+	s->total_audio_frames = 0;
+	s->completed_audio_frames = 0;
+	s->displayed_played_frames = 0;
+	s->seek_sync = false;
+}
+
 static pump_step pump_end(bool success, const char *error)
 {
+	/* A sleep timer due at this track's end lets it finish instead. */
+	if (success && repeat_mode == QUEUE_REPEAT_TRACK && !sleep_halt &&
+	    !sleep_due && sleep_option != SETTINGS_SLEEP_TRACK) {
+		player_rewind();
+		return PUMP_AGAIN;
+	}
 	if (success) {
 		player_release();
 		player.phase = PLAYER_PHASE_FINISHED;
