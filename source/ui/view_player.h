@@ -94,7 +94,9 @@ typedef enum {
 	PLAYER_ACTION_VOLUME_SET,
 	/* X, or the download icon by the links: keep the track that plays on
 	 * the SD card. */
-	PLAYER_ACTION_DOWNLOAD
+	PLAYER_ACTION_DOWNLOAD,
+	/* X: the lyrics on the top screen. */
+	PLAYER_ACTION_LYRICS
 } player_action;
 
 bool view_player_init(void);

@@ -912,6 +912,7 @@ Duración:
 
 - Arriba/abajo actualiza la barra de volumen en el mismo frame.
 - En el reproductor, el glifo ▲▼ de la barra de botones se invierte (§6.5).
+- En el reproductor solo la cruceta: el botón deslizante desplaza la letra (§7.5).
 
 ### 6.8 Reproducir / pausa
 
@@ -1196,11 +1197,28 @@ Error:
     por cargar, con conexión y sitio en la cola) no da la vuelta.
   - «Me gusta» no está en el reproductor: no hay un servicio confirmado para guardar y quitar
     una canción de la biblioteca.
+- Letras: con el ajuste de §7.8 activado, X las muestra en la superior en lugar de la
+  carátula grande, y vuelve a ocultarlas; la inferior no cambia. Solo ahí: un detalle
+  abierto, la cola y las demás pestañas enseñan lo de siempre. La elección dura hasta que
+  se cierra la app: una pista sin letra enseña su carátula y la siguiente, su letra.
+  - Columna de x 16 a 384, de y 12 (28 con la barra de estado) a 228, texto `t_cuerpo`
+    centrado. Los versos se parten por palabras y ninguno se recorta ni se enseña a medias
+    (`lyrics_layout.h`).
+  - Sincronizadas: el verso que suena en `texto`, centrado en la altura; los demás en
+    `texto_2`, y avanzan con la canción. Se redibuja solo al cambiar de verso (§9).
+  - Sin sincronizar: en `texto`, desde arriba; el botón deslizante las desplaza un verso
+    (mantenido, sigue), con el indicador de §5.11 si no caben. La cruceta sigue siendo el
+    volumen; el botón deslizante no lo cambia en esta pestaña.
+  - La búsqueda es una por pista, en segundo plano y por debajo del decodificador, nunca
+    mientras se prepara una pista; un fallo o una pista sin letra no se reintentan mientras
+    siga puesta. X mientras se busca dice «Buscando la letra...» y la enseña al llegar (otra
+    X lo anula). Sin nada que enseñar, X solo saca una burbuja (§5.9): ajuste apagado, sin
+    conexión, sin letra o fallo.
 - El icono de descarga dice dónde está la pista: flecha (no descargada, o falló), reloj (en
   cola), su porcentaje en `t_meta` (descargándose, tomado con el reloj: una vez por segundo)
   o check en `lima` (en la SD). El icono es estático (§9). Tocarlo
-  con flecha, o pulsar X, la descarga; una burbuja (§5.9) dice lo que pasó. La barra añade
-  `[X] Descargar` mientras la flecha se ve. Borrar una descarga no se hace aquí: se hace en
+  con flecha la descarga (no tiene botón físico); una burbuja (§5.9) dice lo que pasó. La
+  barra añade `[X] Letra` mientras hay una canción puesta. Borrar una descarga no se hace aquí: se hace en
   el detalle de canción (§7.10).
 - Los iconos de los tres controles son del juego de 24 px (§5.10).
 - Anterior y siguiente se deshabilitan (§6.1) en los extremos de la cola, salvo si la cola
@@ -1309,7 +1327,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 ```
  Raíz (categorías)
  ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Barra de estado ◐ · Al cerrar la tapa ▸ · Borrar búsquedas
- ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Temporizador ▸
+ ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Letras ◐ · Temporizador ▸
  ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐ · Calidad ▸
  ├── Cuenta ............. Volver a conectar · Emparejar otra cuenta
  └── Actualizaciones .... Buscar actualizaciones · Novedades · Comprobar al iniciar ◐
@@ -1344,7 +1362,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   | Categoría | Resumen |
   |-----------|---------|
   | General | lo que contiene: «Idioma, inicio, barra, tapa y búsquedas» |
-  | Reproducción | lo que contiene: «Sonido, calidad y temporizador» |
+  | Reproducción | lo que contiene: «Sonido, calidad, letras y reloj» |
   | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
   | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
   | Actualizaciones | «v1.3.1, al día», «v1.4.0 disponible», «Buscando actualizaciones...»; sin respuesta, la versión instalada («v1.3.1») |
@@ -1373,8 +1391,12 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       Si hay alguna, pide una segunda A («Pulsa A otra vez para borrarlas»); al acabar, la
       burbuja «Búsquedas recientes borradas». Sin ninguna, la burbuja lo dice y no pide
       nada.
-  - Reproducción: Salida de sonido, Calidad del streaming y Temporizador de apagado
-    (elecciones).
+  - Reproducción: Salida de sonido y Calidad del streaming (elecciones), Letras
+    (interruptor) y Temporizador de apagado (elección).
+    - Letras: apagado por defecto y guardado en la configuración (`lyrics`). Encendido,
+      cada pista que suena se busca en lrclib.net (§7.5), un tercero que no es Spotify: se
+      le envían título, artista, álbum y duración, y la descripción de la fila lo dice.
+      Apagado, la app no contacta nunca con él. Ambos README lo cuentan.
     - Salida de sonido: estéreo o mono. En mono el DSP mezcla los dos canales en cada
       altavoz; si no suena nada, se aplica al empezar la siguiente canción.
     - Calidad del streaming: Baja (96 kbps), Normal (160, por defecto) o Alta (320). Se

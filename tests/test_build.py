@@ -1006,10 +1006,11 @@ class BuildTests(unittest.TestCase):
         # the detail alike.
         self.assertIn("downloads_add_track_keyed(",
                       body(app, "static str_id download_track("))
-        # The player's X shows its press before it acts (6.5).
+        # X is the lyrics'; the player downloads with its icon, which shows
+        # its press before it acts (6.5).
         update = body(player, "player_action view_player_update(")
-        self.assertIn("queue(PLAYER_ACTION_DOWNLOAD, &press_glyph[GLYPH_X]);",
-                      update)
+        self.assertIn("return PLAYER_ACTION_LYRICS;", update)
+        self.assertIn("queue(PLAYER_ACTION_DOWNLOAD, press);", player)
         # The share is read with the clock, not every frame (9).
         self.assertIn("DL_SAMPLE_FRAMES", view)
 
@@ -1271,6 +1272,20 @@ class BuildTests(unittest.TestCase):
         self.assertIn('"search_results.c"', native)
         self.assertIn('"json3ds.c"', native)
 
+    def test_lyrics_are_opt_in_and_said_to_go_to_a_third_party(self):
+        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        # Off unless the config says so, and off nothing is looked up.
+        self.assertIn('lyrics_setting = cfg_get("lyrics"', app)
+        self.assertIn("lyrics_setting && top_music_on(player.phase)", app)
+        feed = (build.ROOT / "ui" / "lyrics_feed.c").read_text(
+            encoding="utf-8")
+        # The document is a global, and the lookup stays below the decoder.
+        self.assertIn("static lyrics_doc doc;", feed)
+        self.assertIn("background_priority()", feed)
+        for name in ("README.md", "README_es.md"):
+            readme = (build.ROOT.parent / name).read_text(encoding="utf-8")
+            self.assertIn("lrclib.net", readme)
+
     def test_queue_page_removal_and_growth_stay_safe(self):
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")
         remove = app[app.index("static void queue_remove("):
@@ -1353,7 +1368,7 @@ class BuildTests(unittest.TestCase):
         self.assertLess(loop.index("player_pump();"),
                         loop.index("switch (active_tab)"))
         # Pause holds the clock; the keyboard holds the track.
-        elapsed = app[app.index("static unsigned player_elapsed("):
+        elapsed = app[app.index("static uint32_t player_position_ms("):
                       app.index("static player_info player_snapshot(")]
         self.assertIn("if (!player.paused && !player.held)", elapsed)
         self.assertIn("s->displayed_played_frames = played_frames", elapsed)
