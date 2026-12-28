@@ -120,6 +120,8 @@ language on any screen.
 | **Y** | Search | New search | — | Shuffle on/off |
 | **D-pad** | Move | Up/down: move · left/right: result type | Left/right: track · up/down: volume | Move |
 
+On **Search**, you can also swipe sideways on the results to change the type.
+
 On the **Playing** tab, tap the title, artist or album to open its detail, and
 drag the progress bar to seek once the track is fully loaded. A single song is
 followed by an endless radio of similar songs; an album or playlist plays its

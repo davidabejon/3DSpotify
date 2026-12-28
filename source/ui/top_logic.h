@@ -1,6 +1,6 @@
 /* What the top screen shows with the tabs (STYLES.md 7.4, 7.5, 7.8,
- * 7.12): the logo while no music plays, else the "now playing" card, or
- * the big cover on the Playing tab; on Settings' root, always the account
+ * 7.12): the logo while no music plays, else the "now playing" card (the
+ * Playing tab too); on Settings' root, always the account
  * and the credits, and on its pages what the focused row does; the card
  * of a detail, or of a preview, over any of them; and on Search's results,
  * the strip of kinds above that card; with music on and the top screen
@@ -91,8 +91,8 @@ static inline bool top_shows_strip(app_tab tab, bool detail_open,
 }
 
 /* The mini player (STYLES.md 5.18): with music on, over a detail's card or
- * a preview, the downloads manager and Settings' pages. The card and the
- * big cover already show the track; the logo means nothing plays;
+ * a preview, the downloads manager and Settings' pages. The card already
+ * shows the track; the logo means nothing plays;
  * Settings' account and credits leave no corner free; an artist's whole
  * biography (`page`) is a page of text to read, left alone. */
 static inline bool top_shows_mini(top_mode mode, player_phase phase,

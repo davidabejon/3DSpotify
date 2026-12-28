@@ -121,6 +121,9 @@ Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 | **Y** | Buscar | Nueva búsqueda | — | Aleatorio sí/no |
 | **Cruceta** | Moverse | Arriba/abajo: moverse · izq./der.: tipo de resultado | Izq./der.: canción · arriba/abajo: volumen | Moverse |
 
+En **Búsqueda**, también puedes deslizar en horizontal sobre los resultados
+para cambiar de tipo.
+
 En la pestaña **Reproducción**, toca el título, el artista o el álbum para
 abrir su detalle, y arrastra la barra de progreso para saltar cuando la
 canción esté descargada entera. Una canción suelta va seguida de una radio

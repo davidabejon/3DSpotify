@@ -1674,16 +1674,16 @@ static player_info player_snapshot(void)
 /* Renders a GPU frame only when something changed, else just waits for
  * VBlank: rendering shares the main thread with the Vorbis decoder. While a
  * track plays, the clock changes once a second: the Playing tab's bottom
- * screen and the top screen's "now playing" card on the other tabs show
- * it, so that is one GPU frame per second on any tab (the big cover on the
- * Playing tab has no clock). With nothing playing, the top screen's logo
- * costs no frame at all (STYLES.md 9).
+ * screen and the top screen's "now playing" card show it, so that is one
+ * GPU frame per second on any tab; a title too wide for the card rolls and
+ * costs one per pixel it moves. With nothing playing, the top screen's
+ * logo costs no frame at all (STYLES.md 9).
  *
  * Both screens are drawn together. Until the F0 spike confirms on hardware
  * that a target left out of a frame keeps its last image, skipping one is
  * not worth the risk; the top screen costs a few rectangles and quads.
  *
- * With the tabs, top.h draws the top screen (logo, card or big cover, and
+ * With the tabs, top.h draws the top screen (logo or card, and
  * the search bubble), the active tab's view draws the bottom one and the
  * tab bar goes over it; the artwork's own changes only count while the
  * cover is on screen, and switching tabs always repaints. Before the
