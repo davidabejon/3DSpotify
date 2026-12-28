@@ -1505,7 +1505,9 @@ class BuildTests(unittest.TestCase):
                      "player_format_time(", "marquee_roll(",
                      "player_sample_download(", "STR_PLAYER_FINISHED_TITLE",
                      "STR_UNTITLED", "STR_UNKNOWN_ARTIST",
-                     "artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF)"):
+                     "artwork_draw_in(art, now_art_rect(bar), ART_SHADOW_OFF)",
+                     "artwork_draw_in(art, now_big_art_rect(bar), "
+                     "ART_SHADOW_OFF)"):
             self.assertIn(call, top)
         for copy in ("static float measure(", "%u:%02u", ">= 60"):
             self.assertNotIn(copy, top)
@@ -1514,6 +1516,8 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("static float measure(", player)
         artwork = (ui_dir / "artwork.c").read_text(encoding="utf-8")
         self.assertIn("ui_art_or(box,", artwork)
+        theme = (ui_dir / "theme.h").read_text(encoding="utf-8")
+        self.assertIn("ART_BIG = 216", theme)
 
     def test_mini_player_on_the_top_screen(self):
         import re

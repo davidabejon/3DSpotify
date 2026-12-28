@@ -1,7 +1,7 @@
 /* Layout of the top screen while music plays (docs/STYLES.md 7.5): the
- * "now playing" card, the same on Home, Search and Playing. Pure C with no
- * 3DS headers, tested in tests/native_logic_test.c. Whole pixels
- * throughout.
+ * "now playing" card on Home, Search and Settings, the big cover on the
+ * Playing tab. Pure C with no 3DS headers, tested in
+ * tests/native_logic_test.c. Whole pixels throughout.
  *
  * Top screen, 400 x 240, card (system font, line heights 23/15/14):
  *   cover     12..172 x 12..172, its hard shadow to 175
@@ -11,10 +11,12 @@
  *   times     188..202   elapsed on the left, duration on the right
  *   progress  205..213   full width inside e3, its handle 202..216
  *
+ * Big cover: 216 x 216 at (92, 12), e3 above and below.
+ *
  * With the status bar (`bar`, status_layout.h, STYLES.md 5.22) the card
  * moves down 12 px (cover 24..184, times 200..214, progress 217..225, its
- * handle 214..228). The detail card and the mini player are the same
- * either way.
+ * handle 214..228) and the big cover is 200 x 200 at (100, 28). The
+ * detail card and the mini player are the same either way.
  *
  * Mini player (STYLES.md 5.18), 200 x 40, in the bottom right corner
  * while the top screen shows something else, its corner on what it sits
@@ -175,6 +177,15 @@ static inline ui_rect now_progress_rect(bool bar, int meta_h)
 	return r;
 }
 
+/* Centred on the screen; under the status bar, e2 below it and e3 above
+ * the screen's bottom. */
+static inline ui_rect now_big_art_rect(bool bar)
+{
+	int size = top_art_big(bar);
+	int y = bar ? STATUS_H + SP_2 : (SCREEN_H - size) / 2;
+	ui_rect r = { (SCREEN_TOP_W - size) / 2, y, size, size };
+	return r;
+}
 
 /* The mini player (STYLES.md 5.18): the track that plays, in the bottom
  * right corner, while the top screen shows something else. Its cover is a

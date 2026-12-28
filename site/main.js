@@ -1124,7 +1124,7 @@
 		});
 	}
 
-	/* Lo que suena: la ficha en «Inicio», «Búsqueda» y «Reproducción» (§7.5). */
+	/* Lo que suena: la ficha en «Inicio», «Búsqueda» y «Ajustes» (§7.5). */
 	function nowTop() {
 		var id = nowId();
 		if (id == null) return '<img class="m-abs m-logo" src="assets/logo.png" alt="">';
@@ -1138,6 +1138,13 @@
 			"</div>" + progressBar(id, "m-progreso-sup", "top:" + u(188 + off));
 	}
 
+	function bigCover() {
+		var id = nowId();
+		if (id == null) return '<img class="m-abs m-logo" src="assets/logo.png" alt="">';
+		return st.bar
+			? cover(songCover(id), "m-cover--grande", at(100, 28, 200, 200))
+			: cover(songCover(id), "m-cover--grande", at(92, 12, 216, 216));
+	}
 
 	/* ---------------- Inicio (§7.7) ---------------- */
 
@@ -1332,7 +1339,7 @@
 		if (id == null) {
 			return {
 				html: '<span class="m-abs m-mensaje m-cuerpo">' + T("m_nothing_playing") + "</span>" + hintBar([["B", T("m_back")]]),
-				top: nowTop(),
+				top: bigCover(),
 				key: function (k) { if (k === "b") { st.tab = "search"; return true; } return false; }
 			};
 		}
@@ -1371,7 +1378,7 @@
 		hints.push(["B", T("m_back")]);
 		return {
 			html: html + hintBar(hints),
-			top: nowTop(),
+			top: bigCover(),
 			key: function (k) {
 				if (k === "a") { togglePlay(); return true; }
 				if (k === "left") { skipTo(st.qi - 1); return true; }

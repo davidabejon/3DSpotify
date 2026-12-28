@@ -4143,6 +4143,15 @@ static void test_now_layout(void)
 		assert(handle.y >= times_top + meta_h);
 		assert(on_top_screen(handle, SP_3) && on_top_screen(bar, SP_3));
 	}
+
+	/* The big cover: centred, e3 above and below. */
+	ui_rect big = now_big_art_rect(false);
+	assert(big.w == ART_BIG && big.h == ART_BIG);
+	assert(big.x == 92 && big.y == SP_3);
+	assert(big.x * 2 + big.w == SCREEN_TOP_W);
+	assert(big.y + big.h == SCREEN_H - SP_3);
+	ui_rect big_shadow = ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF);
+	assert(on_top_screen(big_shadow, 0));
 }
 
 /* The lowest pixel of a detail card's text block whose cover's top is
@@ -4394,6 +4403,8 @@ static void test_top_mode(void)
 				assert(mode == TOP_ABOUT);
 			else if (!music)
 				assert(mode == TOP_LOGO);
+			else if (tab == TAB_PLAYER)
+				assert(mode == TOP_ART_BIG);
 			else
 				assert(mode == TOP_NOW_CARD);
 		}
@@ -4403,7 +4414,7 @@ static void test_top_mode(void)
 	 * the track, or nothing plays, on Settings' account, or over an
 	 * artist's whole biography. */
 	static const top_mode modes[] = {
-		TOP_LOGO, TOP_NOW_CARD, TOP_DETAIL, TOP_ABOUT,
+		TOP_LOGO, TOP_NOW_CARD, TOP_ART_BIG, TOP_DETAIL, TOP_ABOUT,
 		TOP_DOWNLOADS, TOP_SETTINGS, TOP_UPDATES
 	};
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
@@ -4999,7 +5010,7 @@ static void test_status_layout(void)
 
 	/* Hidden: exactly as before. */
 	assert(top_card_y(false) == 12 && top_panel_y(false) == 16);
-	assert(top_panel_pad_bottom(false) == 16);
+	assert(top_panel_pad_bottom(false) == 16 && top_art_big(false) == 216);
 	assert(about_row_pitch(false) == ABOUT_ROW_PITCH);
 	ui_rect art = now_art_rect(false);
 	assert(art.x == 12 && art.y == 12 && art.w == 160 && art.h == 160);
@@ -5008,6 +5019,8 @@ static void test_status_layout(void)
 	assert(now_times_cy(false, meta_h) == 195);
 	ui_rect prog = now_progress_rect(false, meta_h);
 	assert(prog.y == 205 && prog.y + prog.h == 213);
+	ui_rect big = now_big_art_rect(false);
+	assert(big.x == 92 && big.y == 12 && big.w == 216 && big.h == 216);
 	ui_rect card = about_card_rect(false);
 	assert(card.y == 16 && card.y + card.h == 80);
 	assert(about_row_cy(false, 0) - ABOUT_ROW_PITCH / 2 + SP_1 / 2 == 96);
@@ -5031,6 +5044,13 @@ static void test_status_layout(void)
 	assert(now_artist_cy(true, title_h, body_h) -
 	       now_artist_cy(false, title_h, body_h) == 12);
 
+	/* The big cover: 200 px, e2 under the bar and e3 above the bottom. */
+	big = now_big_art_rect(true);
+	assert(big.w == ART_BIG_BAR && big.h == ART_BIG_BAR);
+	assert(big.x == 100 && big.y == 28);
+	assert(big.y == STATUS_H + SP_2 && big.y + big.h == SCREEN_H - SP_3);
+	assert(on_top_screen(ui_rect_offset(big, ART_SHADOW_OFF, ART_SHADOW_OFF),
+	                     0));
 
 	/* The account: card 24..88, credits 104..176 in rows of 18, the rule
 	 * and the notice where they were. */

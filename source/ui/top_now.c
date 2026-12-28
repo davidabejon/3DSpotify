@@ -39,6 +39,7 @@ static player_info info;
 static player_download_sample download;
 
 typedef struct {
+	bool big;
 	player_phase phase;
 	unsigned serial;
 	unsigned elapsed, duration, download;
@@ -160,16 +161,18 @@ static void ensure_parsed(void)
 
 /* --- State ------------------------------------------------------------ */
 
-static now_look current_look(void)
+/* The big cover shows nothing but the cover: no clock, no text. */
+static now_look current_look(bool big)
 {
-	now_look look = {
-		.phase = info.phase,
-		.serial = info.serial,
-		.elapsed = info.elapsed_s,
-		.duration = info.duration_s,
-		.download = download.shown,
-		.lang = lang_get(),
-	};
+	now_look look = { .big = big };
+	if (big)
+		return look;
+	look.phase = info.phase;
+	look.serial = info.serial;
+	look.elapsed = info.elapsed_s;
+	look.duration = info.duration_s;
+	look.download = download.shown;
+	look.lang = lang_get();
 	unsigned ms = (unsigned)(osGetTime() - parsed_ms);
 	for (int i = 0; i < HEADER_TEXTS; i++)
 		look.rolls[i] = marquee_roll(ms, text_w[i], now_text_w());
@@ -181,16 +184,16 @@ static bool same_look(const now_look *a, const now_look *b)
 	for (int i = 0; i < HEADER_TEXTS; i++)
 		if (a->rolls[i] != b->rolls[i])
 			return false;
-	return a->phase == b->phase && a->serial == b->serial &&
+	return a->big == b->big && a->phase == b->phase && a->serial == b->serial &&
 	       a->elapsed == b->elapsed && a->duration == b->duration &&
 	       a->download == b->download && a->lang == b->lang;
 }
 
-bool top_now_dirty(const artwork_state *art)
+bool top_now_dirty(bool big, const artwork_state *art)
 {
 	if (!drawn_valid || artwork_dirty(art))
 		return true;
-	now_look look = current_look();
+	now_look look = current_look(big);
 	return !same_look(&look, &drawn);
 }
 
@@ -276,7 +279,7 @@ void top_now_draw_header(artwork_state *art, bool centred, bool top,
 void top_now_draw_card(artwork_state *art, bool bar)
 {
 	ensure_parsed();
-	now_look look = current_look();
+	now_look look = current_look(false);
 
 	const C2D_Text *lines[] = { &artist_text, &album_text };
 	top_now_draw_header(art, false, false, -1, bar, &title_text, lines,
@@ -285,5 +288,12 @@ void top_now_draw_card(artwork_state *art, bool bar)
 	draw_bar(&look, bar);
 
 	drawn = look;
+	drawn_valid = true;
+}
+
+void top_now_draw_big(artwork_state *art, bool bar)
+{
+	artwork_draw_in(art, now_big_art_rect(bar), ART_SHADOW_OFF);
+	drawn = current_look(true);
 	drawn_valid = true;
 }

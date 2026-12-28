@@ -137,7 +137,9 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 		return true;
 	switch (mode) {
 	case TOP_NOW_CARD:
-		return top_now_dirty(art);
+		return top_now_dirty(false, art);
+	case TOP_ART_BIG:
+		return top_now_dirty(true, art);
 	case TOP_DETAIL:
 		return top_detail_dirty(detail, detail_art);
 	case TOP_ABOUT:
@@ -174,7 +176,9 @@ void top_draw(app_tab tab, artwork_state *art)
 	case TOP_NOW_CARD:
 		top_now_draw_card(art, bar_on);
 		break;
-
+	case TOP_ART_BIG:
+		top_now_draw_big(art, bar_on);
+		break;
 	case TOP_DETAIL:
 		/* Under the strip, the two centred together (5.17). */
 		top_detail_draw(detail, detail_art, strip_on ? RESULTS_CARD_Y : -1);

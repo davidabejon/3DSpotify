@@ -4,6 +4,7 @@
 #include "icons.h"
 #include "list_logic.h"
 #include "login_logic.h"    /* login_notice_height */
+#include "marquee_logic.h"
 #include "player_logic.h"
 #include "press_logic.h"
 #include "theme.h"
@@ -15,7 +16,8 @@
 #include <string.h>
 
 #define STATIC_GLYPHS 768
-#define TRACK_GLYPHS 512
+/* The title, artist and album whole, and the queue position. */
+#define TRACK_GLYPHS (3 * UI_FIELD_SIZE + 32)
 #define TIME_GLYPHS 32
 #define SCRATCH_GLYPHS UI_FIELD_SIZE
 
@@ -39,6 +41,10 @@ static C2D_Text hint_pause, hint_play, hint_retry, hint_back, hint_save;
 static C2D_Text title_text, artist_text, album_text, queue_text;
 static C2D_Text elapsed_text, duration_text, saved_text;
 static int volume_label_w;
+/* The links' texts (title, artist, album) as parsed: each one's width, the
+ * room it has, and when their marquees (5.15) started. */
+static int text_w[PLAYER_LINK_COUNT], box_w[PLAYER_LINK_COUNT];
+static u64 parsed_ms;
 
 /* What was parsed, to parse again only on a change. */
 static lang_id parsed_lang = LANG_COUNT;
@@ -99,6 +105,7 @@ typedef struct {
 	bool seekable;          /* without it the bar has no handle */
 	bool control[PLAYER_CONTROL_COUNT];
 	bool link[PLAYER_LINK_COUNT];
+	int rolls[PLAYER_LINK_COUNT];   /* -1: a text that fits, or none */
 	bool glyph[GLYPH_COUNT];
 	dl_button saved;
 	int saved_pct;
@@ -151,6 +158,8 @@ void view_player_enter(void)
 	drag = DRAG_NONE;
 	bubble_frames = -1;
 	drawn_valid = false;
+	/* A rolling text starts from rest again. */
+	parsed_ms = osGetTime();
 }
 
 void view_player_set(const player_info *next)
@@ -226,6 +235,16 @@ static void parse_static(void)
 	parse(&hint_save, static_buf, tr(STR_HINT_DOWNLOAD));
 }
 
+/* A link's whole string: one wider than `width` rolls inside it instead of
+ * being cut. */
+static void parse_link(int link, C2D_Text *text, const char *string,
+                       float scale, int width)
+{
+	parse(text, track_buf, string);
+	text_w[link] = ui_px_ceil(ui_text_width(text, scale));
+	box_w[link] = width;
+}
+
 static void parse_track(void)
 {
 	C2D_TextBufClear(track_buf);
@@ -242,13 +261,12 @@ static void parse_track(void)
 	                                           : tr(STR_UNKNOWN_ARTIST);
 	const char *album = info.track->album[0] ? info.track->album
 	                                         : tr(STR_UNKNOWN_ALBUM);
-	parse_fitted(&title_text, track_buf, name, TXT_CABEZA,
-	             link_text_width(PLAYER_LINK_TRACK) - queue_w - SP_2);
-	/* Cut at half the width; the whole names are on the top screen. */
-	parse_fitted(&artist_text, track_buf, artist, TXT_CUERPO,
-	             link_text_width(PLAYER_LINK_ARTIST));
-	parse_fitted(&album_text, track_buf, album, TXT_CUERPO,
-	             link_text_width(PLAYER_LINK_ALBUM));
+	parse_link(PLAYER_LINK_TRACK, &title_text, name, TXT_CABEZA,
+	           link_text_width(PLAYER_LINK_TRACK) - queue_w - SP_2);
+	parse_link(PLAYER_LINK_ARTIST, &artist_text, artist, TXT_CUERPO,
+	           link_text_width(PLAYER_LINK_ARTIST));
+	parse_link(PLAYER_LINK_ALBUM, &album_text, album, TXT_CUERPO,
+	           link_text_width(PLAYER_LINK_ALBUM));
 }
 
 /* The time by the progress bar: where the dragged handle would take the
@@ -284,6 +302,10 @@ static void ensure_parsed(void)
 	}
 	if (lang_changed || parsed_serial != info.serial ||
 	    parsed_index != info.index || parsed_count != info.count) {
+		/* The marquees restart with the track, not when the queue
+		 * grows under it. */
+		if (lang_changed || parsed_serial != info.serial)
+			parsed_ms = osGetTime();
 		parse_track();
 		parsed_serial = info.serial;
 		parsed_index = info.index;
@@ -375,8 +397,13 @@ static player_look current_look(void)
 	};
 	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++)
 		look.control[i] = press_down(&press_control[i]);
-	for (int i = 0; i < PLAYER_LINK_COUNT; i++)
+	/* Only where the track's text shows: nothing else rolls. */
+	bool texts = player_links_enabled(info.phase) && info.track;
+	unsigned ms = (unsigned)(osGetTime() - parsed_ms);
+	for (int i = 0; i < PLAYER_LINK_COUNT; i++) {
 		look.link[i] = press_down(&press_link[i]);
+		look.rolls[i] = texts ? marquee_roll(ms, text_w[i], box_w[i]) : -1;
+	}
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		look.glyph[i] = press_down(&press_glyph[i]);
 	return look;
@@ -397,9 +424,10 @@ static bool same_look(const player_look *a, const player_look *b)
 	for (int i = 0; i < PLAYER_CONTROL_COUNT; i++)
 		if (a->control[i] != b->control[i])
 			return false;
-	/* 9: the links only repaint on being pressed and released. */
+	/* 9: the links repaint on being pressed and released, and as a text
+	 * that rolls moves. */
 	for (int i = 0; i < PLAYER_LINK_COUNT; i++)
-		if (a->link[i] != b->link[i])
+		if (a->link[i] != b->link[i] || a->rolls[i] != b->rolls[i])
 			return false;
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		if (a->glyph[i] != b->glyph[i])
@@ -705,17 +733,23 @@ bool view_player_dirty(void)
  * plain text in `rest`; pressed (6.3) the text turns `lima` and gets a
  * BEVEL_W underline in the same colour, with no panel and no shift, so it
  * still reads as the text it was. `lima` is the accent that keeps 4.5:1
- * on both background tones (2.6). */
+ * on both background tones (2.6). `roll` >= 0: a text wider than its room,
+ * rolled that far inside it (5.15). */
 static void draw_link(int link, const C2D_Text *text, float scale,
-                      bool pressed, u32 rest)
+                      bool pressed, u32 rest, int roll)
 {
 	ui_rect zone = player_link_rect(link);
 	int x = link_text_x(link);
 	int cy = zone.y + zone.h / 2;
-	ui_text(text, x, cy, scale, pressed ? COL_LIMA : rest);
+	u32 ink = pressed ? COL_LIMA : rest;
+	if (roll < 0)
+		ui_text(text, x, cy, scale, ink);
+	else
+		ui_text_marquee(text, x, cy, scale, ink, box_w[link], roll,
+		                SCREEN_BOTTOM_W);
 	if (pressed) {
 		ui_rect line = { x, cy + ui_line_height(scale) / 2,
-		                 ui_px_ceil(ui_text_width(text, scale)), BEVEL_W };
+		                 roll < 0 ? text_w[link] : box_w[link], BEVEL_W };
 		ui_fill(line, COL_LIMA);
 	}
 }
@@ -752,16 +786,19 @@ static void draw_saved(const player_look *look)
 static void draw_track(const player_look *look)
 {
 	draw_link(PLAYER_LINK_TRACK, &title_text, TXT_CABEZA,
-	          look->link[PLAYER_LINK_TRACK], COL_TEXTO);
+	          look->link[PLAYER_LINK_TRACK], COL_TEXTO,
+	          look->rolls[PLAYER_LINK_TRACK]);
 	/* The position is not part of the link: it stays as it is. */
 	ui_rect zone = player_link_rect(PLAYER_LINK_TRACK);
 	int queue_w = ui_px_ceil(ui_text_width(&queue_text, TXT_META));
 	ui_text(&queue_text, zone.x + zone.w - queue_w, zone.y + zone.h / 2,
 	        TXT_META, COL_TEXTO_2);
 	draw_link(PLAYER_LINK_ARTIST, &artist_text, TXT_CUERPO,
-	          look->link[PLAYER_LINK_ARTIST], COL_TEXTO_2);
+	          look->link[PLAYER_LINK_ARTIST], COL_TEXTO_2,
+	          look->rolls[PLAYER_LINK_ARTIST]);
 	draw_link(PLAYER_LINK_ALBUM, &album_text, TXT_CUERPO,
-	          look->link[PLAYER_LINK_ALBUM], COL_TEXTO_2);
+	          look->link[PLAYER_LINK_ALBUM], COL_TEXTO_2,
+	          look->rolls[PLAYER_LINK_ALBUM]);
 	draw_saved(look);
 }
 

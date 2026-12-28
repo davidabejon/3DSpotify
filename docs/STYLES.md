@@ -128,10 +128,10 @@ Fuente del sistema (`C2D_FontLoadSystem` o fuente por defecto de citro2d) para t
 ### 3.3 Reglas
 
 - No usar escalas por debajo de `t_meta`.
-- Una línea por dato. Recortar con `...` midiendo con `C2D_TextGetDimensions`. Única
-  excepción: la ficha de detalle de la pantalla superior (§7.12), donde el texto que no cabe
-  rueda (§5.15) en vez de recortarse, salvo la biografía del artista, que se ajusta por
-  palabras (§7.12).
+- Una línea por dato. Recortar con `...` midiendo con `C2D_TextGetDimensions`. Excepciones:
+  la ficha de detalle (§7.12) y la de lo que suena (§7.5) de la pantalla superior, y el
+  título, el artista y el álbum del reproductor (§7.5), donde el texto que no cabe rueda
+  (§5.15) en vez de recortarse. La biografía del artista se ajusta por palabras (§7.12).
 - Mayúscula solo al inicio de frase.
 - Alinear a la izquierda en listas y metadatos; centrar solo en pantallas de un único mensaje.
 - Coordenadas de texto en píxeles enteros.
@@ -471,16 +471,17 @@ enlace no es un botón:
 
 ### 5.15 Texto que rueda
 
-Para un dato que no cabe en su línea y que no se ve entero en ningún otro sitio: solo en la
-pantalla superior, en la ficha de detalle (§7.12) y en la de lo que suena (título, artista y
-álbum, §7.5). La biografía de un artista no rueda: un párrafo que se mueve no se puede leer
+Para un dato que no cabe en su línea: en la ficha de detalle (§7.12) y en la de lo que suena
+(§7.5) de la pantalla superior, y en el título, el artista y el álbum del reproductor, abajo
+(§7.5). La biografía de un artista no rueda: un párrafo que se mueve no se puede leer
 (§7.12).
 
 - Empieza quieto en su sitio durante 1,5 s (`MARQUEE_PAUSE_MS`).
 - Después se desplaza a la izquierda a 30 px/s (`MARQUEE_SPEED`), seguido de una copia del
   mismo texto 48 px (`MARQUEE_GAP`, 2·`e6`) por detrás. Cuando la copia llega a donde
   empezaba el original, vuelve a esperar: el salto no se ve.
-- Recortado a su columna con el scissor de la GPU: no pisa la carátula ni el margen.
+- Recortado a su columna con el scissor de la GPU: no pisa la carátula, el margen ni el
+  texto de al lado.
 - Cada línea rueda por su cuenta; las que caben no se mueven. Vuelve a empezar al cambiar
   de documento.
 - Lógica pura en `marquee_logic.h`.
@@ -1143,27 +1144,31 @@ Error:
 - Metadatos a la derecha de la carátula: título `t_titulo` · `texto`, artista y álbum
   `t_cuerpo` · `texto_2`.
 - Superior: esta ficha (carátula 160×160, título, artista, álbum, tiempos y barra de
-  progreso), la misma en «Inicio», «Búsqueda» y «Reproducción»: en esta última es donde se
-  leen enteros el título y el artista que abajo van recortados. El título, el artista o el
-  álbum que no caben en la columna ruedan (§5.15); en la inferior nada se anima (§9). Con la
-  superior ocupada por otra cosa (un detalle, una vista previa), el mini reproductor
-  (§5.18) sigue diciendo qué suena.
+  progreso) en las demás pestañas; en «Reproducción», solo la carátula grande de 216×216
+  centrada, a `e3` arriba y abajo. El título, el artista o el álbum que no caben en la
+  columna de la ficha ruedan (§5.15). Con la superior ocupada por otra cosa (un detalle, una
+  vista previa), el mini reproductor (§5.18) sigue diciendo qué suena.
 - Con la barra de estado (§5.22) la ficha baja 12 px: carátula 24..184, tiempos 200..214,
-  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo.
+  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo. La carátula grande pasa
+  a 200×200 en (100, 28) (`ART_BIG_BAR`): `e2` bajo la barra y `e3` abajo. Sin barra, lo
+  de siempre.
 - Inferior, bajo la barra de pestañas: título `t_cabeza` · `texto` con la posición en la cola
   («3 de 24») en `t_meta` · `texto_2` a la derecha; debajo, artista y álbum en `t_cuerpo` ·
-  `texto_2`, cada uno en su mitad (132 px, separadas 4 px) y recortado a ella, y a su
+  `texto_2`, cada uno en su mitad (132 px, separadas 4 px), y a su
   derecha, a 4 px, el icono de descarga en un cuadrado de 32 px; botón central
   primario 48×48 y anterior y siguiente secundarios 40×40, centrados a 16 px; tiempo
   transcurrido y duración en `t_meta` · `texto_2`; barras de progreso y volumen debajo. La
   tabla de píxeles está en `player_logic.h`.
+- El título, el artista o el álbum que no caben en su sitio no se recortan: ruedan dentro de
+  él (§5.15), y vuelven a empezar al cambiar de pista o al volver a la pestaña. Pulsado, el
+  subrayado de uno que rueda ocupa todo su sitio.
 - Título, artista y álbum son enlaces (§5.14) de 32 px: abren el detalle de la canción
   (§7.10, con la cola como lista), del artista o del álbum (§7.11) en la pila de
   «Reproducción». Solo mientras la pista carga, suena o ha terminado; sin URI de artista o de
   álbum, ese enlace no responde. «3 de 24» no forma parte del enlace.
 - El icono de descarga dice dónde está la pista: flecha (no descargada, o falló), reloj (en
   cola), su porcentaje en `t_meta` (descargándose, tomado con el reloj: una vez por segundo)
-  o check en `lima` (en la SD). Es estático: nada se anima en el reproductor (§9). Tocarlo
+  o check en `lima` (en la SD). El icono es estático (§9). Tocarlo
   con flecha, o pulsar X, la descarga; una burbuja (§5.9) dice lo que pasó. La barra añade
   `[X] Descargar` mientras la flecha se ve. Borrar una descarga no se hace aquí: se hace en
   el detalle de canción (§7.10).
@@ -1907,8 +1912,8 @@ a la página Descargas con el foco en «Gestor de descargas».
 - Duraciones en frames a 60 Hz. Máximo 8 frames. Única excepción: la inercia de las listas
   al soltar un arrastre, 16 frames (§6.9).
 - Cambios de estado en un solo frame, sin interpolación ni fundidos.
-- Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda de la
-  pantalla superior (§5.15).
+- Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda
+  (§5.15).
 
 ---
 
@@ -1929,10 +1934,10 @@ a la página Descargas con el foco en «Gestor de descargas».
   - la barra de estado (§5.22): ≤ 1 vez por minuto, salvo cambios de batería o Wi-Fi.
 - La barra de estado lee la consola una vez por segundo, solo visible y con las pantallas
   encendidas; oculta, nada. Marca `dirty` en la superior solo cuando cambia lo que dibuja.
-- No dibujar indicadores de carga, marquesinas ni animaciones en bucle en el reproductor
-  (la pantalla inferior de «Reproducción»). La ficha de lo que suena, arriba, marca `dirty`
-  además cada vez que un texto que rueda avanza un píxel (§5.15); si todo cabe, queda
-  quieta.
+- En el reproductor (la pantalla inferior de «Reproducción») no dibujar indicadores de carga
+  ni animaciones en bucle con el audio sonando: la única es el texto que rueda (§5.15). Él y
+  la ficha de lo que suena, arriba, marcan `dirty` además cada vez que un texto que rueda
+  avanza un píxel; si todo cabe, quedan quietos.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
   avanza un píxel (§5.15); si todo cabe, queda quieta.
@@ -2060,6 +2065,8 @@ enum {
 	ROW_H = 41,
 	THUMB_SIZE = 33,
 	ART_SIZE = 160,
+	ART_BIG = 216,       /* carátula grande de la pantalla superior: 240 - 2·e3 */
+	ART_BIG_BAR = 200,   /* la misma con la barra de estado (§5.22) */
 
 	BTN_PLAY = 48, BTN_SKIP = 40,
 	GLYPH_H = 14,
