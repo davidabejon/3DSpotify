@@ -31,6 +31,10 @@
 /* A changed index is written this long after the first change, so a burst
  * of changes costs one write. */
 #define SAVE_DELAY_MS 2000
+/* A save that failed is tried again this much later, and at closing this
+ * many times. */
+#define SAVE_RETRY_MS 10000
+#define SAVE_EXIT_TRIES 3
 /* A cover is tens of KB. */
 #define ART_LIMIT (512 * 1024)
 /* A collection that does not resolve is tried this many times. */
@@ -145,6 +149,10 @@ static int pending_count;
 static dl_index *save_buf;
 static Thread save_thread;
 static volatile bool save_done;
+static int save_rc;
+static char save_error[96];
+static bool save_failing;    /* the last save did not reach the card */
+static str_id notice = STR_COUNT;   /* for downloads_take_notice */
 static bool dirty;
 static uint64_t save_after;
 
@@ -228,7 +236,8 @@ static void load_worker(void *arg)
 	char err[96];
 	dl_store_init();
 	load_rc = dl_store_load(idx, err, sizeof(err));
-	if (load_rc == 0)
+	/* A missing or damaged index does not name every file there is. */
+	if (load_rc == DL_LOAD_OK)
 		dl_store_sweep(idx);
 	__sync_synchronize();
 	load_done = true;
@@ -274,8 +283,7 @@ bool downloads_free_bytes(uint64_t *bytes)
 static void save_worker(void *arg)
 {
 	(void)arg;
-	char err[96];
-	dl_store_save(save_buf, err, sizeof(err));
+	save_rc = dl_store_save(save_buf, save_error, sizeof(save_error));
 	__sync_synchronize();
 	save_done = true;
 }
@@ -607,10 +615,14 @@ static void reap_load(void)
 	threadJoin(load_thread, U64_MAX);
 	threadFree(load_thread);
 	load_thread = NULL;
-	if (load_rc == 0) {
+	if (load_rc >= 0) {
 		loaded = true;
-		dlog("index: %d tracks, %d collections", idx->track_count,
-		     idx->coll_count);
+		dlog("index: %d tracks, %d collections%s", idx->track_count,
+		     idx->coll_count,
+		     load_rc == DL_LOAD_DAMAGED ? " (damaged)" :
+		     load_rc == DL_LOAD_MISSING ? " (none yet)" : "");
+		if (load_rc == DL_LOAD_DAMAGED)
+			notice = STR_DL_INDEX_DAMAGED;
 	} else {
 		unreadable = true;
 		dl_index_clear(idx);
@@ -627,6 +639,19 @@ static void reap_save(void)
 	threadJoin(save_thread, U64_MAX);
 	threadFree(save_thread);
 	save_thread = NULL;
+	if (save_rc == 0) {
+		save_failing = false;
+		return;
+	}
+	/* Still to be written: the files it names would be swept at the next
+	 * start otherwise. The user hears of it once, not on every retry. */
+	dirty = true;
+	save_after = now_ms() + SAVE_RETRY_MS;
+	if (!save_failing) {
+		save_failing = true;
+		notice = STR_DL_INDEX_NOT_SAVED;
+		dlog("index not saved: %s", save_error);
+	}
 }
 
 static void maybe_save(uint64_t now)
@@ -707,6 +732,8 @@ static void apply_track(uint64_t now, bool stopping)
 		dl_mark_failed(idx, t, tr(STR_ERR_KEY_REFUSED));
 		break;
 	case R_UNAVAILABLE:
+		/* A retry picks the file again: the kept one may be too large. */
+		d->has_key = false;
 		dl_mark_failed(idx, t, tr(STR_DL_ERR_UNAVAILABLE));
 		break;
 	case R_NET: {
@@ -896,6 +923,13 @@ bool downloads_poll(bool player_busy)
 	return generation != before;
 }
 
+str_id downloads_take_notice(void)
+{
+	str_id said = notice;
+	notice = STR_COUNT;
+	return said;
+}
+
 bool downloads_busy(void)
 {
 	return job_thread && job.kind == JOB_TRACK;
@@ -953,8 +987,8 @@ void downloads_exit(void)
 	}
 	if (save_thread) {
 		threadJoin(save_thread, U64_MAX);
-		threadFree(save_thread);
-		save_thread = NULL;
+		save_done = true;
+		reap_save();
 	}
 	if (free_thread) {
 		threadJoin(free_thread, U64_MAX);
@@ -963,7 +997,14 @@ void downloads_exit(void)
 	}
 	if (dirty && loaded) {
 		char err[96];
-		dl_store_save(idx, err, sizeof(err));
+		int rc = -1;
+		for (int i = 0; i < SAVE_EXIT_TRIES && rc != 0; i++) {
+			if (i)
+				svcSleepThread(200 * 1000000LL);
+			rc = dl_store_save(idx, err, sizeof(err));
+		}
+		if (rc != 0)
+			dlog("index not saved at closing: %s", err);
 	}
 	free(save_buf);
 	free(idx);

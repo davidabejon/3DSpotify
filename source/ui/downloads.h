@@ -46,6 +46,9 @@ void downloads_stop(void);
  * one when it may. `player_busy` is dl_player_busy's. True when the index
  * changed. */
 bool downloads_poll(bool player_busy);
+/* Something the user must hear about the index (it could not be saved, or
+ * it was damaged), once; STR_COUNT when there is nothing. */
+str_id downloads_take_notice(void);
 /* A track is being downloaded: the player waits for it before preparing. */
 bool downloads_busy(void);
 /* The player asked for an audio key (`rc` 0, AP_KEY_REFUSED or -1 when it

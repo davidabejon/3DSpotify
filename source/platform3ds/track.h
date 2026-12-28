@@ -120,7 +120,8 @@ typedef struct {
 /* Metadata, storage-resolve and the audio key: everything that must happen
  * before the first byte is worth downloading. Same steps and order as
  * track_fetch, with the file in `prefer` (SP_FMT_OGG_*) when the track has
- * one (sp_pick_file_pref). Returns 0, AP_KEY_REFUSED, or -1. */
+ * one (sp_pick_file_pref), or a lower quality when it would not fit in
+ * TRACK_STREAM_MAX. Returns 0, AP_KEY_REFUSED, or -1. */
 int  track_stream_begin(const char *sp_host, const char *token, ap_session *ap,
                         const char *track_uri, int prefer,
                         void (*progress)(const char *),

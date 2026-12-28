@@ -115,7 +115,7 @@ int dl_store_load(dl_index *out, char *err, size_t errlen)
 	if (read_index(tmp, out, &refused) == 1) {
 		remove(path);
 		rename(tmp, path);
-		return 0;
+		return DL_LOAD_OK;
 	}
 	remove(tmp);
 
@@ -124,11 +124,13 @@ int dl_store_load(dl_index *out, char *err, size_t errlen)
 		snprintf(err, errlen, "downloads index from another version");
 		return -1;
 	}
-	if (rc == 0)
+	if (rc == 0) {
 		dl_index_clear(out);
+		return DL_LOAD_MISSING;
+	}
 	/* rc -1: index.dat without its end, edited by hand or damaged. What
 	 * could be read is kept. */
-	return 0;
+	return rc == 1 ? DL_LOAD_OK : DL_LOAD_DAMAGED;
 }
 
 int dl_store_save(const dl_index *idx, char *err, size_t errlen)
@@ -136,6 +138,14 @@ int dl_store_save(const dl_index *idx, char *err, size_t errlen)
 	char path[320], tmp[320];
 	index_path(path, sizeof(path), false);
 	index_path(tmp, sizeof(tmp), true);
+	/* A save that could not rename left the only whole index in .tmp: it
+	 * goes into place before .tmp is written over. */
+	struct stat st;
+	if (stat(path, &st) != 0 && stat(tmp, &st) == 0 &&
+	    rename(tmp, path) != 0) {
+		snprintf(err, errlen, "cannot replace the downloads index");
+		return -1;
+	}
 	FILE *f = fopen(tmp, "w");
 	if (!f) {
 		snprintf(err, errlen, "cannot write the downloads index");

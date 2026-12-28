@@ -7122,6 +7122,16 @@ static void test_cfg_entry_ok(void)
 	assert(!cfg_entry_ok(NULL, "v"));
 }
 
+static void test_stream_fits(void)
+{
+	const size_t cap = 12 * 1024 * 1024;
+	assert(stream_fits(320, 0, cap));
+	assert(stream_fits(320, 4 * 60 * 1000, cap));
+	assert(!stream_fits(320, 6 * 60 * 1000, cap));
+	assert(stream_fits(160, 10 * 60 * 1000, cap));
+	assert(!stream_fits(160, 11 * 60 * 1000, cap));
+}
+
 static void test_results_swipe(void)
 {
 	results_swipe s;
@@ -7242,6 +7252,7 @@ int main(void)
 	test_list_fling();
 	test_results_swipe();
 	test_cfg_entry_ok();
+	test_stream_fits();
 	test_proto_length_bounds();
 	test_http_grow_size();
 	test_http_dechunk();

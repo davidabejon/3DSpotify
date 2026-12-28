@@ -86,6 +86,8 @@ static press_state press_glyph[GLYPH_COUNT];
 static touch_track touch = { -1 };
 static results_swipe swipe;
 static int bubble_frames = -1;
+static str_id bubble_id = STR_LANG_NAME;   /* the language's, or a notice */
+static bool bubble_ok;
 static int loader_frames;
 static results_action pending = RESULTS_ACTION_NONE;
 static const press_state *pending_press;
@@ -98,7 +100,7 @@ typedef struct {
 	int idle_focus;
 	bool recent[RECENT_MAX];
 	bool glyph[GLYPH_COUNT];
-	bool bubble;
+	str_id bubble;       /* STR_COUNT: none */
 	int loader_step;
 	bool cancelling;
 } results_look;
@@ -186,6 +188,14 @@ const char *view_results_recent_query(void)
 void view_results_enter(void)
 {
 	reset_interaction();
+}
+
+void view_results_notice(str_id text, bool ok)
+{
+	bubble_id = text;
+	bubble_ok = ok;
+	bubble_frames = 0;
+	stale = true;
 }
 
 void view_results_searching(void)
@@ -399,7 +409,7 @@ static void parse_static(void)
 	parse_fitted(&notice_title_text, static_buf, tr(STR_SEARCH_FAILED_TITLE),
 	             TXT_CABEZA, notice.w - 2 * SP_3 - ICON_S - SP_1);
 	parse(&notice_body_text, static_buf, tr(advice));
-	parse(&bubble_text, static_buf, tr(STR_LANG_NAME));
+	parse(&bubble_text, static_buf, tr(bubble_id));
 	parse(&recent_label_text, static_buf, tr(STR_RESULTS_RECENT));
 	for (int i = 0; i < recent.count; i++) {
 		ui_rect row = list_recent_rect(i);
@@ -438,7 +448,7 @@ static results_look current_look(void)
 		.list = track_list_get_look(&list),
 		.button = press_down(&press_button),
 		.idle_focus = idle_focus,
-		.bubble = bubble_frames >= 0,
+		.bubble = bubble_frames >= 0 ? bubble_id : STR_COUNT,
 		.loader_step = mode == MODE_SEARCHING
 		               ? loader_frames / LOADER_STEP : 0,
 		.cancelling = cancelling,
@@ -720,7 +730,9 @@ results_action view_results_update(u32 down)
 		press_key(GLYPH_Y, RESULTS_ACTION_NEW_SEARCH, NULL);
 	} else if (down & KEY_SELECT) {
 		/* No control on screen: a bubble with the result (6.5). */
+		bubble_id = STR_LANG_NAME;
 		bubble_frames = 0;
+		stale = true;
 		return RESULTS_ACTION_LANGUAGE;
 	}
 	return RESULTS_ACTION_NONE;
@@ -868,11 +880,13 @@ void view_results_draw_bottom(void)
 			look.loader_step, &status_text);
 		slot = 1;
 	}
-	if (look.bubble) {
-		C2D_Image globe = icon_image(ICON_LANGUAGE);
+	if (look.bubble != STR_COUNT) {
+		C2D_Image icon = icon_image(look.bubble == STR_LANG_NAME
+		                            ? ICON_LANGUAGE
+		                            : bubble_ok ? ICON_NOTE : ICON_ERROR);
 		ui_bubble(list_bubble_slot_rect(ui_bubble_content_width(&bubble_text),
 		                                slot),
-		          &globe, &bubble_text);
+		          &icon, &bubble_text);
 	}
 
 	drawn = look;

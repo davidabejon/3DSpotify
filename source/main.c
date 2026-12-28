@@ -3151,6 +3151,9 @@ static void tabs_notice(str_id text, bool ok)
 	case TAB_HOME:
 		view_home_notice(text, ok);
 		break;
+	case TAB_SEARCH:
+		view_results_notice(text, ok);
+		break;
 	case TAB_PLAYER:
 		if (queue_open)
 			view_queue_notice(text, ok);
@@ -3158,6 +3161,10 @@ static void tabs_notice(str_id text, bool ok)
 			view_player_notice(text, ok);
 		break;
 	default:
+		if (view_settings_in_manager())
+			view_downloads_notice(text, ok);
+		else
+			view_settings_notice(text);
 		break;
 	}
 }
@@ -3710,6 +3717,9 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 		 * the one that plays. */
 		downloads_poll(dl_player_busy(player_preparing(), dl.thread != NULL,
 		                              dl.done));
+		str_id dl_notice = downloads_take_notice();
+		if (dl_notice != STR_COUNT)
+			tabs_notice(dl_notice, false);
 		account_poll();
 		update_poll();
 		if (connection_lost())
