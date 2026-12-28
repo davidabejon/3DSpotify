@@ -345,10 +345,9 @@ int sp_playlist_gids_s(http_session *sess, const char *token,
 int sp_liked(const char *host, const char *token, const char *username,
              char uris[][64], int max, char *err, size_t errlen)
 {
-	char user[96], path[192];
-	url_encode(username, user, sizeof(user));
+	char path[192];
 	snprintf(path, sizeof(path),
-	         "/context-resolve/v1/spotify:user:%s:collection", user);
+	         "/context-resolve/v1/spotify:user:%s:collection", username);
 
 	http_reply r;
 	if (http_get(host, path, token, &r) != 0) {

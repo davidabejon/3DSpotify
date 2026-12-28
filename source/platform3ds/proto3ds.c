@@ -112,9 +112,7 @@ static bool scan(const uint8_t *buf, size_t len, uint32_t field,
 		}
 		case 2: {
 			uint64_t n;
-			/* Compared against what is left rather than added to `at`: a
-			 * length near 2^64 would wrap the sum and pass. */
-			if (!get_varint(buf, len, &at, &n) || n > len - at)
+			if (!get_varint(buf, len, &at, &n) || at + n > len)
 				return false;
 			if (f == field && want_wire == 2) {
 				if (bytes_out) {
