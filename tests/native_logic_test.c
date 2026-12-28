@@ -7122,6 +7122,53 @@ static void test_cfg_entry_ok(void)
 	assert(!cfg_entry_ok(NULL, "v"));
 }
 
+static void write_text(const char *path, const char *text)
+{
+	FILE *f = fopen(path, "w");
+	assert(f);
+	fputs(text, f);
+	fclose(f);
+}
+
+static void test_cfg_recover(void)
+{
+	const char *path = "cfg_test.cfg", *tmp = "cfg_test.cfg.new";
+	char line[64];
+	remove(path);
+	remove(tmp);
+
+	/* Cut short: the old file stays. */
+	write_text(path, "refresh_token=old\n" CFG_END_LINE "\n");
+	write_text(tmp, "refresh_token=ne");
+	assert(!cfg_file_complete(tmp));
+	cfg_recover(path, tmp);
+	assert(cfg_file_complete(path));
+
+	/* Whole, with or without the old file: it takes its place. */
+	for (int with_old = 1; with_old >= 0; with_old--) {
+		if (!with_old)
+			remove(path);
+		write_text(tmp, "refresh_token=new\n" CFG_END_LINE "\n");
+		cfg_recover(path, tmp);
+		assert(!cfg_file_complete(tmp));
+		FILE *f = fopen(path, "r");
+		assert(f && fgets(line, sizeof(line), f));
+		fclose(f);
+		assert(strcmp(line, "refresh_token=new\n") == 0);
+	}
+	remove(path);
+}
+
+static void test_stream_fits(void)
+{
+	const size_t cap = 12 * 1024 * 1024;
+	assert(stream_fits(320, 0, cap));
+	assert(stream_fits(320, 4 * 60 * 1000, cap));
+	assert(!stream_fits(320, 6 * 60 * 1000, cap));
+	assert(stream_fits(160, 10 * 60 * 1000, cap));
+	assert(!stream_fits(160, 11 * 60 * 1000, cap));
+}
+
 static void test_results_swipe(void)
 {
 	results_swipe s;
@@ -7242,6 +7289,8 @@ int main(void)
 	test_list_fling();
 	test_results_swipe();
 	test_cfg_entry_ok();
+	test_cfg_recover();
+	test_stream_fits();
 	test_proto_length_bounds();
 	test_http_grow_size();
 	test_http_dechunk();

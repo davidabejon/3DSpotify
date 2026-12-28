@@ -77,6 +77,8 @@ const char *view_results_recent_query(void);
  * the caller, which calls view_results_cancelling. */
 void view_results_searching(void);
 void view_results_cancelling(void);
+/* A bubble (5.9) with what something came to. */
+void view_results_notice(str_id text, bool ok);
 
 /* A finished search, every kind of it. `items` must stay valid while the
  * view is shown; the tracks are playable sp_tracks, the other kinds rows

@@ -350,6 +350,11 @@ static void notice(str_id text, bool ok)
 	armed_key = 0;
 }
 
+void view_downloads_notice(str_id text, bool ok)
+{
+	notice(text, ok);
+}
+
 /* The bubble that asks for a second press of `key` on `uri`. */
 static void ask(str_id text, u32 key, const char *uri)
 {

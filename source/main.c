@@ -2452,9 +2452,8 @@ static bool ask_search_query(char query[SEARCH_QUERY_SIZE])
 {
 	char typed[SEARCH_QUERY_SIZE] = {0};
 	SwkbdState keyboard;
-	swkbdInit(&keyboard, SWKBD_TYPE_WESTERN, 1, SEARCH_QUERY_SIZE - 1);
-	swkbdSetValidation(&keyboard, SWKBD_NOTEMPTY_NOTBLANK,
-	                   SWKBD_FILTER_PROFANITY, -1);
+	swkbdInit(&keyboard, SWKBD_TYPE_NORMAL, 1, SEARCH_QUERY_SIZE - 1);
+	swkbdSetValidation(&keyboard, SWKBD_NOTEMPTY_NOTBLANK, 0, -1);
 	swkbdSetHintText(&keyboard, tr(STR_SEARCH_HINT));
 	/* The applet blocks this thread, and with it the decoder. */
 	player_hold(true);
@@ -3151,6 +3150,9 @@ static void tabs_notice(str_id text, bool ok)
 	case TAB_HOME:
 		view_home_notice(text, ok);
 		break;
+	case TAB_SEARCH:
+		view_results_notice(text, ok);
+		break;
 	case TAB_PLAYER:
 		if (queue_open)
 			view_queue_notice(text, ok);
@@ -3158,6 +3160,10 @@ static void tabs_notice(str_id text, bool ok)
 			view_player_notice(text, ok);
 		break;
 	default:
+		if (view_settings_in_manager())
+			view_downloads_notice(text, ok);
+		else
+			view_settings_notice(text);
 		break;
 	}
 }
@@ -3653,6 +3659,10 @@ static bool connection_lost(void)
 	return !power_wifi_settling(woke, osGetTime(), woke_at);
 }
 
+/* How long the second START that leaves the app may take: about what the
+ * bubble that asks for it stays up. */
+#define EXIT_CONFIRM_MS 2000
+
 /* The app once the session is up: one loop for every tab, so the audio
  * keeps playing while the user moves between them. */
 static tabs_exit run_tabs(spotify_session *session, bool still_offline)
@@ -3692,13 +3702,19 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	switch_tab(first);
 	if (still_offline)
 		view_home_notice(STR_OFFLINE_STILL, false);
+	u64 exit_until = 0;   /* until when a START leaves */
 	for (;;) {
 		hidScanInput();
 		u32 down = keys_down();
 		u32 held = hidKeysHeld();
 		u32 up = hidKeysUp();
-		if (down & KEY_START)
-			return TABS_EXIT;
+		/* A second press while the bubble that asks for it is up. */
+		if (down & KEY_START) {
+			if (osGetTime() < exit_until)
+				return TABS_EXIT;
+			exit_until = osGetTime() + EXIT_CONFIRM_MS;
+			tabs_notice(STR_EXIT_CONFIRM, true);
+		}
 
 		/* The audio first: the DSP's cushion is ~370 ms. */
 		player_pump();
@@ -3710,6 +3726,9 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 		 * the one that plays. */
 		downloads_poll(dl_player_busy(player_preparing(), dl.thread != NULL,
 		                              dl.done));
+		str_id dl_notice = downloads_take_notice();
+		if (dl_notice != STR_COUNT)
+			tabs_notice(dl_notice, false);
 		account_poll();
 		update_poll();
 		if (connection_lost())

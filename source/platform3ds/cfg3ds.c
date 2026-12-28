@@ -26,6 +26,30 @@ static char path[320];
  * value, so the lock works before anything has run. */
 static LightLock file_lock = 1;
 
+/* The temp file every write goes through. */
+static void tmp_path(char *out, size_t outlen)
+{
+	snprintf(out, outlen, "%s.new", path);
+}
+
+static void recover(void)
+{
+	char tmp[sizeof(path) + 8];
+	tmp_path(tmp, sizeof(tmp));
+	cfg_recover(path, tmp);
+}
+
+/* The config for reading, recovered first when only the temp file is left. */
+static FILE *open_config(void)
+{
+	FILE *f = fopen(cfg_path(), "r");
+	if (!f) {
+		recover();
+		f = fopen(cfg_path(), "r");
+	}
+	return f;
+}
+
 void cfg_set_path(const char *argv0)
 {
 	if (argv0 && argv0[0]) {
@@ -41,6 +65,7 @@ void cfg_set_path(const char *argv0)
 			if (dir) {
 				closedir(dir);
 				strncat(path, CFG_NAME, sizeof(path) - strlen(path) - 1);
+				recover();
 				return;
 			}
 		}
@@ -49,6 +74,7 @@ void cfg_set_path(const char *argv0)
 	mkdir("sdmc:/3ds", 0777);
 	mkdir("sdmc:/3ds/3DSpotify", 0777);
 	snprintf(path, sizeof(path), "%s", APP_CONFIG_PATH);
+	recover();
 }
 
 const char *cfg_path(void)
@@ -72,7 +98,7 @@ void cfg_dir(char *out, size_t outlen)
 
 static bool get_unlocked(const char *key, char *out, size_t outlen)
 {
-	FILE *f = fopen(cfg_path(), "r");
+	FILE *f = open_config();
 	if (!f)
 		return false;
 	size_t klen = strlen(key);
@@ -113,7 +139,7 @@ static bool set_unlocked(const char *key, const char *value)
 	 * that may write. */
 	static char keys[CFG_MAX_KEYS][32], vals[CFG_MAX_KEYS][CFG_VAL_MAX];
 	int n = 0;
-	FILE *f = fopen(cfg_path(), "r");
+	FILE *f = open_config();
 	if (f) {
 		char line[1024];
 		while (fgets(line, sizeof(line), f) && n < CFG_MAX_KEYS) {
@@ -138,7 +164,7 @@ static bool set_unlocked(const char *key, const char *value)
 	}
 
 	char tmp[sizeof(path) + 8];
-	snprintf(tmp, sizeof(tmp), "%s.new", cfg_path());
+	tmp_path(tmp, sizeof(tmp));
 
 	f = fopen(tmp, "w");
 	if (!f)
@@ -149,6 +175,7 @@ static bool set_unlocked(const char *key, const char *value)
 		fprintf(f, "%s=%s\n", key, value);
 	for (int i = 0; i < n; i++)
 		fprintf(f, "%s=%s\n", keys[i], vals[i]);
+	fprintf(f, "%s\n", CFG_END_LINE);
 
 	bool ok = fflush(f) == 0 && ferror(f) == 0;
 	if (fclose(f) != 0)
@@ -158,15 +185,11 @@ static bool set_unlocked(const char *key, const char *value)
 		return false;
 	}
 
-	/* FAT has no atomic replace, so the old file goes first; the window
-	 * between the two is the price, and it is far smaller than a partial
-	 * write over the only copy of the token. */
+	/* FAT has no atomic replace, so the old file goes first. Power off
+	 * between the two, or a failed rename, leaves the whole .new for
+	 * cfg_recover. */
 	remove(cfg_path());
-	if (rename(tmp, cfg_path()) != 0) {
-		remove(tmp);
-		return false;
-	}
-	return true;
+	return rename(tmp, cfg_path()) == 0;
 }
 
 /* What the queue holds for `key`: nothing, its removal, or a value. */
@@ -400,6 +423,11 @@ bool cfg_save_profile_art(const char *url)
 bool cfg_clear(void)
 {
 	LightLock_Lock(&file_lock);
+	/* The temp file too, or the next start would recover the pairing. */
+	char tmp[sizeof(path) + 8];
+	cfg_path();
+	tmp_path(tmp, sizeof(tmp));
+	remove(tmp);
 	bool ok = remove(cfg_path()) == 0;
 	LightLock_Unlock(&file_lock);
 	return ok;

@@ -11,6 +11,10 @@ typedef struct { double start; double elapsed; } TickCounter;
 typedef struct test_thread *Thread;
 #define U64_MAX UINT64_MAX
 #define R_FAILED(rc) ((rc) < 0)
+typedef int32_t LightLock;
+void LightLock_Lock(LightLock *lock);
+int LightLock_TryLock(LightLock *lock);
+void LightLock_Unlock(LightLock *lock);
 void osTickCounterStart(TickCounter *t);
 void osTickCounterUpdate(TickCounter *t);
 double osTickCounterRead(TickCounter *t);

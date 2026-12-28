@@ -72,7 +72,8 @@ Result threadJoin(Thread t, u64 timeout)
 	if (ms < dns_delay) {
 		dns_delay -= ms;
 		now += ms;
-		return -1;
+		/* svcWaitSynchronization's timeout: a positive code. */
+		return 0x09401BFE;
 	}
 	now += dns_delay;
 	dns_delay = 0;
@@ -81,6 +82,16 @@ Result threadJoin(Thread t, u64 timeout)
 	return 0;
 }
 void threadFree(Thread t) { assert(t->done); free(t); }
+/* Unlocked is 1, as on the console. */
+void LightLock_Lock(LightLock *lock) { assert(*lock == 1); *lock = 0; }
+int LightLock_TryLock(LightLock *lock)
+{
+	if (*lock != 1)
+		return 1;
+	*lock = 0;
+	return 0;
+}
+void LightLock_Unlock(LightLock *lock) { assert(*lock == 0); *lock = 1; }
 void svcSleepThread(int64_t ns) { now += ns / 1000000.0; }
 int getaddrinfo(const char *host, const char *service,
                 const struct addrinfo *hints, struct addrinfo **res)
@@ -299,6 +310,13 @@ int main(void)
 	assert(st.dns_ms == 20 && now == 20 && strstr(err, "DNS timeout"));
 	assert(dial("test", 443, 20, &st, err, sizeof(err)) == -1);
 	assert(created == before + 1 && strstr(err, "still busy"));
+	/* Another thread holds the resolver: the wait ends with the deadline. */
+	LightLock_Lock(&dns_lock);
+	double waited_from = now;
+	assert(dial("test", 443, 20, &st, err, sizeof(err)) == -1);
+	assert(created == before + 1 && now - waited_from == 20);
+	assert(strstr(err, "resolver busy"));
+	LightLock_Unlock(&dns_lock);
 	tls_global_exit();
 	assert(!dns.thread && initialized == freed && addr_freed == 1);
 	assert(tls_global_init() == 0);

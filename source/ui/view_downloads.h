@@ -60,6 +60,8 @@ bool view_downloads_target_collection(char *uri, size_t len,
                                       dl_coll_kind *kind);
 
 bool view_downloads_dirty(void);
+/* A bubble (5.9) with what something came to. */
+void view_downloads_notice(str_id text, bool ok);
 void view_downloads_draw_bottom(void);
 
 /* How the queue is, in a word, as the card says it: the SD card full,

@@ -94,7 +94,8 @@ se guarda en la SD, así que los siguientes arranques se conectan solos.
 
 Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 **A** reintenta, **Y** vuelve a emparejar con un código nuevo y **START** sale.
-**SELECT** cambia el idioma en cualquier pantalla.
+**SELECT** cambia el idioma en cualquier pantalla. Con la sesión iniciada,
+**START** pide una segunda pulsación antes de cerrar la app.
 
 ### Pestañas
 
@@ -173,7 +174,7 @@ solo reproduce lo descargado. **Reintentar conexión** (Inicio) o
 | Categoría | Opciones |
 |---|---|
 | **General** | Idioma, pestaña al abrir, barra de estado, qué hace cerrar la tapa, borrar búsquedas recientes. |
-| **Reproducción** | Estéreo o mono, calidad de streaming (96/160/320 kbps), letras, temporizador. |
+| **Reproducción** | Estéreo o mono, calidad de streaming (96/160/320 kbps; una pista demasiado larga, unos 5 minutos a 320, usa una menor), letras, temporizador. |
 | **Descargas** | Gestor de descargas, sincronizar playlists al iniciar, calidad de descarga. |
 | **Cuenta** | Volver a conectar, emparejar otra cuenta. |
 | **Actualizaciones** | Versión instalada y última, buscar actualizaciones, novedades, comprobar al iniciar. |

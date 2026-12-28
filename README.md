@@ -93,7 +93,8 @@ card, so later launches connect on their own.
 
 If the session can't start, the bottom screen explains why: **A** retries,
 **Y** pairs again with a new code and **START** exits. **SELECT** switches the
-language on any screen.
+language on any screen. Once signed in, **START** asks for a second press
+before it closes the app.
 
 ### Tabs
 
@@ -167,7 +168,7 @@ plays only what is downloaded. **Retry connection** (Home) or **Reconnect**
 | Category | Options |
 |---|---|
 | **General** | Language, tab on start, status bar, what closing the lid does, clear recent searches. |
-| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps), lyrics, sleep timer. |
+| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps; a track too long to fit, about 5 minutes at 320, uses a lower one), lyrics, sleep timer. |
 | **Downloads** | Download manager, sync playlists on start, download quality. |
 | **Account** | Reconnect, pair another account. |
 | **Updates** | Installed and latest version, check for updates, release notes, check on start. |
