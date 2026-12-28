@@ -128,7 +128,9 @@ static inline bool results_swipe_update(results_swipe *s, int x, int y)
 		int dx = x > s->start_x ? x - s->start_x : s->start_x - x;
 		int dy = y > s->start_y ? y - s->start_y : s->start_y - y;
 		if (dx >= DRAG_START || dy >= DRAG_START)
-			s->axis = dx > dy ? SWIPE_ACROSS : SWIPE_ALONG;
+			/* Clearly sideways: a thumb scrolling a long list
+			 * moves in an arc. */
+			s->axis = 2 * dx > 3 * dy ? SWIPE_ACROSS : SWIPE_ALONG;
 	}
 	return s->axis == SWIPE_ACROSS;
 }

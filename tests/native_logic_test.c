@@ -6837,6 +6837,10 @@ static void test_results_swipe(void)
 	results_swipe_begin(&s, 100, 100);
 	assert(!results_swipe_update(&s, 100 + DRAG_START, 100 + DRAG_START));
 	assert(results_swipe_end(&s) == 0);
+	/* Barely more across than down is a thumb scrolling, not a swipe. */
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 112, 90));
+	assert(results_swipe_end(&s) == 0);
 }
 
 static void test_list_fling(void)
@@ -6879,6 +6883,37 @@ static void test_list_fling(void)
 	list_fling_begin(&f, 100);
 	list_fling_release(&f);
 	assert(!list_fling_active(&f));
+
+	/* Flicks in a row add up, to FLING_BOOST_MAX. */
+	static const int want[] = { 20, 40, 60, FLING_BOOST_MAX };
+	list_fling_stop(&f);
+	for (int n = 0; n < 4; n++) {
+		list_fling_begin(&f, 200);
+		list_fling_track(&f, 180);
+		list_fling_release(&f);
+		assert(list_fling_step(&f) == want[n]);
+	}
+	/* Still remembered a little after the coast ends ... */
+	while (list_fling_active(&f))
+		assert(list_fling_step(&f) > 0);
+	for (int i = 0; i < FLING_CARRY / 2; i++)
+		list_fling_rest(&f);
+	list_fling_begin(&f, 200);
+	list_fling_track(&f, 180);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == FLING_BOOST_MAX);
+	/* ... but not the other way, */
+	list_fling_begin(&f, 180);
+	list_fling_track(&f, 200);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -20);
+	/* ... nor after FLING_CARRY frames. */
+	list_fling_begin(&f, 180);
+	for (int i = 0; i <= FLING_CARRY; i++)
+		list_fling_rest(&f);
+	list_fling_track(&f, 200);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -20);
 }
 
 int main(void)

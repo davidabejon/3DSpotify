@@ -224,8 +224,10 @@ void tile_grid_release(tile_grid *g)
 /* One frame of inertia, up to either end. */
 static void coast(tile_grid *g)
 {
-	if (!list_fling_active(&g->fling))
+	if (!list_fling_active(&g->fling)) {
+		list_fling_rest(&g->fling);
 		return;
+	}
 	int scroll = g->scroll + list_fling_step(&g->fling);
 	int max = grid_max_scroll(&g->geom, g->count);
 	scroll = scroll < 0 ? 0 : scroll > max ? max : scroll;

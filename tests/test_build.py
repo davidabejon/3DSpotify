@@ -416,7 +416,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("KEY_L)", source)
             self.assertNotIn("KEY_R)", source)
         # Rows are cut in pixels, never the duration (5.3, 3.3).
-        self.assertIn("ui_parse_fitted(&l->title[i]", rows)
+        self.assertIn("ui_parse_fitted(&l->title[w]", rows)
         # The thumbnail and its note placeholder are the shared ui_art.
         self.assertIn("ui_art(list_thumb_rect(row)", rows)
         draw = (ui_dir / "draw.c").read_text(encoding="utf-8")

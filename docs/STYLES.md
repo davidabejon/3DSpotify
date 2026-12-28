@@ -930,14 +930,17 @@ Duración:
 - En cuanto se usa la cruceta o A, la lista vuelve a filas enteras (4 a la vista) con la
   fila en foco visible, en el mismo frame y sin transición (§6.6).
 - Inercia: si el lápiz se levanta mientras se movía (3 px por frame o más, `FLING_MIN`, con
-  24 como tope), la lista sigue 16 frames (`FLING_FRAMES`, ≈ 270 ms) frenando de forma
+  24 como tope por gesto), la lista sigue 16 frames (`FLING_FRAMES`, ≈ 270 ms) frenando de forma
   uniforme, sin pasar del primer ni del último elemento. Un toque mientras se mueve solo la
   detiene: no pulsa lo que hay debajo (desde ese toque se puede volver a arrastrar).
   Cualquier botón la detiene también. Vale para todas las listas, la rejilla de teselas,
   Ajustes y el gestor. Solo pide frame mientras se mueve (§9). Lógica pura en
   `list_logic.h` (`list_fling`).
-- En los resultados de búsqueda, un gesto que empieza en horizontal no es un arrastre:
-  cambia de tipo (§7.4).
+- Gestos seguidos en el mismo sentido se suman, hasta 72 px por frame (`FLING_BOOST_MAX`):
+  una lista larga se recorre con pocos gestos. La velocidad se recuerda 40 frames
+  (`FLING_CARRY`) desde que la lista para o se la detiene con el lápiz; un botón la olvida.
+- En los resultados de búsqueda, un gesto que empieza claramente en horizontal (más de
+  1,5 px en horizontal por cada uno en vertical) no es un arrastre: cambia de tipo (§7.4).
 
 ---
 
@@ -1094,8 +1097,8 @@ Error:
   izquierda/derecha: hacia la izquierda, el tipo siguiente; hacia la derecha, el anterior.
   Salta los tipos vacíos, no da la vuelta y en el extremo da el empujón de la franja
   (§5.17). El eje lo deciden los primeros 8 px (`DRAG_START`) del lápiz y ya no cambia: más
-  en horizontal que en vertical es un gesto de tipo (la fila tocada vuelve a reposo y no se
-  abre); si no, o en empate, es el arrastre de la lista (§6.9). El tipo cambia al levantar el
+  de 1,5 px en horizontal por cada uno en vertical es un gesto de tipo (la fila tocada vuelve
+  a reposo y no se abre); si no, es el arrastre de la lista (§6.9). El tipo cambia al levantar el
   lápiz, si se desplazó al menos 48 px (`SWIPE_MIN`) en horizontal. La barra de botones no
   cambia: `[◀▶] Tipo` sigue nombrando la acción. Lógica pura en `results_logic.h`.
 - Desplazamiento continuo: la lista se mueve lo justo para mantener visible la fila en foco.

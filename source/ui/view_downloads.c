@@ -573,8 +573,10 @@ static void release_keys(u32 up)
 /* One frame of inertia, up to either end. */
 static void coast(void)
 {
-	if (!list_fling_active(&fling))
+	if (!list_fling_active(&fling)) {
+		list_fling_rest(&fling);
 		return;
+	}
 	int next = dlv_clamp_scroll(&list, scroll + list_fling_step(&fling));
 	if (next == scroll) {
 		list_fling_stop(&fling);

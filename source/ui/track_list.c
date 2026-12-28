@@ -11,8 +11,10 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Title, artist and duration of every row, plus the numbers. */
-#define ROW_GLYPHS     3200
+/* One row's title, artist, duration and number. */
+#define ROW_GLYPHS     176
+/* Rows off screen laid out per frame after the window moves. */
+#define PARSE_AHEAD    2
 #define SCRATCH_GLYPHS UI_FIELD_SIZE
 
 void track_list_thumbs_frame(track_list *l)
@@ -43,9 +45,13 @@ bool track_list_init(track_list *l, track_list_style style)
 	l->stale = true;
 	l->press_index = -1;
 	l->touch.target = -1;
-	l->buf = C2D_TextBufNew(ROW_GLYPHS);
+	bool ok = true;
+	for (int i = 0; i < TRACK_LIST_WINDOW; i++) {
+		l->buf[i] = C2D_TextBufNew(ROW_GLYPHS);
+		ok = ok && l->buf[i];
+	}
 	l->scratch = C2D_TextBufNew(SCRATCH_GLYPHS);
-	if (!l->buf || !l->scratch) {
+	if (!ok || !l->scratch) {
 		track_list_exit(l);
 		return false;
 	}
@@ -55,11 +61,14 @@ bool track_list_init(track_list *l, track_list_style style)
 void track_list_exit(track_list *l)
 {
 	thumbs_client_release(&l->thumbs);
-	if (l->buf)
-		C2D_TextBufDelete(l->buf);
+	for (int i = 0; i < TRACK_LIST_WINDOW; i++) {
+		if (l->buf[i])
+			C2D_TextBufDelete(l->buf[i]);
+		l->buf[i] = NULL;
+	}
 	if (l->scratch)
 		C2D_TextBufDelete(l->scratch);
-	l->buf = l->scratch = NULL;
+	l->scratch = NULL;
 }
 
 void track_list_reset_input(track_list *l)
@@ -113,7 +122,7 @@ static void follow_window(track_list *l)
 	                            TRACK_LIST_WINDOW);
 	if (base != l->base) {
 		l->base = base;
-		l->stale = true;
+		l->moved = true;
 		if (l->style == TRACK_LIST_THUMBS)
 			offer_window(l, true);
 	}
@@ -203,7 +212,7 @@ void track_list_extend(track_list *l, int count)
 		return;
 	/* New rows inside the window need their text and covers. */
 	if (old < l->base + TRACK_LIST_WINDOW) {
-		l->stale = true;
+		l->moved = true;
 		if (l->style == TRACK_LIST_THUMBS)
 			offer_window(l, true);
 	}
@@ -237,97 +246,123 @@ static int row_text_width(void)
 
 bool track_list_text_stale(const track_list *l)
 {
-	return l->stale || l->parsed_lang != lang_get();
+	return l->stale || l->moved || l->parsed_lang != lang_get();
 }
 
+/* Lays out row `index` in its slot. */
+static void parse_row(track_list *l, int index, int width)
+{
+	int w = index % TRACK_LIST_WINDOW;
+	C2D_TextBufClear(l->buf[w]);
+	l->slot_row[w] = index;
+	const sp_track *t = &l->tracks[index];
+	const track_row *r = row_of(l, index);
+	char text[16];
+	if (is_header(r)) {
+		/* A section's title alone, across the row (5.3). */
+		parse(&l->duration[w], l->buf[w], "");
+		l->duration_width[w] = 0;
+		ui_rect row0 = list_row_rect(0);
+		int room = row0.w - 2 * SP_1;
+		if (r->button)
+			room -= header_button_rect(row0).w + SP_2;
+		ui_parse_fitted(&l->title[w], l->buf[w], l->scratch,
+		                tr((str_id)r->index), TXT_CABEZA, room);
+		parse(&l->artist[w], l->buf[w], "");
+		if (l->style == TRACK_LIST_NUMBERS)
+			parse(&l->number[w], l->buf[w], "");
+		return;
+	}
+	/* A collection opens: a chevron. A track that is not on the card
+	 * shows its state as an icon: no text. */
+	if (is_collection(r))
+		snprintf(text, sizeof(text), ">");
+	else if (r && r->off)
+		text[0] = '\0';
+	else
+		list_format_duration(t->duration_ms, text, sizeof(text));
+	parse(&l->duration[w], l->buf[w], text);
+	l->duration_width[w] = ui_text_width(&l->duration[w], TXT_META);
+	/* The duration is never cut (5.3): the title makes room. */
+	int title_width = width - ui_px_ceil(l->duration_width[w]) - SP_2;
+	ui_parse_fitted(&l->title[w], l->buf[w], l->scratch, track_name(t),
+	                TXT_CABEZA, title_width);
+	char sub[192];
+	if (r && r->search) {
+		/* A search result says what it is: "Artist", "Album · <its
+		 * artist>", "Playlist · <its owner>" (pathfinder gives no
+		 * year). */
+		if (r->kind == TRACK_ROW_ARTIST)
+			snprintf(sub, sizeof(sub), "%s", tr(STR_RESULT_ARTIST));
+		else if (r->kind == TRACK_ROW_ALBUM)
+			snprintf(sub, sizeof(sub), tr(STR_RESULT_ALBUM_FMT),
+			         track_artist(t));
+		else if (t->artist[0])
+			snprintf(sub, sizeof(sub), tr(STR_RESULT_PLAYLIST_FMT),
+			         t->artist);
+		else
+			snprintf(sub, sizeof(sub), "%s", tr(STR_PLAYLIST_TYPE));
+	} else if (r && r->release) {
+		/* What it is and when: "Single · 2019", or the type alone. */
+		const char *type = tr(artist_type_label(r->album_type));
+		if (t->year > 0)
+			snprintf(sub, sizeof(sub), tr(STR_RELEASE_FMT), type,
+			         t->year);
+		else
+			snprintf(sub, sizeof(sub), "%s", type);
+	} else if (is_collection(r)) {
+		bool album = r->kind == TRACK_ROW_ALBUM;
+		if (r->done < r->count)
+			snprintf(sub, sizeof(sub),
+			         tr(album ? STR_DLH_ALBUM_PROGRESS_FMT
+			                  : STR_DLH_PLAYLIST_PROGRESS_FMT),
+			         r->done, r->count);
+		else
+			snprintf(sub, sizeof(sub),
+			         tr(album ? STR_DLH_ALBUM_FMT : STR_DLH_PLAYLIST_FMT),
+			         r->count);
+	} else {
+		snprintf(sub, sizeof(sub), "%s", track_artist(t));
+	}
+	ui_parse_fitted(&l->artist[w], l->buf[w], l->scratch, sub, TXT_CUERPO,
+	                width);
+	if (l->style == TRACK_LIST_NUMBERS) {
+		snprintf(text, sizeof(text), "%d", index + 1);
+		parse(&l->number[w], l->buf[w], text);
+	}
+}
+
+/* A row keeps its text while it stays in the window, so a moving window
+ * only lays out the rows that entered it: those on screen at once, the
+ * rest a few per frame. */
 void track_list_ensure_parsed(track_list *l)
 {
 	if (!track_list_text_stale(l))
 		return;
-	C2D_TextBufClear(l->buf);
+	if (l->stale || l->parsed_lang != lang_get())
+		for (int i = 0; i < TRACK_LIST_WINDOW; i++)
+			l->slot_row[i] = -1;
 	int width = row_text_width();
-	int n = l->count - l->base;
-	if (n > TRACK_LIST_WINDOW)
-		n = TRACK_LIST_WINDOW;
-	for (int i = 0; i < n; i++) {
-		const sp_track *t = &l->tracks[l->base + i];
-		const track_row *r = row_of(l, l->base + i);
-		char text[16];
-		if (is_header(r)) {
-			/* A section's title alone, across the row (5.3). */
-			parse(&l->duration[i], l->buf, "");
-			l->duration_width[i] = 0;
-			ui_rect row0 = list_row_rect(0);
-			int room = row0.w - 2 * SP_1;
-			if (r->button)
-				room -= header_button_rect(row0).w + SP_2;
-			ui_parse_fitted(&l->title[i], l->buf, l->scratch,
-			                tr((str_id)r->index), TXT_CABEZA, room);
-			parse(&l->artist[i], l->buf, "");
-			if (l->style == TRACK_LIST_NUMBERS)
-				parse(&l->number[i], l->buf, "");
+	int end = l->count - l->base > TRACK_LIST_WINDOW
+	        ? l->base + TRACK_LIST_WINDOW : l->count;
+	int top = first_row(l);
+	int bottom = top + l->frame.rows + 1;
+	int ahead = PARSE_AHEAD;
+	bool pending = false;
+	for (int index = l->base; index < end; index++) {
+		if (l->slot_row[index % TRACK_LIST_WINDOW] == index)
 			continue;
-		}
-		/* A collection opens: a chevron. A track that is not on the card
-		 * shows its state as an icon: no text. */
-		if (is_collection(r))
-			snprintf(text, sizeof(text), ">");
-		else if (r && r->off)
-			text[0] = '\0';
-		else
-			list_format_duration(t->duration_ms, text, sizeof(text));
-		parse(&l->duration[i], l->buf, text);
-		l->duration_width[i] = ui_text_width(&l->duration[i], TXT_META);
-		/* The duration is never cut (5.3): the title makes room. */
-		int title_width = width - ui_px_ceil(l->duration_width[i]) - SP_2;
-		ui_parse_fitted(&l->title[i], l->buf, l->scratch, track_name(t),
-		                TXT_CABEZA, title_width);
-		char sub[192];
-		if (r && r->search) {
-			/* A search result says what it is: "Artist", "Album · <its
-			 * artist>", "Playlist · <its owner>" (pathfinder gives no
-			 * year). */
-			if (r->kind == TRACK_ROW_ARTIST)
-				snprintf(sub, sizeof(sub), "%s", tr(STR_RESULT_ARTIST));
-			else if (r->kind == TRACK_ROW_ALBUM)
-				snprintf(sub, sizeof(sub), tr(STR_RESULT_ALBUM_FMT),
-				         track_artist(t));
-			else if (t->artist[0])
-				snprintf(sub, sizeof(sub), tr(STR_RESULT_PLAYLIST_FMT),
-				         t->artist);
-			else
-				snprintf(sub, sizeof(sub), "%s", tr(STR_PLAYLIST_TYPE));
-		} else if (r && r->release) {
-			/* What it is and when: "Single · 2019", or the type alone. */
-			const char *type = tr(artist_type_label(r->album_type));
-			if (t->year > 0)
-				snprintf(sub, sizeof(sub), tr(STR_RELEASE_FMT), type,
-				         t->year);
-			else
-				snprintf(sub, sizeof(sub), "%s", type);
-		} else if (is_collection(r)) {
-			bool album = r->kind == TRACK_ROW_ALBUM;
-			if (r->done < r->count)
-				snprintf(sub, sizeof(sub),
-				         tr(album ? STR_DLH_ALBUM_PROGRESS_FMT
-				                  : STR_DLH_PLAYLIST_PROGRESS_FMT),
-				         r->done, r->count);
-			else
-				snprintf(sub, sizeof(sub),
-				         tr(album ? STR_DLH_ALBUM_FMT : STR_DLH_PLAYLIST_FMT),
-				         r->count);
-		} else {
-			snprintf(sub, sizeof(sub), "%s", track_artist(t));
-		}
-		ui_parse_fitted(&l->artist[i], l->buf, l->scratch, sub, TXT_CUERPO,
-		                width);
-		if (l->style == TRACK_LIST_NUMBERS) {
-			snprintf(text, sizeof(text), "%d", l->base + i + 1);
-			parse(&l->number[i], l->buf, text);
-		}
+		if (index >= top && index <= bottom)
+			parse_row(l, index, width);
+		else if (ahead > 0) {
+			ahead--;
+			parse_row(l, index, width);
+		} else
+			pending = true;
 	}
 	l->parsed_lang = lang_get();
 	l->stale = false;
+	l->moved = pending;
 }
 
 /* --- State ------------------------------------------------------------- */
@@ -409,8 +444,10 @@ static void drag_end(track_list *l)
 /* One frame of inertia, up to either end. */
 static void coast(track_list *l)
 {
-	if (!list_fling_active(&l->fling))
+	if (!list_fling_active(&l->fling)) {
+		list_fling_rest(&l->fling);
 		return;
+	}
 	int scroll = l->scroll + list_fling_step(&l->fling);
 	int max = list_max_scroll_in(l->frame, l->count);
 	scroll = scroll < 0 ? 0 : scroll > max ? max : scroll;
@@ -570,8 +607,10 @@ static void draw_number(const track_list *l, ui_rect row, int index)
 	ui_rect box = list_thumb_rect(row);
 	ui_fill(box, COL_TINTA);
 	ui_fill(ui_rect_inset(box, OUTLINE_W), COL_CAPA_ALTA);
-	ui_text_centered(&l->number[index - l->base], box.x + box.w / 2,
-	                 box.y + box.h / 2, TXT_META, COL_TEXTO_2);
+	int w = index % TRACK_LIST_WINDOW;
+	if (l->slot_row[w] == index)
+		ui_text_centered(&l->number[w], box.x + box.w / 2,
+		                 box.y + box.h / 2, TXT_META, COL_TEXTO_2);
 }
 
 /* A collection's or an artist's cover (5.3). In the downloads, with a
@@ -619,8 +658,8 @@ static void draw_header_row(const track_list *l, ui_rect row, int index,
 		ui_icon_button(b, look->active ? UI_BUTTON_PRIMARY
 		                               : UI_BUTTON_SECONDARY, button, &icon);
 	}
-	int w = index - l->base;
-	if (w < 0 || w >= TRACK_LIST_WINDOW)
+	int w = index % TRACK_LIST_WINDOW;
+	if (l->slot_row[w] != index)
 		return;
 	int h = ui_line_height(TXT_CABEZA);
 	int cy = row.y + row.h - SP_2 - h / 2;
@@ -658,8 +697,8 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 		title_ink = meta_ink = COL_TEXTO_OFF;
 
 	/* Rows on screen are always inside the window (list_window_base). */
-	int w = index - l->base;
-	if (w < 0 || w >= TRACK_LIST_WINDOW)
+	int w = index % TRACK_LIST_WINDOW;
+	if (l->slot_row[w] != index)
 		return;
 	int x = list_text_x(row);
 	int title_cy = row.y + SP_1 + ui_line_height(TXT_CABEZA) / 2;

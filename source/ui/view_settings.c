@@ -601,8 +601,10 @@ static press_state *target_press(int target)
 /* One frame of inertia, up to either end. */
 static void coast(const settings_layout *l)
 {
-	if (!list_fling_active(&fling))
+	if (!list_fling_active(&fling)) {
+		list_fling_rest(&fling);
 		return;
+	}
 	int next = settings_clamp_scroll(l, *scroll_ref() +
 	                                    list_fling_step(&fling));
 	if (next == *scroll_ref())
