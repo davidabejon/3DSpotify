@@ -51,6 +51,8 @@
 #include "view_downloads.h"
 #include "view_settings.h"
 #include "worker_priority.h"
+#include "lyrics_feed.h"
+#include "top_lyrics.h"
 #include "stb_vorbis.h"
 
 #define SOC_BUFFER 0x100000
@@ -1670,7 +1672,7 @@ static bool player_preparing(void)
 	return player.phase == PLAYER_PHASE_LOADING;
 }
 
-static unsigned player_elapsed(void)
+static uint32_t player_position_ms(void)
 {
 	player_stream *s = &player.s;
 	if (player.phase != PLAYER_PHASE_PLAYING || !s->decoder_open ||
@@ -1691,7 +1693,12 @@ static unsigned player_elapsed(void)
 	} else {
 		played_frames = s->displayed_played_frames;
 	}
-	return (unsigned)(played_frames / s->info.sample_rate);
+	return (uint32_t)((uint64_t)played_frames * 1000 / s->info.sample_rate);
+}
+
+static unsigned player_elapsed(void)
+{
+	return player_position_ms() / 1000;
 }
 
 static player_info player_snapshot(void)
@@ -1812,6 +1819,65 @@ static bool queue_showing(void)
 	       queue_open && !details_active(TAB_PLAYER);
 }
 
+/* Lyrics: the setting (off unless turned on), and whether X asked for them
+ * on the top screen. */
+static bool lyrics_setting;
+static bool lyrics_wanted;
+
+static void lyrics_init(void)
+{
+	char value[4];
+	lyrics_setting = cfg_get("lyrics", value, sizeof(value)) &&
+	                 strcmp(value, "1") == 0;
+	view_settings_set_value(SETTINGS_ID_LYRICS, lyrics_setting);
+}
+
+static void lyrics_set(bool on)
+{
+	lyrics_setting = on;
+	if (!on)
+		lyrics_wanted = false;
+	cfg_set_async("lyrics", on ? "1" : "0");
+	view_settings_set_value(SETTINGS_ID_LYRICS, on);
+}
+
+/* Once per frame: the track's lookup, and what the top screen shows. With
+ * the setting off nothing is ever sent. */
+static void lyrics_sync(void)
+{
+	const sp_track *track = lyrics_setting && top_music_on(player.phase)
+	                        ? player_track() : NULL;
+	lyrics_feed_tick(track,
+	                 lyrics_may_ask(lyrics_setting, net_online,
+	                                player.phase == PLAYER_PHASE_PLAYING,
+	                                prep.thread != NULL));
+	/* The document even with them off: they fade out over it. */
+	const lyrics_doc *doc = lyrics_setting ? lyrics_feed_doc() : NULL;
+	top_lyrics_set(doc, lyrics_feed_serial(),
+	               player.phase == PLAYER_PHASE_FINISHED
+	               ? UINT32_MAX - 1 : player_position_ms(),
+	               status_bar_on,
+	               lyrics_shows(lyrics_wanted, lyrics_setting,
+	                            lyrics_feed_state()));
+	top_set_lyrics(top_lyrics_visible());
+}
+
+/* X on the player. */
+static void lyrics_press(void)
+{
+	static const str_id says[] = {
+		[LYRICS_SAY_OFF] = STR_LYRICS_OFF,
+		[LYRICS_SAY_OFFLINE] = STR_LYRICS_OFFLINE,
+		[LYRICS_SAY_SEARCHING] = STR_LYRICS_SEARCHING,
+		[LYRICS_SAY_NONE] = STR_LYRICS_NONE,
+		[LYRICS_SAY_ERROR] = STR_LYRICS_ERROR,
+	};
+	lyrics_notice notice = lyrics_toggle(&lyrics_wanted, lyrics_setting,
+	                                     net_online, lyrics_feed_state());
+	if (notice != LYRICS_SAY_NOTHING)
+		view_player_notice(says[notice], notice == LYRICS_SAY_SEARCHING);
+}
+
 /* The queue as it is now, to its page. */
 static void queue_view_sync(void)
 {
@@ -1925,6 +1991,7 @@ static void frame(void)
 		top_set(&info);
 		top_set_detail(top_detail_sync(), &detail_art);
 		top_set_queue(queue_showing());
+		lyrics_sync();
 		results_strip strip;
 		bool listed = view_results_strip(&strip);
 		top_set_results(top_shows_strip(active_tab,
@@ -3503,6 +3570,9 @@ static void apply_setting(settings_id id, int value)
 		quality_set(id, value, true);
 		downloads_set_format(quality_format(download_quality));
 		break;
+	case SETTINGS_ID_LYRICS:
+		lyrics_set(value != 0);
+		break;
 	case SETTINGS_ID_SLEEP_TIMER:
 		sleep_timer_set(value);
 		break;
@@ -3785,6 +3855,11 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				}
 				break;
 			}
+			/* Plain lyrics, the Circle Pad (the D-pad is the volume). */
+			if ((down & (KEY_CPAD_UP | KEY_CPAD_DOWN)) &&
+			    lyrics_shows(lyrics_wanted, lyrics_setting,
+			                 lyrics_feed_state()))
+				top_lyrics_scroll((down & KEY_CPAD_UP) ? -1 : 1);
 			switch (view_player_update(down)) {
 			case PLAYER_ACTION_TOGGLE:
 				player_toggle();
@@ -3833,6 +3908,9 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				break;
 			case PLAYER_ACTION_DOWNLOAD:
 				download_playing();
+				break;
+			case PLAYER_ACTION_LYRICS:
+				lyrics_press();
 				break;
 			case PLAYER_ACTION_OPEN_QUEUE:
 				queue_open = true;
@@ -4099,6 +4177,7 @@ static void stop_tabs(void)
 	downloads_stop();
 	downloads_session = NULL;
 	account_stop();
+	lyrics_feed_stop();
 	/* Waits: after this the session, TLS and sockets may go away, and a
 	 * thumbnail request still in flight would use them freed. */
 	thumbs_wait();
@@ -4714,6 +4793,7 @@ int main(int argc, char **argv)
 	cfg_set_path(NULL);
 	language_init();
 	shuffle_init();
+	lyrics_init();
 	repeat_init();
 	autosync_init();
 	status_bar_init();

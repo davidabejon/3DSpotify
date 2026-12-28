@@ -6,8 +6,8 @@
  * thread stack.
  *
  * Privacy: every lookup sends the track's title, artist, album and length
- * to lrclib.net, a third party, not Spotify. Nothing calls this yet; when
- * the lyrics are wired into the app, both READMEs must say so. */
+ * to lrclib.net, a third party, not Spotify. So it only runs with the
+ * setting on (ui/lyrics_feed.h), and both READMEs say so. */
 #ifndef LYRICS3DS_H
 #define LYRICS3DS_H
 

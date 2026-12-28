@@ -1,4 +1,5 @@
 #include "about_layout.h"
+#include "art_blur.h"
 #include "art_cache_logic.h"
 #include "artist_logic.h"
 #include "art_url.h"
@@ -11,6 +12,8 @@
 #include "home_feed_logic.h"
 #include "home_logic.h"
 #include "http_logic.h"
+#include "lyrics_layout.h"
+#include "lyrics_logic.h"
 #include "json3ds.h"
 #include "image_util.h"
 #include "lang.h"
@@ -2496,6 +2499,11 @@ static void test_queue_top_screen(void)
 	assert(top_mode_in_queue(big, false) == TOP_ART_BIG);
 	assert(top_mode_in_queue(TOP_DETAIL, true) == TOP_DETAIL);
 	assert(top_mode_in_queue(TOP_LOGO, true) == TOP_LOGO);
+	/* The lyrics take the big cover's place and nothing else's. */
+	assert(top_mode_with_lyrics(TOP_ART_BIG, true) == TOP_LYRICS);
+	assert(top_mode_with_lyrics(TOP_ART_BIG, false) == TOP_ART_BIG);
+	assert(top_mode_with_lyrics(TOP_DETAIL, true) == TOP_DETAIL);
+	assert(top_mode_with_lyrics(TOP_NOW_CARD, true) == TOP_NOW_CARD);
 }
 
 static void test_queue_drop_known(void)
@@ -3708,10 +3716,10 @@ static void test_settings_model(void)
 	assert(settings_choice_desc(SETTINGS_ID_START_TAB, 0) == STR_COUNT);
 	assert(settings_find(SETTINGS_ID_CLEAR_SEARCHES, NULL)->confirm ==
 	       STR_SETTINGS_CONFIRM_CLEAR_SEARCHES);
-	/* Playback: the sound, the streaming's quality and the sleep timer;
-	 * the downloads' quality is with the downloads. */
+	/* Playback: the sound, the streaming's quality, the lyrics and the
+	 * sleep timer; the downloads' quality is with the downloads. */
 	settings_page_entries(SETTINGS_PAGE_PLAYBACK, &n);
-	assert(n == 3);
+	assert(n == 4);
 	assert(settings_index_of(SETTINGS_PAGE_PLAYBACK,
 	                         SETTINGS_ID_DOWNLOAD_QUALITY) == -1);
 	assert(settings_index_of(SETTINGS_PAGE_DOWNLOADS,
@@ -6334,6 +6342,134 @@ static void test_downloads_retry_and_busy(void)
 	assert(!dl_player_busy(false, false, false));
 }
 
+/* Rows of each line of a made-up lyric: ctx is the table. */
+static int lyric_rows(int line, void *ctx)
+{
+	return ((const int *)ctx)[line];
+}
+
+static void test_lyrics_layout(void)
+{
+	/* Under the status bar when it shows, and shorter for it. */
+	ui_rect plain = lyrics_area(false), under = lyrics_area(true);
+	assert(plain.y == SP_3 && plain.y + plain.h == SCREEN_H - SP_3);
+	assert(under.y >= STATUS_H && under.y + under.h == SCREEN_H - SP_3);
+	assert(plain.x + plain.w + SP_2 + LYRICS_SCROLL_W <= SCREEN_TOP_W);
+	assert(lyrics_visible_rows(false, 15) == 14);
+	assert(lyrics_visible_rows(true, 15) == 13);
+	assert(lyrics_visible_rows(false, 1) == LYRICS_ROWS_VISIBLE_MAX);
+	assert(lyrics_visible_rows(false, 0) == 0);
+
+	int rows[8] = { 1, 1, 2, 1, 3, 1, 1, 1 };
+	lyrics_placed out[LYRICS_ROWS_VISIBLE_MAX];
+	/* The verse being sung is centred and taller; the others stack around
+	 * it, `gap` apart. */
+	const lyrics_metrics m = { 10, 20, 4, 100 };
+	int y3 = lyrics_stack_y(8, 3, 3, lyric_rows, rows, &m);
+	assert(y3 == 40);
+	assert(lyrics_stack_y(8, 3, 2, lyric_rows, rows, &m) == y3 - 4 - 20);
+	assert(lyrics_stack_y(8, 3, 4, lyric_rows, rows, &m) == y3 + 20 + 4);
+	assert(lyrics_stack_y(8, 3, 5, lyric_rows, rows, &m) ==
+	       y3 + 20 + 4 + 30 + 4);
+	/* Only whole verses inside the column show. */
+	int first, last;
+	assert(lyrics_stack_range(8, 3, lyric_rows, rows, &m, &first, &last));
+	assert(first == 1 && last == 4);
+	/* Before the first is sung it waits in the middle, small. */
+	assert(lyrics_stack_y(8, -1, 0, lyric_rows, rows, &m) == 45);
+	assert(!lyrics_stack_range(0, -1, lyric_rows, rows, &m, &first,
+	                           &last));
+	/* A verse taller than the column still shows, alone. */
+	const lyrics_metrics tiny = { 10, 20, 4, 30 };
+	assert(lyrics_stack_range(8, 4, lyric_rows, rows, &tiny, &first,
+	                          &last));
+	assert(first == 4 && last == 4);
+	/* The slide: from 0 to 1, fastest at the start, and it ends. */
+	assert(lyrics_ease(0) == 0.0f);
+	assert(lyrics_ease(LYRICS_ANIM_MS / 2) > 0.5f);
+	assert(lyrics_ease(LYRICS_ANIM_MS) == 1.0f);
+	assert(lyrics_ease(LYRICS_ANIM_MS * 10) == 1.0f);
+	assert(lyrics_mix(10.0f, 20.0f, 0.5f) == 15.0f);
+	int n;
+
+	/* A page: from its first line, whole ones only. */
+	n = lyrics_place_page(8, 2, 5, lyric_rows, rows, out);
+	assert(n == 2 && out[0].line == 2 && out[1].line == 3);
+	assert(out[1].row == 2);
+	/* The furthest a page goes: the rest fits, and no more. */
+	assert(lyrics_max_scroll(8, 7, lyric_rows, rows) == 3);
+	assert(lyrics_max_scroll(8, 16, lyric_rows, rows) == 0);
+	assert(lyrics_max_scroll(5, 2, lyric_rows, rows) == 4);
+	assert(lyrics_max_scroll(0, 7, lyric_rows, rows) == 0);
+}
+
+static void test_lyrics_cover(void)
+{
+	/* The change goes from where it was, either way, and ends. */
+	assert(lyrics_fade(0.0f, true, 0) == 0.0f);
+	assert(lyrics_fade(0.0f, true, LYRICS_FADE_MS) == 1.0f);
+	assert(lyrics_fade(1.0f, false, LYRICS_FADE_MS * 2) == 0.0f);
+	assert(lyrics_fade(0.5f, false, 0) == 0.5f);
+	assert(lyrics_fade(0.0f, true, LYRICS_FADE_MS / 2) > 0.5f);
+	/* The words wait for the veil. */
+	assert(lyrics_text_alpha(0.0f) == 0.0f);
+	assert(lyrics_text_alpha(0.4f) == 0.0f);
+	assert(lyrics_text_alpha(1.0f) == 1.0f);
+
+	/* The soft copy: a flat colour stays itself, in RGBA again, and a
+	 * hard edge is smoothed. */
+	static uint8_t tex[64 * 64 * 4];
+	static uint8_t soft[ART_BLUR_SIZE * ART_BLUR_SIZE * 4];
+	for (int y = 0; y < 64; y++)
+		for (int x = 0; x < 64; x++) {
+			uint8_t *p = tex + image_morton_offset(x, y, 64) * 4;
+			p[0] = 255;                  /* A */
+			p[1] = 30;                   /* B */
+			p[2] = 20;                   /* G */
+			p[3] = x < 32 ? 0 : 255;     /* R */
+		}
+	art_blur(tex, 64, 64, 64, soft);
+	const uint8_t *left = soft + (10 * ART_BLUR_SIZE) * 4;
+	const uint8_t *right = left + (ART_BLUR_SIZE - 1) * 4;
+	const uint8_t *middle = left + (ART_BLUR_SIZE / 2) * 4;
+	assert(left[0] == 0 && right[0] == 255);
+	assert(middle[0] > 40 && middle[0] < 215);
+	assert(left[1] == 20 && left[2] == 30 && left[3] == 255);
+}
+
+static void test_lyrics_logic(void)
+{
+	assert(lyrics_may_ask(true, true, true, false));
+	/* Off, nothing is ever sent; nor while a track is being prepared. */
+	assert(!lyrics_may_ask(false, true, true, false));
+	assert(!lyrics_may_ask(true, false, true, false));
+	assert(!lyrics_may_ask(true, true, false, false));
+	assert(!lyrics_may_ask(true, true, true, true));
+
+	bool on = false;
+	assert(lyrics_toggle(&on, false, true, LYRICS_READY) == LYRICS_SAY_OFF);
+	assert(!on);
+	assert(lyrics_toggle(&on, true, false, LYRICS_READY) ==
+	       LYRICS_SAY_NOTHING);
+	assert(on && lyrics_shows(on, true, LYRICS_READY));
+	/* A track without them: the cover, and X says why. */
+	assert(!lyrics_shows(on, true, LYRICS_NONE));
+	assert(lyrics_toggle(&on, true, true, LYRICS_NONE) == LYRICS_SAY_NONE);
+	assert(lyrics_toggle(&on, true, true, LYRICS_ERROR) == LYRICS_SAY_ERROR);
+	assert(on);
+	on = false;
+	assert(lyrics_toggle(&on, true, false, LYRICS_WAITING) ==
+	       LYRICS_SAY_OFFLINE);
+	assert(!on);
+	/* Asked for while they are on their way, and taken back. */
+	assert(lyrics_toggle(&on, true, true, LYRICS_SEARCHING) ==
+	       LYRICS_SAY_SEARCHING);
+	assert(on);
+	assert(lyrics_toggle(&on, true, true, LYRICS_SEARCHING) ==
+	       LYRICS_SAY_NOTHING);
+	assert(!on);
+}
+
 static void test_playback_next_playable(void)
 {
 	/* Five tracks played in a shuffled order; only 1 and 3 downloaded. */
@@ -7224,5 +7360,8 @@ int main(void)
 	test_queue_growth_and_removal();
 	test_queue_layout();
 	test_queue_top_screen();
+	test_lyrics_layout();
+	test_lyrics_logic();
+	test_lyrics_cover();
 	return 0;
 }

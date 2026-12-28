@@ -18,6 +18,8 @@ typedef enum {
 	TOP_LOGO,
 	TOP_NOW_CARD,
 	TOP_ART_BIG,
+	/* The player's lyrics, in the big cover's place (top_lyrics.h). */
+	TOP_LYRICS,
 	/* The detail on top of the active tab, or the focused tile or result
 	 * previewed: its card (STYLES.md 7.12). */
 	TOP_DETAIL,
@@ -73,6 +75,13 @@ static inline top_mode top_mode_for(app_tab tab, player_phase phase,
 static inline top_mode top_mode_in_queue(top_mode mode, bool queue_page)
 {
 	return queue_page && mode == TOP_ART_BIG ? TOP_NOW_CARD : mode;
+}
+
+/* X on the player (7.5): the lyrics take the big cover's place, and only
+ * its place. */
+static inline top_mode top_mode_with_lyrics(top_mode mode, bool lyrics)
+{
+	return lyrics && mode == TOP_ART_BIG ? TOP_LYRICS : mode;
 }
 
 /* Settings' top screen by where it is: the account on the root, the

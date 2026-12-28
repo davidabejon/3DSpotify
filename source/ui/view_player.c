@@ -37,7 +37,7 @@ static C2D_TextBuf static_buf, track_buf, time_buf, scratch_buf;
 static C2D_Text idle_text, stage_text, finished_text, volume_label;
 static C2D_Text failed_title, failed_body, seek_wait_text;
 static C2D_Text letter_text[GLYPH_COUNT];
-static C2D_Text hint_pause, hint_play, hint_retry, hint_back, hint_save;
+static C2D_Text hint_pause, hint_play, hint_retry, hint_back, hint_lyrics;
 static C2D_Text hint_queue;
 static C2D_Text title_text, artist_text, album_text, queue_text;
 static C2D_Text elapsed_text, duration_text, saved_text;
@@ -238,7 +238,7 @@ static void parse_static(void)
 	parse(&hint_play, static_buf, tr(STR_HINT_PLAY));
 	parse(&hint_retry, static_buf, tr(STR_HINT_RETRY));
 	parse(&hint_back, static_buf, tr(STR_HINT_BACK));
-	parse(&hint_save, static_buf, tr(STR_HINT_DOWNLOAD));
+	parse(&hint_lyrics, static_buf, tr(STR_HINT_LYRICS));
 	parse(&hint_queue, static_buf, tr(STR_HINT_QUEUE));
 }
 
@@ -724,10 +724,11 @@ player_action view_player_update(u32 down)
 		return press_key(PLAYER_CONTROL_PREV, -1);
 	if ((down & KEY_RIGHT) && control_enabled(PLAYER_CONTROL_NEXT))
 		return press_key(PLAYER_CONTROL_NEXT, -1);
-	/* 6.7: the bar follows in the same frame. */
-	if (down & KEY_UP)
+	/* 6.7: the bar follows in the same frame. The D-pad only: the Circle
+	 * Pad scrolls the lyrics. */
+	if (down & KEY_DUP)
 		return PLAYER_ACTION_VOLUME_UP;
-	if (down & KEY_DOWN)
+	if (down & KEY_DDOWN)
 		return PLAYER_ACTION_VOLUME_DOWN;
 	if (down & KEY_B) {
 		press_begin(&press_glyph[GLYPH_B]);
@@ -736,10 +737,9 @@ player_action view_player_update(u32 down)
 	}
 	if (down & KEY_SELECT)
 		return PLAYER_ACTION_LANGUAGE;
-	if ((down & KEY_X) && save_shown() && !info.offline) {
-		/* Its bubble says what came of it, whatever the state. */
+	if ((down & KEY_X) && save_shown()) {
 		press_begin(&press_glyph[GLYPH_X]);
-		queue(PLAYER_ACTION_DOWNLOAD, &press_glyph[GLYPH_X]);
+		return PLAYER_ACTION_LYRICS;
 	} else if ((down & KEY_Y) && has_queue()) {
 		press_begin(&press_glyph[GLYPH_Y]);
 		queue(PLAYER_ACTION_OPEN_QUEUE, &press_glyph[GLYPH_Y]);
@@ -937,9 +937,9 @@ static void draw_hints(const player_look *look)
 		hints[n++] = (ui_hint){ &letter_text[GLYPH_A], a_label,
 		                        glyph_colors[GLYPH_A],
 		                        look->glyph[GLYPH_A], NULL };
-	if (!look->offline &&
-	    (look->saved == DL_BUTTON_DOWNLOAD || look->saved == DL_BUTTON_RETRY))
-		hints[n++] = (ui_hint){ &letter_text[GLYPH_X], &hint_save,
+	/* With a track's text on screen (save_shown). */
+	if (look->saved != (dl_button)-1)
+		hints[n++] = (ui_hint){ &letter_text[GLYPH_X], &hint_lyrics,
 		                        glyph_colors[GLYPH_X],
 		                        look->glyph[GLYPH_X], NULL };
 	if (has_queue())

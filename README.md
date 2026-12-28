@@ -116,8 +116,9 @@ language on any screen.
 |---|---|---|---|---|
 | **A** | Open playlist | Play song / open result | Pause / resume | Play from that song |
 | **B** | — | Back | Back to Search | Back one level |
-| **X** | — | Song detail | Download track | Song detail |
+| **X** | — | Song detail | Show/hide lyrics | Song detail |
 | **Y** | Search | New search | Queue | Shuffle on/off |
+| **Circle Pad** | Move | Move | Scroll plain lyrics | Move |
 | **D-pad** | Move | Up/down: move · left/right: result type | Left/right: track · up/down: volume | Move |
 
 On **Search**, you can also swipe sideways on the results to change the type.
@@ -130,10 +131,22 @@ Tap "3 of 24", or press **Y**, to see the queue: play any song in it, or press
 followed by an endless radio of similar songs; an album or playlist plays its
 own list, in order or shuffled.
 
+### Lyrics
+
+Turn on **Settings → Playback → Lyrics** (off by default), then press **X** on
+the **Playing** tab to swap the cover for the lyrics on the top screen. Synced
+lyrics follow the song; plain ones scroll with the Circle Pad.
+
+> [!IMPORTANT]
+> Lyrics come from [LRCLIB](https://lrclib.net), a third party that is not
+> Spotify. With the setting on, the app sends it the title, artist, album and
+> length of each track you play. With it off, the app never contacts
+> lrclib.net.
+
 ### Downloads and offline mode
 
 Songs, albums and playlists (Liked Songs too) can be saved to the SD card from
-their detail screen, or with **X** on the **Playing** tab. They download in the
+their detail screen, or with the download icon on the **Playing** tab. They download in the
 background, one song at a time. Spotify limits how many audio keys an account
 can request, so a large playlist takes a while.
 
@@ -153,7 +166,7 @@ plays only what is downloaded. **Retry connection** (Home) or **Reconnect**
 | Category | Options |
 |---|---|
 | **General** | Language, tab on start, status bar, what closing the lid does, clear recent searches. |
-| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps), sleep timer. |
+| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps), lyrics, sleep timer. |
 | **Downloads** | Download manager, sync playlists on start, download quality. |
 | **Account** | Reconnect, pair another account. |
 | **Updates** | Installed and latest version, check for updates, release notes, check on start. |

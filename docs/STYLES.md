@@ -101,7 +101,9 @@ Todas las combinaciones de la tabla tienen un contraste ≥ 4.5:1, también en e
   reproductor (§5.18), donde va en pequeño sobre `capa`. La pantalla superior
   de Ajustes (§7.8) oscurece el fondo y el logotipo con un velo `sombra` al 80 % de opacidad
   (`ABOUT_VEIL_*` en `theme.h`); el resultado queda más oscuro que `capa`, así que el texto
-  sobre él sigue las combinaciones de `capa` (§2.6).
+  sobre él sigue las combinaciones de `capa` (§2.6). La letra (§7.5) va sobre la carátula
+  desenfocada bajo un velo `tinta` al 50 % (`LYRICS_VEIL_ALPHA`), y funde al entrar, al
+  salir y al cambiar de verso.
 - `texto` no se usa como relleno, salvo en el código QR (§5.13): un QR necesita módulos
   oscuros sobre fondo claro para que lo lea una cámara, y es la única superficie blanca de la
   aplicación. `texto_2` solo rellena los glifos START y SELECT (§5.6) y el mando del
@@ -912,6 +914,7 @@ Duración:
 
 - Arriba/abajo actualiza la barra de volumen en el mismo frame.
 - En el reproductor, el glifo ▲▼ de la barra de botones se invierte (§6.5).
+- En el reproductor solo la cruceta: el botón deslizante desplaza la letra (§7.5).
 
 ### 6.8 Reproducir / pausa
 
@@ -1196,11 +1199,41 @@ Error:
     por cargar, con conexión y sitio en la cola) no da la vuelta.
   - «Me gusta» no está en el reproductor: no hay un servicio confirmado para guardar y quitar
     una canción de la biblioteca.
+- Letras: con el ajuste de §7.8 activado, X las muestra en la superior en lugar de la
+  carátula grande, y vuelve a ocultarlas; la inferior no cambia. Solo ahí: un detalle
+  abierto, la cola y las demás pestañas enseñan lo de siempre. La elección dura hasta que
+  se cierra la app: una pista sin letra enseña su carátula y la siguiente, su letra.
+  - Fondo: la carátula a todo el ancho (400×400, recortada arriba y abajo), desenfocada
+    (`art_blur.h`: promediada a 128×128, apenas suavizada y estirada) y bajo un velo `tinta` al
+    50 %. Sobre una carátula blanca, `lima` y `texto_2` quedan a unos 3 : 1, y las distingue el contorno. Sin carátula, el
+    degradado de siempre, sin velo.
+  - Al entrar (400 ms, frenando al final) la carátula grande crece hasta llenar la pantalla
+    mientras se desenfoca y se vela, y la letra aparece cuando el velo ya está casi puesto.
+    Al salir, al revés, desde donde estuviera. Al cambiar de pista se vuelve a la carátula
+    sin transición.
+  - Columna de x 16 a 384, de y 12 (28 con la barra de estado) a 228, texto `t_cuerpo`
+    centrado, con un contorno `tinta` de 1 px que separa las letras de la carátula. Los
+    versos se parten por palabras y ninguno se recorta ni se enseña a medias
+    (`lyrics_layout.h`).
+  - Sincronizadas: el verso que suena, centrado en la altura, en `t_titulo` · `lima`; los
+    demás en `t_cuerpo` · `texto_2`, separados `e1`. Todos se parten al ancho del tamaño
+    grande, así que no cambian de líneas al crecer. Al cambiar de verso la pila se desliza
+    en 300 ms, frenando al final: el nuevo crece y se enciende, el anterior encoge, y los
+    que entran o salen se funden. Un salto de más de tres versos (buscar en la barra) no se
+    desliza. Se dibuja cada frame solo mientras dura el deslizamiento (§9).
+  - Sin sincronizar: en `texto`, desde arriba; el botón deslizante las desplaza un verso
+    (mantenido, sigue), con el indicador de §5.11 si no caben. La cruceta sigue siendo el
+    volumen; el botón deslizante no lo cambia en esta pestaña.
+  - La búsqueda es una por pista, en segundo plano y por debajo del decodificador, nunca
+    mientras se prepara una pista; un fallo o una pista sin letra no se reintentan mientras
+    siga puesta. X mientras se busca dice «Buscando la letra...» y la enseña al llegar (otra
+    X lo anula). Sin nada que enseñar, X solo saca una burbuja (§5.9): ajuste apagado, sin
+    conexión, sin letra o fallo.
 - El icono de descarga dice dónde está la pista: flecha (no descargada, o falló), reloj (en
   cola), su porcentaje en `t_meta` (descargándose, tomado con el reloj: una vez por segundo)
   o check en `lima` (en la SD). El icono es estático (§9). Tocarlo
-  con flecha, o pulsar X, la descarga; una burbuja (§5.9) dice lo que pasó. La barra añade
-  `[X] Descargar` mientras la flecha se ve. Borrar una descarga no se hace aquí: se hace en
+  con flecha la descarga (no tiene botón físico); una burbuja (§5.9) dice lo que pasó. La
+  barra añade `[X] Letra` mientras hay una canción puesta. Borrar una descarga no se hace aquí: se hace en
   el detalle de canción (§7.10).
 - Los iconos de los tres controles son del juego de 24 px (§5.10).
 - Anterior y siguiente se deshabilitan (§6.1) en los extremos de la cola, salvo si la cola
@@ -1309,7 +1342,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 ```
  Raíz (categorías)
  ├── General ............ Idioma ▸ · Pestaña al abrir ▸ · Barra de estado ◐ · Al cerrar la tapa ▸ · Borrar búsquedas
- ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Temporizador ▸
+ ├── Reproducción ....... Salida de sonido ▸ · Calidad del streaming ▸ · Letras ◐ · Temporizador ▸
  ├── Descargas .......... Gestor de descargas ▸ [gestor §7.13] · Sincronizar al iniciar ◐ · Calidad ▸
  ├── Cuenta ............. Volver a conectar · Emparejar otra cuenta
  └── Actualizaciones .... Buscar actualizaciones · Novedades · Comprobar al iniciar ◐
@@ -1344,7 +1377,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   | Categoría | Resumen |
   |-----------|---------|
   | General | lo que contiene: «Idioma, inicio, barra, tapa y búsquedas» |
-  | Reproducción | lo que contiene: «Sonido, calidad y temporizador» |
+  | Reproducción | lo que contiene: «Sonido, calidad, letras y reloj» |
   | Descargas | «3 en cola» si algo espera; si no, el estado de la cola de la ficha del gestor (§7.13): «Nada pendiente», «En pausa», «Sin conexión», «La tarjeta SD está llena» |
   | Cuenta | el nombre visible (o el de usuario) con sesión online; «Sin conexión» sin ella. Es un dato personal, pero Ajustes es justo donde se muestra la cuenta |
   | Actualizaciones | «v1.3.1, al día», «v1.4.0 disponible», «Buscando actualizaciones...»; sin respuesta, la versión instalada («v1.3.1») |
@@ -1373,8 +1406,12 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       Si hay alguna, pide una segunda A («Pulsa A otra vez para borrarlas»); al acabar, la
       burbuja «Búsquedas recientes borradas». Sin ninguna, la burbuja lo dice y no pide
       nada.
-  - Reproducción: Salida de sonido, Calidad del streaming y Temporizador de apagado
-    (elecciones).
+  - Reproducción: Salida de sonido y Calidad del streaming (elecciones), Letras
+    (interruptor) y Temporizador de apagado (elección).
+    - Letras: apagado por defecto y guardado en la configuración (`lyrics`). Encendido,
+      cada pista que suena se busca en lrclib.net (§7.5), un tercero que no es Spotify: se
+      le envían título, artista, álbum y duración, y la descripción de la fila lo dice.
+      Apagado, la app no contacta nunca con él. Ambos README lo cuentan.
     - Salida de sonido: estéreo o mono. En mono el DSP mezcla los dos canales en cada
       altavoz; si no suena nada, se aplica al empezar la siguiente canción.
     - Calidad del streaming: Baja (96 kbps), Normal (160, por defecto) o Alta (320). Se
@@ -2007,7 +2044,12 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
 
 - Duraciones en frames a 60 Hz. Máximo 8 frames. Única excepción: la inercia de las listas
   al soltar un arrastre, 16 frames (§6.9).
-- Cambios de estado en un solo frame, sin interpolación ni fundidos.
+- Cambios de estado en un solo frame, sin interpolación ni fundidos, salvo las
+  transiciones elegidas a propósito y listadas aquí. Cada una muestra de dónde viene o
+  adónde va algo (no es adorno), nunca retrasa la entrada, se puede invertir a medias y
+  solo redibuja mientras dura; pueden pasar de 8 frames.
+  - La carátula que pasa a ser el fondo de la letra, y la vuelta (§7.5): 400 ms.
+  - Los versos al deslizarse al siguiente (§7.5): 300 ms.
 - Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda
   (§5.15).
 
@@ -2034,6 +2076,9 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
   ni animaciones en bucle con el audio sonando: la única es el texto que rueda (§5.15). Él y
   la ficha de lo que suena, arriba, marcan `dirty` además cada vez que un texto que rueda
   avanza un píxel; si todo cabe, quedan quietos.
+- Las letras sincronizadas (§7.5) son la única animación de la superior en «Reproducción»:
+  300 ms a cada cambio de verso, y quietas entre uno y otro; y el paso de 400 ms entre la
+  carátula y la letra.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
   avanza un píxel (§5.15); si todo cabe, queda quieta.

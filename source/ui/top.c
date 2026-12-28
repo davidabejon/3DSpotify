@@ -6,6 +6,7 @@
 #include "top_about.h"
 #include "top_detail.h"
 #include "top_logic.h"
+#include "top_lyrics.h"
 #include "top_mini.h"
 #include "top_now.h"
 #include "top_settings.h"
@@ -23,6 +24,7 @@ static const about_account *account;
 static artwork_state *account_art;
 static top_settings_level settings_level;
 static bool queue_page;
+static bool lyrics_on;
 static results_strip strip;
 static bool strip_on, drawn_strip_on;
 /* The mini player (top_mini.h): whether it was drawn last time. */
@@ -48,7 +50,7 @@ bool top_init(void)
 	drawn_valid = false;
 	if (!top_now_init() || !top_detail_init() || !top_about_init() ||
 	    !top_settings_init() || !top_strip_init() || !top_mini_init() ||
-	    !top_status_init() || !top_update_init()) {
+	    !top_status_init() || !top_update_init() || !top_lyrics_init()) {
 		top_exit();
 		return false;
 	}
@@ -57,6 +59,7 @@ bool top_init(void)
 
 void top_exit(void)
 {
+	top_lyrics_exit();
 	top_update_exit();
 	top_status_exit();
 	top_mini_exit();
@@ -116,11 +119,25 @@ void top_set_queue(bool on)
 	queue_page = on;
 }
 
+void top_set_lyrics(bool on)
+{
+	lyrics_on = on;
+}
+
 void top_set_results(const results_strip *s)
 {
 	strip_on = s != NULL;
 	if (s)
 		strip = *s;
+}
+
+static top_mode current_mode(app_tab tab)
+{
+	top_mode mode = top_mode_in_settings(
+		top_mode_for(tab, phase, detail != NULL), settings_level);
+	/* The queue's page first: the lyrics are the player's own. */
+	mode = top_mode_in_queue(mode, queue_page);
+	return top_mode_with_lyrics(mode, lyrics_on);
 }
 
 /* Whether the mini player shows over `mode` (5.18). */
@@ -135,10 +152,7 @@ static bool shows_mini(top_mode mode)
 
 bool top_dirty(app_tab tab, const artwork_state *art)
 {
-	top_mode mode = top_mode_in_queue(
-		top_mode_in_settings(top_mode_for(tab, phase, detail != NULL),
-		                     settings_level),
-		queue_page);
+	top_mode mode = current_mode(tab);
 	bool mini = shows_mini(mode);
 	if (!drawn_valid || mode != drawn_mode || bar_on != drawn_bar_on ||
 	    spinning != drawn_spinning ||
@@ -152,6 +166,8 @@ bool top_dirty(app_tab tab, const artwork_state *art)
 		return top_now_dirty(false, art);
 	case TOP_ART_BIG:
 		return top_now_dirty(true, art);
+	case TOP_LYRICS:
+		return top_lyrics_dirty(art);
 	case TOP_DETAIL:
 		return top_detail_dirty(detail, detail_art);
 	case TOP_ABOUT:
@@ -187,10 +203,7 @@ static int logo_cy(void)
 
 void top_draw(app_tab tab, artwork_state *art)
 {
-	top_mode mode = top_mode_in_queue(
-		top_mode_in_settings(top_mode_for(tab, phase, detail != NULL),
-		                     settings_level),
-		queue_page);
+	top_mode mode = current_mode(tab);
 	bool mini = shows_mini(mode);
 	switch (mode) {
 	case TOP_NOW_CARD:
@@ -198,6 +211,9 @@ void top_draw(app_tab tab, artwork_state *art)
 		break;
 	case TOP_ART_BIG:
 		top_now_draw_big(art, bar_on);
+		break;
+	case TOP_LYRICS:
+		top_lyrics_draw(art);
 		break;
 	case TOP_DETAIL:
 		/* Under the strip, the two centred together (5.17). */
