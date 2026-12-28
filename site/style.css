@@ -762,7 +762,7 @@ main > .wrap:first-child {
 }
 
 .m-cover--ficha,
-.m-cover--grande,
+
 .m-cover--card {
 	box-shadow: calc(3 * var(--u)) calc(3 * var(--u)) 0 var(--sombra);
 }

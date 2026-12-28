@@ -1,5 +1,5 @@
 /* The top screen with the tabs: the logo while no music plays, else the
- * "now playing" card (top_now.h), or the big cover on the Playing tab;
+ * "now playing" card (top_now.h);
  * the account and the credits on Settings' root (top_about.h), what a
  * page's focused row does on its pages (top_settings.h); the card of a
  * detail (top_detail.h) whenever the active tab shows one, or of the

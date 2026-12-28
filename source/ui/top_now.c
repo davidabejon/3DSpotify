@@ -3,6 +3,7 @@
 #include "draw.h"
 #include "icons.h"
 #include "lang.h"
+#include "marquee_logic.h"
 #include "now_layout.h"
 #include "player_logic.h"
 #include "theme.h"
@@ -15,13 +16,18 @@
 #define STATIC_GLYPHS 64
 #define TRACK_GLYPHS (3 * UI_FIELD_SIZE)
 #define TIME_GLYPHS 24
-#define SCRATCH_GLYPHS UI_FIELD_SIZE
+/* The title and up to two lines under it. */
+#define HEADER_TEXTS 3
 
-static C2D_TextBuf static_buf, track_buf, time_buf, scratch_buf;
+static C2D_TextBuf static_buf, track_buf, time_buf;
 static C2D_Text finished_text;
 static C2D_Text title_text, artist_text, album_text;
 static C2D_Text elapsed_text, duration_text;
 static bool has_album;
+/* Each header text's width, title first, and when they were parsed: the
+ * start of their marquees (5.15). */
+static int text_w[HEADER_TEXTS];
+static u64 parsed_ms;
 
 /* What was parsed, to parse again only on a change. */
 static lang_id parsed_lang = LANG_COUNT;
@@ -33,11 +39,11 @@ static player_info info;
 static player_download_sample download;
 
 typedef struct {
-	bool big;
 	player_phase phase;
 	unsigned serial;
 	unsigned elapsed, duration, download;
 	lang_id lang;
+	int rolls[HEADER_TEXTS];   /* -1: a text that fits, or none */
 } now_look;
 static now_look drawn;
 static bool drawn_valid;
@@ -49,8 +55,7 @@ bool top_now_init(void)
 	static_buf = C2D_TextBufNew(STATIC_GLYPHS);
 	track_buf = C2D_TextBufNew(TRACK_GLYPHS);
 	time_buf = C2D_TextBufNew(TIME_GLYPHS);
-	scratch_buf = C2D_TextBufNew(SCRATCH_GLYPHS);
-	if (!static_buf || !track_buf || !time_buf || !scratch_buf) {
+	if (!static_buf || !track_buf || !time_buf) {
 		top_now_exit();
 		return false;
 	}
@@ -59,8 +64,7 @@ bool top_now_init(void)
 
 void top_now_exit(void)
 {
-	C2D_TextBuf *bufs[] = { &static_buf, &track_buf, &time_buf,
-	                        &scratch_buf };
+	C2D_TextBuf *bufs[] = { &static_buf, &track_buf, &time_buf };
 	for (size_t i = 0; i < sizeof(bufs) / sizeof(bufs[0]); i++) {
 		if (*bufs[i])
 			C2D_TextBufDelete(*bufs[i]);
@@ -97,6 +101,15 @@ static void parse(C2D_Text *text, C2D_TextBuf buf, const char *string)
 	C2D_TextOptimize(text);
 }
 
+/* The whole string: one too wide for the column rolls instead of being
+ * cut, as on a detail's card. */
+static void parse_header(C2D_Text *text, int i, const char *string,
+                         float scale)
+{
+	parse(text, track_buf, string);
+	text_w[i] = ui_px_ceil(ui_text_width(text, scale));
+}
+
 static void parse_track(void)
 {
 	C2D_TextBufClear(track_buf);
@@ -104,15 +117,13 @@ static void parse_track(void)
 	const char *name = t && t->name[0] ? t->name : tr(STR_UNTITLED);
 	const char *artist = t && t->artist[0] ? t->artist
 	                                       : tr(STR_UNKNOWN_ARTIST);
-	int width = now_text_w();
-	ui_parse_fitted(&title_text, track_buf, scratch_buf, name, TXT_TITULO,
-	                width);
-	ui_parse_fitted(&artist_text, track_buf, scratch_buf, artist,
-	                TXT_CUERPO, width);
+	parse_header(&title_text, 0, name, TXT_TITULO);
+	parse_header(&artist_text, 1, artist, TXT_CUERPO);
 	has_album = t && t->album[0];
+	text_w[2] = 0;
 	if (has_album)
-		ui_parse_fitted(&album_text, track_buf, scratch_buf, t->album,
-		                TXT_CUERPO, width);
+		parse_header(&album_text, 2, t->album, TXT_CUERPO);
+	parsed_ms = osGetTime();
 }
 
 static void parse_times(void)
@@ -149,34 +160,37 @@ static void ensure_parsed(void)
 
 /* --- State ------------------------------------------------------------ */
 
-/* The big cover shows nothing but the cover: no clock, no text. */
-static now_look current_look(bool big)
+static now_look current_look(void)
 {
-	now_look look = { .big = big };
-	if (!big) {
-		look.phase = info.phase;
-		look.serial = info.serial;
-		look.elapsed = info.elapsed_s;
-		look.duration = info.duration_s;
-		look.download = download.shown;
-		look.lang = lang_get();
-	}
+	now_look look = {
+		.phase = info.phase,
+		.serial = info.serial,
+		.elapsed = info.elapsed_s,
+		.duration = info.duration_s,
+		.download = download.shown,
+		.lang = lang_get(),
+	};
+	unsigned ms = (unsigned)(osGetTime() - parsed_ms);
+	for (int i = 0; i < HEADER_TEXTS; i++)
+		look.rolls[i] = marquee_roll(ms, text_w[i], now_text_w());
 	return look;
 }
 
 static bool same_look(const now_look *a, const now_look *b)
 {
-	return a->big == b->big && a->phase == b->phase &&
-	       a->serial == b->serial && a->elapsed == b->elapsed &&
-	       a->duration == b->duration && a->download == b->download &&
-	       a->lang == b->lang;
+	for (int i = 0; i < HEADER_TEXTS; i++)
+		if (a->rolls[i] != b->rolls[i])
+			return false;
+	return a->phase == b->phase && a->serial == b->serial &&
+	       a->elapsed == b->elapsed && a->duration == b->duration &&
+	       a->download == b->download && a->lang == b->lang;
 }
 
-bool top_now_dirty(bool big, const artwork_state *art)
+bool top_now_dirty(const artwork_state *art)
 {
 	if (!drawn_valid || artwork_dirty(art))
 		return true;
-	now_look look = current_look(big);
+	now_look look = current_look();
 	return !same_look(&look, &drawn);
 }
 
@@ -262,21 +276,14 @@ void top_now_draw_header(artwork_state *art, bool centred, bool top,
 void top_now_draw_card(artwork_state *art, bool bar)
 {
 	ensure_parsed();
-	now_look look = current_look(false);
+	now_look look = current_look();
 
 	const C2D_Text *lines[] = { &artist_text, &album_text };
 	top_now_draw_header(art, false, false, -1, bar, &title_text, lines,
 	                    has_album ? 2 : 1,
-	                    NULL, ICON_NOTE, NULL, 0);
+	                    look.rolls, ICON_NOTE, NULL, 0);
 	draw_bar(&look, bar);
 
 	drawn = look;
-	drawn_valid = true;
-}
-
-void top_now_draw_big(artwork_state *art, bool bar)
-{
-	artwork_draw_in(art, now_big_art_rect(bar), ART_SHADOW_OFF);
-	drawn = current_look(true);
 	drawn_valid = true;
 }

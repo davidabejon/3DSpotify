@@ -1,11 +1,12 @@
 /* The top screen while music plays (docs/STYLES.md 7.5): the "now
- * playing" card (cover, title, artist, album, times and progress) and the
- * big cover. The layout is in now_layout.h; the bar, the times and the
- * texts are the bottom player's (ui_progress, player_logic.h).
+ * playing" card (cover, title, artist, album, times and progress), the
+ * same on every tab. The layout is in now_layout.h; the bar and the times
+ * are the bottom player's (ui_progress, player_logic.h). A title, artist
+ * or album too wide for the column rolls (marquee_logic.h).
  *
  * Per 9, a repaint is only needed for a new second, the sampled download,
- * a phase or track change, the cover arriving or the language; the big
- * cover only for the cover itself. Main thread only. */
+ * a phase or track change, the cover arriving, the language or a rolling
+ * text moving a pixel. Main thread only. */
 #ifndef TOP_NOW_H
 #define TOP_NOW_H
 
@@ -25,13 +26,12 @@ void top_now_set(const player_info *info);
 /* Forces a repaint, for when the card or the cover comes into view. */
 void top_now_invalidate(void);
 
-/* Whether the card (`big` false) or the big cover (`big` true) needs a
- * repaint. Only call it while that one is on screen: it reads
- * artwork_dirty, which only drawing clears. */
-bool top_now_dirty(bool big, const artwork_state *art);
+/* Whether the card needs a repaint. Only call it while it is on screen: it
+ * reads artwork_dirty, which only drawing clears. */
+bool top_now_dirty(const artwork_state *art);
 
 /* `bar`: whether the status bar shows above (status_layout.h): the card
- * then starts lower, and the big cover is smaller. */
+ * then starts lower. */
 void top_now_draw_card(artwork_state *art, bool bar);
 
 /* The card's head, shared with the detail card (top_detail.h): the cover
@@ -58,6 +58,5 @@ void top_now_draw_header(artwork_state *art, bool centred, bool top,
                          const C2D_Text *const *meta, int meta_count);
 /* `icon` shows in the cover's place while it loads, or when there is none
  * (centred only: the card of what plays shows a note). */
-void top_now_draw_big(artwork_state *art, bool bar);
 
 #endif

@@ -17,7 +17,7 @@
 typedef enum {
 	TOP_LOGO,
 	TOP_NOW_CARD,
-	TOP_ART_BIG,
+
 	/* The detail on top of the active tab, or the focused tile or result
 	 * previewed: its card (STYLES.md 7.12). */
 	TOP_DETAIL,
@@ -65,7 +65,7 @@ static inline top_mode top_mode_for(app_tab tab, player_phase phase,
 		return TOP_ABOUT;
 	if (!top_music_on(phase))
 		return TOP_LOGO;
-	return tab == TAB_PLAYER ? TOP_ART_BIG : TOP_NOW_CARD;
+	return TOP_NOW_CARD;
 }
 
 /* Settings' top screen by where it is: the account on the root, the

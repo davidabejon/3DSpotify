@@ -463,9 +463,10 @@ enlace no es un botón:
 
 ### 5.15 Texto que rueda
 
-Para un dato que no cabe en su línea y que no se ve entero en ningún otro sitio: solo la
-ficha de detalle de la pantalla superior (§7.12). La biografía de un artista no rueda: un
-párrafo que se mueve no se puede leer (§7.12).
+Para un dato que no cabe en su línea y que no se ve entero en ningún otro sitio: solo en la
+pantalla superior, en la ficha de detalle (§7.12) y en la de lo que suena (título, artista y
+álbum, §7.5). La biografía de un artista no rueda: un párrafo que se mueve no se puede leer
+(§7.12).
 
 - Empieza quieto en su sitio durante 1,5 s (`MARQUEE_PAUSE_MS`).
 - Después se desplaza a la izquierda a 30 px/s (`MARQUEE_SPEED`), seguido de una copia del
@@ -1128,13 +1129,13 @@ Error:
 - Metadatos a la derecha de la carátula: título `t_titulo` · `texto`, artista y álbum
   `t_cuerpo` · `texto_2`.
 - Superior: esta ficha (carátula 160×160, título, artista, álbum, tiempos y barra de
-  progreso) en las demás pestañas; en «Reproducción», solo la carátula grande de 216×216
-  centrada, a `e3` arriba y abajo. Con la superior ocupada por otra cosa (un detalle, una
-  vista previa), el mini reproductor (§5.18) sigue diciendo qué suena.
+  progreso), la misma en «Inicio», «Búsqueda» y «Reproducción»: en esta última es donde se
+  leen enteros el título y el artista que abajo van recortados. El título, el artista o el
+  álbum que no caben en la columna ruedan (§5.15); en la inferior nada se anima (§9). Con la
+  superior ocupada por otra cosa (un detalle, una vista previa), el mini reproductor
+  (§5.18) sigue diciendo qué suena.
 - Con la barra de estado (§5.22) la ficha baja 12 px: carátula 24..184, tiempos 200..214,
-  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo. La carátula grande pasa
-  a 200×200 en (100, 28) (`ART_BIG_BAR`): `e2` bajo la barra y `e3` abajo. Sin barra, lo
-  de siempre.
+  barra de progreso 217..225 (tirador 214..228), `e3` libre abajo.
 - Inferior, bajo la barra de pestañas: título `t_cabeza` · `texto` con la posición en la cola
   («3 de 24») en `t_meta` · `texto_2` a la derecha; debajo, artista y álbum en `t_cuerpo` ·
   `texto_2`, cada uno en su mitad (132 px, separadas 4 px) y recortado a ella, y a su
@@ -1892,7 +1893,7 @@ a la página Descargas con el foco en «Gestor de descargas».
 - Duraciones en frames a 60 Hz. Máximo 8 frames.
 - Cambios de estado en un solo frame, sin interpolación ni fundidos.
 - Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda de la
-  ficha de detalle (§5.15).
+  pantalla superior (§5.15).
 
 ---
 
@@ -1913,7 +1914,10 @@ a la página Descargas con el foco en «Gestor de descargas».
   - la barra de estado (§5.22): ≤ 1 vez por minuto, salvo cambios de batería o Wi-Fi.
 - La barra de estado lee la consola una vez por segundo, solo visible y con las pantallas
   encendidas; oculta, nada. Marca `dirty` en la superior solo cuando cambia lo que dibuja.
-- No dibujar indicadores de carga, marquesinas ni animaciones en bucle en el reproductor.
+- No dibujar indicadores de carga, marquesinas ni animaciones en bucle en el reproductor
+  (la pantalla inferior de «Reproducción»). La ficha de lo que suena, arriba, marca `dirty`
+  además cada vez que un texto que rueda avanza un píxel (§5.15); si todo cabe, queda
+  quieta.
 - Las vistas de detalle solo marcan `dirty` por pulsación, llegada de datos, imagen o
   miniaturas, y cambio de idioma. La ficha de arriba, además, cada vez que un texto que rueda
   avanza un píxel (§5.15); si todo cabe, queda quieta.
@@ -2041,8 +2045,7 @@ enum {
 	ROW_H = 41,
 	THUMB_SIZE = 33,
 	ART_SIZE = 160,
-	ART_BIG = 216,       /* carátula grande de la pantalla superior: 240 - 2·e3 */
-	ART_BIG_BAR = 200,   /* la misma con la barra de estado (§5.22) */
+
 	BTN_PLAY = 48, BTN_SKIP = 40,
 	GLYPH_H = 14,
 	PROGRESS_H = 8, VOLUME_H = 6,

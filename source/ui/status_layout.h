@@ -13,7 +13,7 @@
  *   top_page_y            16       36   a Settings page's panel, manager
  *   top_page_pad          16       12   inside it, over its title
  *   top_panel_pad_bottom  16        8   under a panel's description
- *   top_art_big          216      200   the big cover
+
  *   about_row_pitch       20       18   the credits' rows
  *
  * The bar itself, x 0..400 and y 0..20: a `capa` band with a `tinta` line
@@ -166,10 +166,6 @@ static inline int top_panel_pad_bottom(bool bar)
 	return bar ? SP_2 : SP_4;
 }
 
-static inline int top_art_big(bool bar)
-{
-	return bar ? ART_BIG_BAR : ART_BIG;
-}
 
 static inline int about_row_pitch(bool bar)
 {

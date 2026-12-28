@@ -406,9 +406,7 @@ static void current_rolls(int *rolls)
 {
 	unsigned ms = (unsigned)(osGetTime() - parsed_ms);
 	for (int i = 0; i < 1 + line_count; i++)
-		rolls[i] = marquee_rolls(text_w[i], now_text_w())
-		               ? marquee_offset(ms, text_w[i], now_text_w())
-		               : -1;
+		rolls[i] = marquee_roll(ms, text_w[i], now_text_w());
 }
 
 /* --- The whole biography ---------------------------------------------- */
