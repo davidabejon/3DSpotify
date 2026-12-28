@@ -76,7 +76,7 @@ typedef struct {
 	/* Row i is tracks[order[i]] when set (the queue), else tracks[i].
 	 * The owner's too. */
 	const int *order;
-	/* The row that is playing, marked over its cover; -1 none. */
+	/* The row that is playing (track_list_set_current); -1 none. */
 	int current;
 	int count;
 	int selected;
@@ -122,6 +122,11 @@ void track_list_set(track_list *l, const sp_track *tracks, int count,
 /* Where the rows go (list_logic.h): before track_list_set, which places
  * the focus in it. A list starts with list_frame_full. */
 void track_list_set_frame(track_list *l, list_frame frame);
+/* The row playing (-1 none): its cover gives way to the bars, its second
+ * line says so, and the rows before it are dimmed. */
+void track_list_set_current(track_list *l, int current);
+/* A slot after the last row (list_frame.tail), or none. */
+void track_list_set_tail(track_list *l, bool tail);
 /* Row i shows tracks[order[i]] from the next track_list_set on; NULL for
  * tracks[i]. */
 void track_list_set_order(track_list *l, const int *order);

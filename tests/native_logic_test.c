@@ -2462,6 +2462,30 @@ static void test_queue_growth_and_removal(void)
 	assert(queue_drop_uris(fresh, 2, gone, 0) == 2);
 }
 
+static void test_queue_layout(void)
+{
+	/* The header under the tab bar, then 3 rows clear of the button bar. */
+	list_frame f = list_queue_frame();
+	ui_rect header = list_queue_header_rect();
+	assert(header.y == TAB_H && header.y + header.h == f.top);
+	ui_rect last = list_row_rect_in(f, f.rows - 1);
+	assert(list_row_rect_in(f, 0).y == f.top + SP_1);
+	assert(last.y + last.h <= SCREEN_H - BAR_H);
+	ui_rect back = list_queue_back_rect(), zone = list_queue_back_zone();
+	assert(back.y >= header.y && back.y + back.h < header.y + header.h);
+	assert(ui_rect_contains(zone, back.x, back.y));
+	assert(ui_rect_contains(zone, back.x + back.w - 1, back.y + back.h - 1));
+	assert(zone.y + zone.h == f.top && zone.w >= TOUCH_MIN);
+	assert(list_hit_row_in(f, SP_2 + 1, f.top - 1, 0, 10) == -1);
+	/* A trailing slot scrolls with the rows and is no row. */
+	assert(list_max_scroll_in(f, 5) == 2 * LIST_PITCH);
+	f.tail = 1;
+	assert(list_max_scroll_in(f, 5) == 3 * LIST_PITCH);
+	assert(list_max_scroll_in(f, 1) == 0);
+	assert(list_hit_row_in(f, SP_2 + 1, list_row_rect_in(f, 1).y, 0, 1) ==
+	       -1);
+}
+
 static void test_queue_drop_known(void)
 {
 	static sp_track queue[2], fresh[5];
@@ -7186,5 +7210,6 @@ int main(void)
 	test_playback_next_playable();
 	test_queue_repeat();
 	test_queue_growth_and_removal();
+	test_queue_layout();
 	return 0;
 }

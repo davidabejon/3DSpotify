@@ -1949,30 +1949,50 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
  INFERIOR
  ┌──────────────────────────┐
  │ [⌂] [⌕] [▓▮▮▮▓] [⚙]      │ 0..32
- │ [▣ Canción sonando  3:42]│ marcada: insignia sobre la miniatura
- │ [▢ Siguiente        2:58]│
- │ [▢ Otra             4:10]│
- │ [▢ Otra más         3:05]│
- │ [A] Reproducir [X] Borrar│ [B] Volver
+ │ [<] Cola · Álbum    4 / 11│ 32..68: cabecera
+ │     The New Abnormal      │
+ │ [▮▮▮ Ode To The Mets 5:51]│ 72..113: la que suena
+ │ [▢ Selfless          3:42]│ 117..158
+ │ [▢ The Adults Are... 5:09]│ 162..203
+ │ [A] Reproducir [X] Quitar │ [B] Volver
  └──────────────────────────┘
 ```
 
+- Cabecera: panel `capa` de 36 px bajo la barra de pestañas, con una línea `tinta` abajo; las
+  filas pasan por debajo. A la izquierda, el botón de atrás de 24×24 de la cabecera de página
+  (§5.19), táctil en 40×36; B lo muestra pulsado. A su derecha, dos líneas: qué es, en
+  `t_meta` · `texto_2`, y su nombre, en `t_cabeza` · `texto`, recortado con «...».
+
+  | Origen | Primera línea | Segunda |
+  |---|---|---|
+  | Álbum | Cola · Álbum | su nombre |
+  | Playlist o Canciones que te gustan | Cola · Playlist | su nombre |
+  | Artista | Cola · Canciones populares | el artista |
+  | Canción suelta | Cola · Radio | «A partir de <canción>» |
+  | Descargas | Cola | Descargas |
+
+- Al final de la primera línea, la posición («4 / 11») y, antes, los iconos de aleatorio (si la
+  cola va en aleatorio) y de repetir (si repite; con «1» si es la canción), en `texto_2`.
 - La cola entera en el orden en que suena, en filas de lista (§5.3) con arrastre (§6.9) e
-  indicador (§5.11). Al abrirla, la pista que suena es la primera fila visible y tiene el
-  foco: debajo está lo que viene y encima lo que ya sonó.
-- La pista que suena lleva el icono del altavoz sobre su miniatura, en `lima` sobre `tinta`,
-  y en reposo el título en `lima`. Se distingue sin depender del color. Al cambiar de pista,
-  la marca se mueve y el foco no.
+  indicador (§5.11): 3 filas enteras. Al abrirla, la pista que suena es la primera fila
+  visible y tiene el foco: debajo está lo que viene y encima lo que ya sonó.
+- La pista que suena cambia su miniatura por tres barras quietas `clorofila` sobre
+  `capa_alta` (la marca de la pestaña «Reproducción»), su segunda línea dice «Sonando ·
+  <artista>» y en reposo su título va en `lima`. En la fila en foco las barras van en `tinta`
+  sobre la propia fila. Al cambiar de pista, la marca se mueve y el foco no.
+- Las que ya sonaron llevan, en reposo, el título en `texto_2`.
 - A, o tocar la fila en foco, salta a esa pista y la cola sigue desde ella; en la que ya
   suena no hace nada. Tocar otra fila la enfoca. La página sigue abierta.
 - X quita la pista en foco, con una segunda pulsación sobre la misma fila mientras se ve la
   burbuja «Pulsa X otra vez para quitar» (2 s, como en §7.13). La que suena no se puede
   quitar y la barra no ofrece X. Lo quitado de una radio no vuelve en sus tandas siguientes
   (se recuerdan las 64 últimas).
+- Mientras llegan las canciones de una radio, tras la última fila hay otra, sin superficie ni
+  foco, con el reloj y «Añadiendo canciones parecidas...» en `texto_2`. Quieta (§9).
 - La lista puede crecer abierta (una radio, las páginas de una playlist): el foco se queda en
   su pista y la fila en el mismo sitio de la pantalla, también durante un arrastre.
-- Navegación como un detalle (§7.9): B la cierra, L/R cambian de pestaña y al volver sigue
-  abierta. Elegir otra cosa que sonar (una cola nueva) la cierra.
+- Navegación como un detalle (§7.9): B o el botón de atrás la cierran, L/R cambian de
+  pestaña y al volver sigue abierta. Elegir otra cosa que sonar (una cola nueva) la cierra.
 - Superior: la ficha de la pista en foco (§7.12), como la de los resultados (§7.4): la imagen
   grande se pide cuando el foco lleva quieto un momento.
 - Solo pide frame por pulsación, cambios de la cola o de la pista que suena, miniaturas,

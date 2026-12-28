@@ -15,7 +15,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#define STATIC_GLYPHS 256
+#define STATIC_GLYPHS 384
+/* The header: its two lines and the position. */
+#define HEADER_GLYPHS (UI_FIELD_SIZE + 128)
+#define SCRATCH_GLYPHS UI_FIELD_SIZE
 /* "Press X again to remove" stays, and X is waited for, this long (2 s,
  * as in the downloads manager, 7.13). */
 #define CONFIRM_FRAMES 120
@@ -34,9 +37,15 @@ static int seen[TRACK_LIST_MAX];
 static int seen_count;
 static bool opening = true;
 
-static C2D_TextBuf static_buf;
+static C2D_TextBuf static_buf, header_buf, scratch_buf;
 static C2D_Text letter_text[GLYPH_COUNT];
-static C2D_Text hint_play, hint_remove, hint_back, bubble_text;
+static C2D_Text hint_play, hint_remove, hint_back, bubble_text, adding_text;
+static C2D_Text kicker_text, name_text, place_text;
+/* What the header was parsed from. */
+static queue_origin origin;
+static int place_current = -1, place_count = -1;
+static press_state press_back;
+static touch_track back_touch = { -1 };
 static bool stale = true;
 static lang_id parsed_lang = LANG_COUNT;
 
@@ -62,6 +71,9 @@ typedef struct {
 	int count;
 	bool glyph[GLYPH_COUNT];
 	int bubble;             /* the bubble's text, -1 when none */
+	bool back, shuffled, adding;
+	queue_repeat repeat;
+	int current;
 } queue_look;
 static queue_look drawn;
 static bool drawn_valid;
@@ -71,18 +83,25 @@ static bool drawn_valid;
 bool view_queue_init(void)
 {
 	static_buf = C2D_TextBufNew(STATIC_GLYPHS);
-	if (!static_buf || !track_list_init(&list, TRACK_LIST_THUMBS)) {
+	header_buf = C2D_TextBufNew(HEADER_GLYPHS);
+	scratch_buf = C2D_TextBufNew(SCRATCH_GLYPHS);
+	if (!static_buf || !header_buf || !scratch_buf ||
+	    !track_list_init(&list, TRACK_LIST_THUMBS)) {
 		view_queue_exit();
 		return false;
 	}
+	track_list_set_frame(&list, list_queue_frame());
 	return true;
 }
 
 void view_queue_exit(void)
 {
-	if (static_buf)
-		C2D_TextBufDelete(static_buf);
-	static_buf = NULL;
+	C2D_TextBuf *bufs[] = { &static_buf, &header_buf, &scratch_buf };
+	for (size_t i = 0; i < sizeof(bufs) / sizeof(bufs[0]); i++) {
+		if (*bufs[i])
+			C2D_TextBufDelete(*bufs[i]);
+		*bufs[i] = NULL;
+	}
 	track_list_exit(&list);
 }
 
@@ -91,6 +110,8 @@ void view_queue_enter(void)
 	track_list_reset_input(&list);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_reset(&press_glyph[i]);
+	press_reset(&press_back);
+	back_touch.target = -1;
 	pending = QUEUE_VIEW_NONE;
 	pending_press = NULL;
 	bubble_frames = -1;
@@ -162,10 +183,23 @@ void view_queue_set(const queue_info *next)
 	info = *next;
 	int count = info.count < 0 ? 0
 	          : info.count > TRACK_LIST_MAX ? TRACK_LIST_MAX : info.count;
+	if (info.origin->kind != origin.kind ||
+	    strcmp(info.origin->name, origin.name) != 0) {
+		origin = *info.origin;
+		stale = true;
+	}
+	if (info.current != place_current || count != place_count) {
+		place_current = info.current;
+		place_count = count;
+		stale = true;
+	}
 	if (opening) {
 		opening = false;
+		/* Before scrolling: it counts towards how far the list goes. */
+		track_list_set_tail(&list, info.adding);
 		track_list_set_order(&list, info.order);
 		track_list_set(&list, info.tracks, count, info.current);
+		track_list_set_current(&list, info.current);
 		/* The track playing first, what comes next under it. */
 		track_list_scroll_to(&list, info.current);
 		preview_uri[0] = '\0';
@@ -182,7 +216,10 @@ void view_queue_set(const queue_info *next)
 	}
 	memcpy(seen, info.order, (size_t)count * sizeof(seen[0]));
 	seen_count = count;
-	list.current = info.current;
+	track_list_set_current(&list, info.current);
+	/* After the rows: a radio's new ones take the loading row's place
+	 * without the list moving. */
+	track_list_set_tail(&list, info.adding);
 }
 
 /* --- Text -------------------------------------------------------------- */
@@ -193,6 +230,63 @@ static void parse(C2D_Text *text, const char *string)
 	C2D_TextOptimize(text);
 }
 
+/* Where the header's text starts, right of the back button. */
+static int header_text_x(void)
+{
+	ui_rect back = list_queue_back_rect();
+	return back.x + back.w + SP_3;
+}
+
+/* "Queue - Album" over the album's name, and the position. */
+static void parse_header(void)
+{
+	C2D_TextBufClear(header_buf);
+	const char *kind = NULL;
+	const char *name = origin.name;
+	char based[192];
+	switch (origin.kind) {
+	case ORIGIN_ALBUM:
+		kind = tr(STR_QUEUE_ALBUM);
+		break;
+	case ORIGIN_PLAYLIST:
+		kind = tr(STR_PLAYLIST_TYPE);
+		break;
+	case ORIGIN_LIKED:
+		kind = tr(STR_PLAYLIST_TYPE);
+		name = tr(STR_LIKED_SONGS);
+		break;
+	case ORIGIN_ARTIST:
+		kind = tr(STR_ARTIST_TOP_TRACKS);
+		break;
+	case ORIGIN_RADIO:
+		kind = tr(STR_QUEUE_RADIO);
+		snprintf(based, sizeof(based), tr(STR_QUEUE_BASED_ON_FMT), name);
+		name = based;
+		break;
+	case ORIGIN_DOWNLOADS:
+		name = tr(STR_SETTINGS_DOWNLOADS);
+		break;
+	default:
+		name = "";
+		break;
+	}
+	char top[96];
+	if (kind)
+		snprintf(top, sizeof(top), tr(STR_QUEUE_OF_FMT), kind);
+	else
+		snprintf(top, sizeof(top), "%s", tr(STR_HINT_QUEUE));
+	ui_parse(&kicker_text, header_buf, top);
+	C2D_TextOptimize(&kicker_text);
+	ui_parse_fitted(&name_text, header_buf, scratch_buf,
+	                name[0] ? name : tr(STR_UNTITLED), TXT_CABEZA,
+	                SCREEN_BOTTOM_W - SP_2 - header_text_x());
+	char place[32];
+	snprintf(place, sizeof(place), "%d / %d", place_current + 1,
+	         place_count);
+	ui_parse(&place_text, header_buf, place);
+	C2D_TextOptimize(&place_text);
+}
+
 static void ensure_parsed(void)
 {
 	if (stale || parsed_lang != lang_get()) {
@@ -200,9 +294,11 @@ static void ensure_parsed(void)
 		for (int i = 0; i < GLYPH_COUNT; i++)
 			parse(&letter_text[i], glyph_letters[i]);
 		parse(&hint_play, tr(STR_HINT_PLAY));
-		parse(&hint_remove, tr(STR_HINT_REMOVE));
+		parse(&hint_remove, tr(STR_HINT_QUEUE_REMOVE));
+		parse(&adding_text, tr(STR_QUEUE_ADDING));
 		parse(&hint_back, tr(STR_HINT_BACK));
 		parse(&bubble_text, tr(bubble_id));
+		parse_header();
 		parsed_lang = lang_get();
 		stale = false;
 	}
@@ -225,6 +321,11 @@ static queue_look current_look(void)
 		.list = track_list_get_look(&list),
 		.count = list.count,
 		.bubble = bubble_frames >= 0 ? (int)bubble_id : -1,
+		.back = press_down(&press_back),
+		.shuffled = info.shuffled,
+		.adding = info.adding,
+		.repeat = info.repeat,
+		.current = info.current,
 	};
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		look.glyph[i] = press_down(&press_glyph[i]);
@@ -234,7 +335,9 @@ static queue_look current_look(void)
 static bool same_look(const queue_look *a, const queue_look *b)
 {
 	if (!track_list_same_look(&a->list, &b->list) || a->count != b->count ||
-	    a->bubble != b->bubble)
+	    a->bubble != b->bubble || a->back != b->back ||
+	    a->shuffled != b->shuffled || a->adding != b->adding ||
+	    a->repeat != b->repeat || a->current != b->current)
 		return false;
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		if (a->glyph[i] != b->glyph[i])
@@ -245,6 +348,7 @@ static bool same_look(const queue_look *a, const queue_look *b)
 static void tick(void)
 {
 	track_list_tick(&list);
+	press_tick(&press_back);
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_tick(&press_glyph[i]);
 	if (bubble_frames >= 0 &&
@@ -271,6 +375,33 @@ static void queue(queue_view_action action, const press_state *press)
 	pending_press = press;
 }
 
+/* The header's back button: true while the stylus is on it. */
+static bool handle_back(u32 down, u32 held, u32 up)
+{
+	int hit = -1;
+	if (held & KEY_TOUCH) {
+		touchPosition pos;
+		hidTouchRead(&pos);
+		if (ui_rect_contains(list_queue_back_zone(), pos.px, pos.py))
+			hit = 0;
+	}
+	int control;
+	touch_event event = touch_track_update(&back_touch,
+	                                       (down & KEY_TOUCH) != 0,
+	                                       (held & KEY_TOUCH) != 0,
+	                                       (up & KEY_TOUCH) != 0, hit,
+	                                       &control);
+	if (event == TOUCH_PRESS) {
+		press_begin(&press_back);
+	} else if (event == TOUCH_CANCEL) {
+		press_cancel(&press_back);
+	} else if (event == TOUCH_ACTIVATE) {
+		press_end(&press_back);
+		queue(QUEUE_VIEW_BACK, &press_back);
+	}
+	return back_touch.target >= 0 || event != TOUCH_NONE;
+}
+
 queue_view_action view_queue_update(u32 down)
 {
 	u32 held = hidKeysHeld();
@@ -281,8 +412,11 @@ queue_view_action view_queue_update(u32 down)
 		press_end(&press_glyph[GLYPH_A]);
 		track_list_release(&list);
 	}
-	if (up & KEY_B)
+	if (up & KEY_B) {
 		press_end(&press_glyph[GLYPH_B]);
+		if (back_touch.target < 0)
+			press_end(&press_back);
+	}
 	if (up & KEY_X)
 		press_end(&press_glyph[GLYPH_X]);
 	/* Uploads happen here, on the main thread, never while drawing. */
@@ -298,6 +432,8 @@ queue_view_action view_queue_update(u32 down)
 		return action;
 	}
 
+	if (handle_back(down, held, up) || pending != QUEUE_VIEW_NONE)
+		return QUEUE_VIEW_NONE;
 	track_list_touch touched = track_list_update_touch(&list, down, held, up);
 	if (touched == TRACK_LIST_ACTIVATE)
 		queue(QUEUE_VIEW_PLAY, &list.press);
@@ -330,6 +466,7 @@ queue_view_action view_queue_update(u32 down)
 		show_bubble(STR_QUEUE_REMOVE_AGAIN, false);
 	} else if (down & KEY_B) {
 		press_begin(&press_glyph[GLYPH_B]);
+		press_begin(&press_back);
 		queue(QUEUE_VIEW_BACK, &press_glyph[GLYPH_B]);
 	} else if (down & KEY_SELECT) {
 		armed = -1;
@@ -361,12 +498,58 @@ bool view_queue_dirty(void)
 
 /* --- Drawing ----------------------------------------------------------- */
 
+/* The row after the last one while a radio's tracks are on their way. */
+static void draw_adding(const queue_look *look)
+{
+	ui_rect row = list_row_at_in(list.frame, list.count, look->list.scroll);
+	int cy = row.y + row.h / 2;
+	C2D_Image icon = icon_image(ICON_QUEUED);
+	ui_icon(&icon, row.x + SP_1 + (THUMB_SIZE - ICON_S) / 2, cy - ICON_S / 2,
+	        COL_TEXTO_2);
+	ui_text(&adding_text, list_text_x(row), cy, TXT_CUERPO, COL_TEXTO_2);
+}
+
+/* The panel under the tab bar, over the rows that scroll beneath it: the
+ * back button, what is queued, the marks and the position. */
+static void draw_header(const queue_look *look)
+{
+	ui_rect r = list_queue_header_rect();
+	ui_fill(r, COL_CAPA);
+	ui_fill((ui_rect){ r.x, r.y + r.h - OUTLINE_W, r.w, OUTLINE_W },
+	        COL_TINTA);
+	ui_control_look button = { .pressed = look->back };
+	C2D_Image back = icon_image(ICON_BACK);
+	ui_icon_button(list_queue_back_rect(), UI_BUTTON_SECONDARY, button, &back);
+	int x = header_text_x();
+	int top_cy = r.y + SP_1 + ui_line_height(TXT_META) / 2;
+	ui_text(&kicker_text, x, top_cy, TXT_META, COL_TEXTO_2);
+	ui_text(&name_text, x, r.y + r.h - SP_1 - ui_line_height(TXT_CABEZA) / 2,
+	        TXT_CABEZA, COL_TEXTO);
+	int right = SCREEN_BOTTOM_W - SP_2 -
+	            ui_px_ceil(ui_text_width(&place_text, TXT_META));
+	ui_text(&place_text, right, top_cy, TXT_META, COL_TEXTO_2);
+	if (look->repeat != QUEUE_REPEAT_OFF) {
+		right -= ICON_S + SP_1;
+		C2D_Image icon = icon_image(look->repeat == QUEUE_REPEAT_TRACK
+		                            ? ICON_REPEAT_ONE : ICON_REPEAT);
+		ui_icon(&icon, right, top_cy - ICON_S / 2, COL_TEXTO_2);
+	}
+	if (look->shuffled) {
+		right -= ICON_S + SP_1;
+		C2D_Image icon = icon_image(ICON_SHUFFLE);
+		ui_icon(&icon, right, top_cy - ICON_S / 2, COL_TEXTO_2);
+	}
+}
+
 void view_queue_draw_bottom(void)
 {
 	ensure_parsed();
 	queue_look look = current_look();
 
 	track_list_draw(&list, &look.list);
+	if (look.adding)
+		draw_adding(&look);
+	draw_header(&look);
 
 	ui_hint hints[GLYPH_COUNT];
 	int n = 0;

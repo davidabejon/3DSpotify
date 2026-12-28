@@ -186,6 +186,30 @@ void track_list_resync(track_list *l, int count, int selected)
 	}
 }
 
+void track_list_set_current(track_list *l, int current)
+{
+	if (current == l->current)
+		return;
+	/* The row that was playing and the one that is say other things. */
+	int rows[2] = { l->current, current };
+	for (int i = 0; i < 2; i++)
+		if (rows[i] >= 0 &&
+		    l->slot_row[rows[i] % TRACK_LIST_WINDOW] == rows[i])
+			l->slot_row[rows[i] % TRACK_LIST_WINDOW] = -1;
+	l->current = current;
+	l->moved = true;
+}
+
+void track_list_set_tail(track_list *l, bool tail)
+{
+	l->frame.tail = tail ? 1 : 0;
+	int max = list_max_scroll_in(l->frame, l->count);
+	if (l->scroll > max) {
+		l->scroll = max;
+		l->first = l->scroll / LIST_PITCH;
+	}
+}
+
 void track_list_set_button_active(track_list *l, bool on)
 {
 	l->button_active = on;
@@ -357,6 +381,9 @@ static void parse_row(track_list *l, int index, int width)
 			snprintf(sub, sizeof(sub),
 			         tr(album ? STR_DLH_ALBUM_FMT : STR_DLH_PLAYLIST_FMT),
 			         r->count);
+	} else if (index == l->current) {
+		snprintf(sub, sizeof(sub), tr(STR_QUEUE_PLAYING_FMT),
+		         track_artist(t));
 	} else {
 		snprintf(sub, sizeof(sub), "%s", track_artist(t));
 	}
@@ -448,6 +475,9 @@ void track_list_focus(track_list *l, int index)
 	if (row >= 0)
 		l->first = track_row_show_header(l->rows, l->count, l->selected,
 		                                 row) + l->frame.lead;
+	/* The last row brings what trails it into view. */
+	if (l->frame.tail && l->selected == l->count - 1)
+		l->first = list_max_scroll_in(l->frame, l->count) / LIST_PITCH;
 	l->scroll = l->first * LIST_PITCH;
 	follow_window(l);
 }
@@ -706,6 +736,24 @@ static void draw_header_row(const track_list *l, ui_rect row, int index,
 	ui_fill((ui_rect){ x, row.y + row.h - 2, tw, 2 }, COL_CLOROFILA);
 }
 
+/* 7.16: in place of the playing track's cover, three still bars, the
+ * Playing tab's mark. On the focused row they sit on its fill, in
+ * `tinta`. */
+static void draw_playing(ui_rect row, bool lit)
+{
+	static const int height[3] = { 11, 18, 8 };
+	ui_rect box = list_thumb_rect(row);
+	if (!lit) {
+		ui_fill(box, COL_TINTA);
+		ui_fill(ui_rect_inset(box, OUTLINE_W), COL_CAPA_ALTA);
+	}
+	int x = box.x + (box.w - (3 * 5 + 2 * 2)) / 2;
+	int bottom = box.y + box.h - SP_2;
+	for (int i = 0; i < 3; i++, x += 5 + 2)
+		ui_fill((ui_rect){ x, bottom - height[i], 5, height[i] },
+		        lit ? COL_TINTA : COL_CLOROFILA);
+}
+
 /* 5.3. `index` < 0 draws an empty skeleton row. */
 static void draw_row(const track_list *l, ui_rect row, int index,
                      const track_list_look *look)
@@ -721,7 +769,10 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 	u32 title_ink, meta_ink;
 	row = ui_item_frame(row, focused, pressed, &title_ink, &meta_ink);
 	const track_row *r = l ? row_of(l, index) : NULL;
-	if (is_collection(r))
+	bool playing = index >= 0 && index == look->current;
+	if (playing)
+		draw_playing(row, focused || pressed);
+	else if (is_collection(r))
 		draw_collection_cover(l, row, index, r);
 	else if (index >= 0 && l->style == TRACK_LIST_NUMBERS)
 		draw_number(l, row, index);
@@ -732,17 +783,10 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 	/* Not on the card (6.1): `texto_off`, never focused. */
 	if (r && r->off)
 		title_ink = meta_ink = COL_TEXTO_OFF;
-	/* 7.16: the track playing, by a badge over its cover and, at rest,
-	 * its title in `lima`. */
-	if (index == look->current) {
-		ui_rect box = list_thumb_rect(row);
-		ui_rect badge = { box.x, box.y + box.h - ICON_S, ICON_S, ICON_S };
-		ui_fill(badge, COL_TINTA);
-		C2D_Image icon = icon_image(ICON_SPEAKER);
-		ui_icon(&icon, badge.x, badge.y, COL_LIMA);
-		if (!focused && !pressed)
-			title_ink = COL_LIMA;
-	}
+	/* 7.16: at rest, the playing title in `lima`, and the ones already
+	 * played in the second colour. */
+	if (!focused && !pressed && index <= look->current)
+		title_ink = playing ? COL_LIMA : meta_ink;
 
 	/* Rows on screen are always inside the window (list_window_base). */
 	int w = index % TRACK_LIST_WINDOW;
@@ -780,7 +824,7 @@ void track_list_draw(const track_list *l, const track_list_look *look)
 		                        look->scroll),
 		         look->selected, look);
 	/* 5.11: only when the list does not fit. */
-	if (l->count + l->frame.lead > l->frame.rows) {
+	if (l->count + l->frame.lead + l->frame.tail > l->frame.rows) {
 		ui_fill(list_scroll_track_in(l->frame), COL_CAPA);
 		ui_fill(list_scroll_thumb_in(l->frame, look->scroll, l->count),
 		        COL_CLOROFILA);

@@ -1,7 +1,8 @@
 /* The queue: a page of the Playing tab (docs/STYLES.md 7.16), opened from
  * "3 of 24" or with Y, B back to the player.
  *
- * Bottom screen: the whole queue in the order it plays, one row per track
+ * Bottom screen: a header naming what is queued, with a back button, and
+ * under it the whole queue in the order it plays, one row per track
  * (track_list.h), the one playing marked; it opens with that one first. A,
  * or a tap on the focused row, plays the focused track; X takes it out of
  * the queue, asked twice. The list may grow or change while open: the focus
@@ -16,6 +17,7 @@
 
 #include "details.h"
 #include "lang.h"
+#include "queue_logic.h"
 #include "spclient.h"
 
 #include <3ds.h>
@@ -27,6 +29,11 @@ typedef struct {
 	const int *order;         /* the indexes into `tracks`, as they play */
 	int count;
 	int current;              /* the position playing */
+	const queue_origin *origin;
+	/* The header's marks: the queue was shuffled, and how it repeats. */
+	bool shuffled;
+	queue_repeat repeat;
+	bool adding;              /* a radio's next tracks are on their way */
 } queue_info;
 
 typedef enum {

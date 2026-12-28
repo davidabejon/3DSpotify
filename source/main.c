@@ -158,6 +158,7 @@ static unsigned queue_serial;
 /* After a load failed, or brought nothing, not again before this. */
 static uint64_t queue_retry_at;
 #define QUEUE_RETRY_MS 5000
+static queue_origin queue_from;           /* for its page's header */
 /* The queue's page is open on the Playing tab (view_queue.h). */
 static bool queue_open;
 /* What was removed from a radio, which its next batches must not bring
@@ -1818,6 +1819,13 @@ static void queue_view_sync(void)
 		.order = playback_order,
 		.count = playback_queue_count,
 		.current = queue_pos,
+		.origin = &queue_from,
+		.shuffled = shuffle_on && queue_source != QUEUE_RADIO,
+		.repeat = repeat_mode,
+		.adding = net_online && queue_source == QUEUE_RADIO &&
+		          playback_queue_count < PLAYBACK_QUEUE_MAX &&
+		          (!queue_feed_idle() ||
+		           queue_wants_more(queue_pos, playback_queue_count)),
 	});
 }
 
@@ -2424,9 +2432,40 @@ static void queue_play(spotify_session *session, const sp_track *tracks,
 	                                       shuffled, &queue_rng));
 }
 
+/* What the list of `doc` is, for a queue made of it. */
+static queue_origin origin_of(const detail_doc *doc)
+{
+	bool liked = strcmp(doc->uri, SP_LIKED_URI) == 0;
+	queue_origin o = { .kind = ORIGIN_LIST };
+	switch (doc->kind) {
+	case DETAIL_TRACK:
+		return doc->origin;
+	case DETAIL_ALBUM:
+		o.kind = ORIGIN_ALBUM;
+		break;
+	case DETAIL_PLAYLIST:
+		o.kind = liked ? ORIGIN_LIKED : ORIGIN_PLAYLIST;
+		break;
+	case DETAIL_ARTIST:
+		o.kind = ORIGIN_ARTIST;
+		break;
+	case DETAIL_DOWNLOADS:
+		o.kind = ORIGIN_DOWNLOADS;
+		break;
+	case DETAIL_OFFLINE_COLLECTION:
+		o.kind = doc->offline_album ? ORIGIN_ALBUM
+		         : liked ? ORIGIN_LIKED : ORIGIN_PLAYLIST;
+		break;
+	}
+	snprintf(o.name, sizeof(o.name), "%s", doc->title);
+	return o;
+}
+
 /* A single track, and a radio from it to follow. */
 static void queue_play_radio(spotify_session *session, const sp_track *track)
 {
+	queue_from.kind = ORIGIN_RADIO;
+	snprintf(queue_from.name, sizeof(queue_from.name), "%s", track->name);
 	queue_play(session, track, 1, 0, QUEUE_RADIO);
 }
 
@@ -2435,6 +2474,7 @@ static void queue_play_radio(spotify_session *session, const sp_track *track)
 static void queue_play_list(spotify_session *session, const detail_doc *doc)
 {
 	bool pages = doc->kind == DETAIL_PLAYLIST && doc->more;
+	queue_from = origin_of(doc);
 	queue_play(session, doc->tracks, doc->count, doc->selected,
 	           pages ? QUEUE_PLAYLIST : QUEUE_LIST);
 	if (pages) {
@@ -2460,8 +2500,10 @@ static void queue_play_rows(spotify_session *session, const detail_doc *doc)
 			at = n;
 		list[n++] = doc->tracks[i];
 	}
-	if (n > 0)
+	if (n > 0) {
+		queue_from = origin_of(doc);
 		queue_play(session, list, n, at, QUEUE_LIST);
+	}
 	free(list);
 }
 
@@ -2695,6 +2737,8 @@ static void open_playing_detail(detail_kind kind)
 	default:
 		details_open_track(TAB_PLAYER, playback_queue, playback_queue_count,
 		                   player.index, queue_source == QUEUE_RADIO);
+		if (details_top(TAB_PLAYER))
+			details_top(TAB_PLAYER)->origin = queue_from;
 		break;
 	}
 	switch_tab(TAB_PLAYER);
@@ -2873,6 +2917,7 @@ static void detail_input(spotify_session *session, u32 down)
 				snprintf(opened->from_coll, sizeof(opened->from_coll), "%s",
 				         coll);
 				opened->from_card = card && held;
+				opened->origin = origin_of(doc);
 			}
 		}
 		switch_tab(active_tab);
