@@ -928,7 +928,13 @@ Duración:
 - Tocar una fila, cortada o no, la pone en foco sin mover la lista.
 - En cuanto se usa la cruceta o A, la lista vuelve a filas enteras (4 a la vista) con la
   fila en foco visible, en el mismo frame y sin transición (§6.6).
-- Sin inercia.
+- Inercia: si el lápiz se levanta mientras se movía (3 px por frame o más, `FLING_MIN`, con
+  24 como tope), la lista sigue 16 frames (`FLING_FRAMES`, ≈ 270 ms) frenando de forma
+  uniforme, sin pasar del primer ni del último elemento. Un toque mientras se mueve solo la
+  detiene: no pulsa lo que hay debajo (desde ese toque se puede volver a arrastrar).
+  Cualquier botón la detiene también. Vale para todas las listas, la rejilla de teselas,
+  Ajustes y el gestor. Solo pide frame mientras se mueve (§9). Lógica pura en
+  `list_logic.h` (`list_fling`).
 - En los resultados de búsqueda, un gesto que empieza en horizontal no es un arrastre:
   cambia de tipo (§7.4).
 
@@ -1898,7 +1904,8 @@ a la página Descargas con el foco en «Gestor de descargas».
 
 ## 8. Movimiento
 
-- Duraciones en frames a 60 Hz. Máximo 8 frames.
+- Duraciones en frames a 60 Hz. Máximo 8 frames. Única excepción: la inercia de las listas
+  al soltar un arrastre, 16 frames (§6.9).
 - Cambios de estado en un solo frame, sin interpolación ni fundidos.
 - Ninguna animación en bucle fuera de los indicadores de carga y del texto que rueda de la
   pantalla superior (§5.15).

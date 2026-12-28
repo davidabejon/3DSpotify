@@ -68,6 +68,7 @@ void track_list_reset_input(track_list *l)
 	l->press_index = -1;
 	l->touch.target = -1;
 	l->drag.down = l->drag.dragging = false;
+	list_fling_stop(&l->fling);
 	l->edge_frames = 0;
 }
 
@@ -77,6 +78,7 @@ void track_list_cancel_touch(track_list *l)
 	l->press_index = -1;
 	l->touch.target = -1;
 	l->drag.down = l->drag.dragging = false;
+	list_fling_stop(&l->fling);
 }
 
 /* Hands thumbs.c the covers of the window. Keeping ownership, so the
@@ -366,6 +368,7 @@ void track_list_tick(track_list *l)
  * view (6.6), even when a drag left it cut. */
 void track_list_focus(track_list *l, int index)
 {
+	list_fling_stop(&l->fling);
 	l->selected = list_clamp(index, l->count);
 	l->first = list_align_in(l->frame, l->scroll, l->selected, l->count);
 	/* A section's first row brings its header along. */
@@ -377,10 +380,10 @@ void track_list_focus(track_list *l, int index)
 	follow_window(l);
 }
 
-/* 6.9: the list follows the stylus pixel for pixel. */
-static void drag_to(track_list *l, int y)
+/* The list at `scroll` px, the window following. */
+static void scroll_to_px(track_list *l, int scroll)
 {
-	l->scroll = list_drag_scroll_in(l->frame, &l->drag, y, l->count);
+	l->scroll = scroll;
 	int now_first = l->scroll / LIST_PITCH;
 	if (now_first != l->first) {
 		l->first = now_first;
@@ -388,11 +391,33 @@ static void drag_to(track_list *l, int y)
 	}
 }
 
-/* 6.9: on lifting the stylus the list stays where it is, rows cut or not,
- * and the focus stays on its row even if that is now out of view. */
+/* 6.9: the list follows the stylus pixel for pixel. */
+static void drag_to(track_list *l, int y)
+{
+	scroll_to_px(l, list_drag_scroll_in(l->frame, &l->drag, y, l->count));
+}
+
+/* 6.9: on lifting the stylus the list coasts on if it was moving, else it
+ * stays where it is, rows cut or not; the focus stays on its row even if
+ * that is now out of view. */
 static void drag_end(track_list *l)
 {
 	l->drag.down = l->drag.dragging = false;
+	list_fling_release(&l->fling);
+}
+
+/* One frame of inertia, up to either end. */
+static void coast(track_list *l)
+{
+	if (!list_fling_active(&l->fling))
+		return;
+	int scroll = l->scroll + list_fling_step(&l->fling);
+	int max = list_max_scroll_in(l->frame, l->count);
+	scroll = scroll < 0 ? 0 : scroll > max ? max : scroll;
+	if (scroll == l->scroll)
+		list_fling_stop(&l->fling);
+	else
+		scroll_to_px(l, scroll);
 }
 
 /* 6.6: the focus moves in the same frame; at an end, the focused row
@@ -414,6 +439,13 @@ static void move_focus(track_list *l, int delta)
 track_list_touch track_list_update_touch(track_list *l, u32 down, u32 held,
                                          u32 up)
 {
+	/* A touch catches a coasting list, and only that: what is under it
+	 * does not answer. */
+	bool caught = (down & KEY_TOUCH) && list_fling_active(&l->fling);
+	if (down & ~(u32)KEY_TOUCH)
+		list_fling_stop(&l->fling);
+	if (!((held | up) & KEY_TOUCH))
+		coast(l);
 	if (up & KEY_TOUCH) {
 		bool was_drag = l->drag.dragging;
 		l->drag.down = false;
@@ -425,24 +457,28 @@ track_list_touch track_list_update_touch(track_list *l, u32 down, u32 held,
 		touchPosition pos;
 		hidTouchRead(&pos);
 		if (down & KEY_TOUCH) {
+			list_fling_begin(&l->fling, pos.py);
 			/* Only from the list itself: the tab bar keeps its own
 			 * touches. */
 			if (list_area_contains_in(l->frame, pos.px, pos.py) && !tabbar_touching())
 				list_drag_begin(&l->drag, pos.py, l->scroll);
-		} else if (list_drag_update(&l->drag, pos.py)) {
-			/* A drag is not a tap: the row returns to rest without
-			 * acting (6.4, 6.9). */
-			if (l->touch.target >= 0) {
-				press_cancel(&l->press);
-				l->touch.target = -1;
+		} else {
+			list_fling_track(&l->fling, pos.py);
+			if (list_drag_update(&l->drag, pos.py)) {
+				/* A drag is not a tap: the row returns to rest
+				 * without acting (6.4, 6.9). */
+				if (l->touch.target >= 0) {
+					press_cancel(&l->press);
+					l->touch.target = -1;
+				}
+				drag_to(l, pos.py);
+				return TRACK_LIST_BUSY;
 			}
-			drag_to(l, pos.py);
-			return TRACK_LIST_BUSY;
 		}
 	}
 
 	int hit = -1;
-	if (held & KEY_TOUCH) {
+	if ((held & KEY_TOUCH) && !caught) {
 		touchPosition pos;
 		hidTouchRead(&pos);
 		hit = list_hit_row_in(l->frame, pos.px, pos.py, l->scroll,

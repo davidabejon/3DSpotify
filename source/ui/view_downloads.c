@@ -70,6 +70,7 @@ static int press_index = -1;
 static press_state press_glyph[GLYPH_COUNT];
 static touch_track touch = { -1 };
 static list_drag drag;
+static list_fling fling;   /* coasting after a drag (6.9) */
 static int edge_frames, edge_dir;
 static dlv_action pending = DLV_ACTION_NONE;
 static const press_state *pending_press;
@@ -202,7 +203,8 @@ static void rebuild(void)
 	if (focus < 0)
 		focus = dlv_clamp_focus(&list, old < 0 ? 0 : old);
 	scroll = dlv_clamp_scroll(&list, scroll);
-	if (focus >= 0 && !drag.dragging)
+	/* A list being dragged, or still coasting, stays where it is. */
+	if (focus >= 0 && !drag.dragging && !list_fling_active(&fling))
 		scroll = dlv_scroll_to(&list, focus, scroll);
 	rows_stale = true;
 	follow_window();
@@ -435,6 +437,7 @@ void view_downloads_enter(void)
 		press_reset(&press_glyph[i]);
 	touch.target = -1;
 	drag.down = drag.dragging = false;
+	list_fling_stop(&fling);
 	edge_frames = 0;
 	pending = DLV_ACTION_NONE;
 	pending_press = NULL;
@@ -467,6 +470,7 @@ static void queue(dlv_action action, const press_state *press)
 
 static void focus_row(int i)
 {
+	list_fling_stop(&fling);
 	focus = i;
 	scroll = dlv_scroll_to(&list, focus, scroll);
 	follow_window();
@@ -566,19 +570,45 @@ static void release_keys(u32 up)
 		press_end(&press_glyph[GLYPH_B]);
 }
 
+/* One frame of inertia, up to either end. */
+static void coast(void)
+{
+	if (!list_fling_active(&fling))
+		return;
+	int next = dlv_clamp_scroll(&list, scroll + list_fling_step(&fling));
+	if (next == scroll) {
+		list_fling_stop(&fling);
+		return;
+	}
+	scroll = next;
+	follow_window();
+}
+
 /* The stylus: tapping a row focuses it, tapping the focused one acts,
  * dragging scrolls (6.4, 6.9). True while it owns the input. */
 static bool handle_touch(u32 down, u32 held, u32 up)
 {
 	touchPosition pos;
+	/* A touch catches a coasting list and does nothing else; a button
+	 * stops it. */
+	bool caught = (down & KEY_TOUCH) && list_fling_active(&fling);
+	if (down & ~(u32)KEY_TOUCH)
+		list_fling_stop(&fling);
+	if (!((held | up) & KEY_TOUCH))
+		coast();
 	if (up & KEY_TOUCH) {
 		bool was = drag.dragging;
 		drag.down = drag.dragging = false;
-		if (was)
+		if (was) {
+			list_fling_release(&fling);
 			return true;
+		}
 	} else if (held & KEY_TOUCH) {
 		hidTouchRead(&pos);
+		if (!(down & KEY_TOUCH))
+			list_fling_track(&fling, pos.py);
 		if (down & KEY_TOUCH) {
+			list_fling_begin(&fling, pos.py);
 			if (pos.py >= dlv_view_top() && pos.py < SCREEN_H - BAR_H &&
 			    !tabbar_touching())
 				list_drag_begin(&drag, pos.py, scroll);
@@ -594,7 +624,7 @@ static bool handle_touch(u32 down, u32 held, u32 up)
 		}
 	}
 	int hit = -1;
-	if (held & KEY_TOUCH) {
+	if ((held & KEY_TOUCH) && !caught) {
 		hidTouchRead(&pos);
 		hit = dlv_hit_row(&list, pos.px, pos.py, scroll);
 	}

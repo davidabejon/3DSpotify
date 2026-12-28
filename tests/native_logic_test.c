@@ -6819,8 +6819,51 @@ static void test_results_swipe(void)
 	assert(results_swipe_end(&s) == 0);
 }
 
+static void test_list_fling(void)
+{
+	list_fling f;
+	/* Held still before lifting: nothing to coast on. */
+	list_fling_begin(&f, 150);
+	list_fling_track(&f, 130);
+	for (int i = 0; i < 6; i++)
+		list_fling_track(&f, 130);
+	list_fling_release(&f);
+	assert(!list_fling_active(&f) && list_fling_step(&f) == 0);
+
+	/* Moving up scrolls on downwards, ever slower, for FLING_FRAMES. */
+	list_fling_begin(&f, 200);
+	for (int y = 190; y >= 140; y -= 10)
+		list_fling_track(&f, y);
+	list_fling_release(&f);
+	assert(list_fling_active(&f));
+	int frames = 0, last = FLING_MAX;
+	while (list_fling_active(&f)) {
+		int step = list_fling_step(&f);
+		assert(step >= 0 && step <= last);
+		last = step;
+		frames++;
+	}
+	assert(frames == FLING_FRAMES);
+	assert(list_fling_step(&f) == 0);
+
+	/* The other way, and capped at FLING_MAX px a frame. */
+	list_fling_begin(&f, 40);
+	for (int y = 140; y <= 540; y += 100)
+		list_fling_track(&f, y);
+	list_fling_release(&f);
+	assert(list_fling_step(&f) == -FLING_MAX);
+
+	/* Stopped, and a new touch forgets the last one's speed. */
+	list_fling_stop(&f);
+	assert(!list_fling_active(&f) && list_fling_step(&f) == 0);
+	list_fling_begin(&f, 100);
+	list_fling_release(&f);
+	assert(!list_fling_active(&f));
+}
+
 int main(void)
 {
+	test_list_fling();
 	test_results_swipe();
 	test_cfg_entry_ok();
 	test_proto_length_bounds();
