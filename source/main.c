@@ -1749,6 +1749,7 @@ static const detail_doc *top_detail_sync(void)
 }
 
 static void update_refresh_settings(void);
+static void update_badge(void);
 
 /* What Settings' rows summarise, and which of its actions would stop the
  * music, once per frame: compared, so only a change reaches the screen. */
@@ -1815,6 +1816,7 @@ static void frame(void)
 		                 : TOP_SETTINGS_PAGE);
 		settings_refresh(&info);
 		status_poll();
+		update_badge();
 		announce_tick();
 		changed = tabbar_dirty() || top_dirty(active_tab, &cover_art) ||
 		          announce_dirty();
@@ -3137,6 +3139,17 @@ static void update_poll(void)
 			announce_show(STR_UPDATE_BUBBLE);
 		update_manual = false;
 	}
+}
+
+/* The Settings tab's mark: up while a newer version is known whose page
+ * has not been on screen. Seen for this run, as the check itself is. */
+static void update_badge(void)
+{
+	static char seen[UPDATE_TAG_MAX];
+	if (active_tab == TAB_SETTINGS && view_settings_in_updates())
+		memcpy(seen, update_info.tag, sizeof(seen));
+	tabbar_set_update(update_unseen(update_info.tag, update_installed(),
+	                                seen));
 }
 
 /* With the tabs, online: the automatic check, once per run. */

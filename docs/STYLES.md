@@ -360,7 +360,7 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   «General»), atrás (chevron a la izquierda: el botón de la cabecera de página, §5.19) y, para las descargas, descargar (flecha a una bandeja), descargada (check),
   en cola (reloj), álbum (disco), playlist (líneas), sin conexión (Wi-Fi tachado),
   sincronizar (dos medios aros con punta de flecha), borrar (aspa), para la barra de estado
-  (§5.22) pila (contorno con su borne, que la app rellena), cargando (rayo), Wi-Fi (un
+  (§5.22), versión nueva (flecha maciza hacia arriba, §5.12), pila (contorno con su borne, que la app rellena), cargando (rayo), Wi-Fi (un
   punto y de uno a tres arcos), auriculares (diadema y dos copas) y temporizador (luna), y
   cruceta
   izquierda/derecha y arriba/abajo (dos triángulos opuestos de 4×7 px, macizos, para el
@@ -421,6 +421,13 @@ Igual que la barra de progreso, 6 px de alto, sin capa de descarga y sin tirador
   La pestaña nueva se activa en el mismo frame y muestra el estado pulsado.
 - No da la vuelta: en la primera y la última pestaña, el botón hacia fuera no hace nada.
 - Se dibuja después de la vista: las filas arrastradas pasan por debajo.
+- Marcas fijas junto al icono de una pestaña (16 px, a `e2` del borde derecho, en el color
+  del icono), que no se animan (§9): sin sesión, en «Búsqueda» (§7.15); y en «Ajustes»,
+  una flecha maciza hacia arriba mientras se conoce una versión nueva que aún no se ha
+  visto. Se quita al abrir Ajustes › Actualizaciones, y vuelve si aparece otra versión más
+  nueva. Lo visto no se guarda, como tampoco la comprobación (§7.8): en el siguiente
+  arranque vuelve hasta que se abra la página o se instale la versión. Es una forma, no un
+  color.
 
 ### 5.13 Código QR
 
@@ -1355,7 +1362,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       tengan conexión (para que Inicio cargue antes), la app pregunta sola. Si hay una
       versión nueva, el anuncio (§5.9) «Hay una versión nueva: mira en Ajustes», una sola
       vez, en la pantalla en la que se esté; al día
-      o con error, nada. No se guarda nada: cada arranque pregunta de nuevo. GitHub
+      o con error, nada. La marca de la pestaña «Ajustes» (§5.12) queda hasta que se abra
+      esta página. No se guarda nada: cada arranque pregunta de nuevo. GitHub
       permite 60 peticiones por hora y dirección sin autenticar; solo se envía el nombre
       y la versión de la app como `User-Agent`.
 - Confirmación: si algo suena (o carga, o está en pausa) una acción que pararía la música

@@ -1897,6 +1897,13 @@ static void test_update_logic(void)
 	update_notes_plain("line<br>break", out, sizeof(out));
 	assert(strcmp(out, "linebreak") == 0);
 
+	/* The Settings tab's mark: a newer version whose page was not seen. */
+	assert(update_unseen("v1.4.0", "v1.3.1", ""));
+	assert(!update_unseen("v1.4.0", "v1.3.1", "v1.4.0"));
+	assert(update_unseen("v1.5.0", "v1.3.1", "v1.4.0"));
+	assert(!update_unseen("v1.3.1", "v1.3.1", ""));
+	assert(!update_unseen("", "v1.3.1", ""));
+
 	/* The announcement floats SP_2 above Home's "Show more" and the
 	 * bubbles, covering neither, under the tab bar, narrower than a row. */
 	ui_rect card = list_announce_rect(), more = home_more_rect();

@@ -385,6 +385,27 @@ ICONS["OFFLINE"] = [
     "................",
 ]
 
+# A newer version is out: a solid arrow up, on the Settings tab. Filled, so
+# it reads apart from the tabs' outlines without relying on colour.
+ICONS["NEW_VERSION"] = [
+    "................",
+    "................",
+    ".......##.......",
+    "......####......",
+    ".....######.....",
+    "....########....",
+    "...##########...",
+    "..############..",
+    ".....######.....",
+    ".....######.....",
+    ".....######.....",
+    ".....######.....",
+    ".....######.....",
+    "................",
+    "................",
+    "................",
+]
+
 # Left and right on the D-pad: two small triangles pointing apart, the
 # size of a letter, so the button bar's glyph matches the A/B/X/Y ones.
 ICONS["DPAD_LR"] = [
