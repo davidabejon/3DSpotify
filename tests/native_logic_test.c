@@ -2452,6 +2452,9 @@ static void test_queue_growth_and_removal(void)
 	assert(queue_focus_follow(now, 4, -1, 2) == 2);
 	assert(queue_focus_follow(now, 3, -1, 3) == 2);
 	assert(queue_focus_follow(now, 0, -1, 3) == 0);
+	/* A removed row hands the focus to the one before it. */
+	assert(queue_focus_removed(3) == 2);
+	assert(queue_focus_removed(0) == 0);
 
 	/* A radio does not bring back what was removed. */
 	static sp_track fresh[3];
