@@ -71,6 +71,15 @@ def read_png_rgba(data: bytes) -> tuple[int, int, bytes]:
     return width, height, bytes(out)
 
 
+# The app's own sources, as one text: main.c and what is split out of it.
+APP_SOURCES = ("player.c", "queue.c", "session.c", "search.c", "main.c")
+
+
+def app_source():
+    return "\n".join((build.ROOT / name).read_text(encoding="utf-8")
+                     for name in APP_SOURCES)
+
+
 class BuildTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -158,7 +167,7 @@ class BuildTests(unittest.TestCase):
     def test_citro2d_owns_both_screens(self):
         import re
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         artwork = (ui_dir / "artwork.c").read_text(encoding="utf-8")
         for name in ("ui.c", "ui.h", "image_util.h", "worker_priority.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
@@ -180,8 +189,8 @@ class BuildTests(unittest.TestCase):
         self.assertLess(app.index("artwork_close(&cover_art);"),
                         app.index("ui_exit();", app.index("done:")))
         # Render on demand: a GPU frame only when something changed.
-        frame = app[app.index("static void frame(void)"):
-                    app.index("/* --- Search ---")]
+        frame = app[app.index("void frame(void)"):
+                    app.index("/* Only a confirmed query")]
         self.assertIn("view_login_dirty()", frame)
         self.assertIn("gspWaitForVBlank();", frame)
         # Workers that can overlap playback stay below the decoder.
@@ -191,7 +200,7 @@ class BuildTests(unittest.TestCase):
 
     def test_home_view_replaces_session_text_screen(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         for name in ("view_home.c", "view_home.h", "home_logic.h",
                      "text_fit.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
@@ -206,8 +215,8 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("#include <3ds", source)
             self.assertNotIn("#include <citro", source)
         # The home view joins the on-demand render: a frame only when dirty.
-        frame = app[app.index("static void frame(void)"):
-                    app.index("/* --- Search ---")]
+        frame = app[app.index("void frame(void)"):
+                    app.index("/* Only a confirmed query")]
         self.assertIn("view_home_dirty()", frame)
         self.assertIn("view_home_draw_bottom()", frame)
         # The playlists load in the background from the start of the tabs,
@@ -278,7 +287,7 @@ class BuildTests(unittest.TestCase):
                 self.assertIsNotNone(match, (name, key))
         # The focused tile previews on the top screen through the detail
         # card, and Liked Songs leads the tiles with its heart.
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         sync = app[app.index("static const detail_doc *top_detail_sync("):]
         self.assertIn("view_home_preview()", sync[:sync.index("\n}\n")])
         self.assertIn("SP_LIKED_URI", feed)
@@ -306,7 +315,7 @@ class BuildTests(unittest.TestCase):
     def test_ui_follows_style_guide(self):
         import re
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         for name in ("theme.h", "draw.c", "draw.h", "layout.h",
                      "press_logic.h", "icons.c", "icons.h",
                      "icons_data.c", "icons_data.h", "gen_icons.py"):
@@ -382,7 +391,7 @@ class BuildTests(unittest.TestCase):
 
     def test_results_view_replaces_search_text_screens(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         for name in ("view_results.c", "view_results.h", "list_logic.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
         for gone in ("show_search_progress", "show_search_error",
@@ -420,8 +429,8 @@ class BuildTests(unittest.TestCase):
         draw = (ui_dir / "draw.c").read_text(encoding="utf-8")
         self.assertIn("ICON_NOTE", draw)
         # On-demand render and view switching.
-        frame = app[app.index("static void frame(void)"):
-                    app.index("/* --- Search ---")]
+        frame = app[app.index("void frame(void)"):
+                    app.index("/* Only a confirmed query")]
         self.assertIn("view_results_dirty()", frame)
         self.assertIn("view_results_draw_bottom()", frame)
         self.assertIn("view_results_init()", app)
@@ -429,7 +438,7 @@ class BuildTests(unittest.TestCase):
                         app.index("ui_exit();", app.index("done:")))
         # Searching is a state of the view, in the background: B cancels
         # from its tab, START closes the app.
-        search = app[app.index("static void search_start("):
+        search = app[app.index("void search_start("):
                      app.index("static bool ask_search_query(")]
         self.assertIn("view_results_searching();", search)
         self.assertIn("view_results_show(&found)", app)
@@ -440,14 +449,14 @@ class BuildTests(unittest.TestCase):
         self.assertIn("if (down & KEY_START)", loop)
         # A result stands alone: a radio from it is the queue, and errors
         # can be retried.
-        self.assertIn("queue_play_radio(session, &search.tracks[index]);", app)
+        self.assertIn("queue_play_radio(session, &search_found()->tracks[index]);", app)
         self.assertIn("case RESULTS_ACTION_RETRY:", app)
         self.assertIn("search_error_advice(search.error)", app)
 
     def test_results_open_every_kind(self):
         import re
         root = build.ROOT
-        app = (root / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         opening = app[app.index("static void open_result("):]
         for call in ("details_open_artist(TAB_SEARCH",
                      "details_open_album(TAB_SEARCH",
@@ -478,12 +487,12 @@ class BuildTests(unittest.TestCase):
     def test_results_top_screen_strip_and_card(self):
         import re
         root = build.ROOT
-        app = (root / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         start = app.index("static const detail_doc *top_detail_sync(")
         sync = app[start:app.index("\n}\n", start)]
         self.assertIn("active_tab == TAB_SEARCH)", sync)
         self.assertIn("doc = view_results_preview();", sync)
-        frame = app[app.index("static void frame(void)"):]
+        frame = app[app.index("void frame(void)"):]
         self.assertIn("top_set_results(top_shows_strip(active_tab,", frame)
         top = (root / "ui" / "top.c").read_text(encoding="utf-8")
         self.assertIn("top_strip_dirty(&strip)", top)
@@ -505,7 +514,7 @@ class BuildTests(unittest.TestCase):
 
     def test_result_thumbnails_follow_style_guide(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         for name in ("thumbs.c", "thumbs.h", "thumb_queue.h", "art_url.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
         for name in ("thumb_queue.h", "art_url.h"):
@@ -538,7 +547,7 @@ class BuildTests(unittest.TestCase):
         # downloads; stopped with the session.
         self.assertIn("threadJoin(worker", thumbs)
         play = app[app.index("static void play_from_results("):
-                   app.index("static void switch_tab(app_tab tab)\n{")]
+                   app.index("void switch_tab(app_tab tab)\n{")]
         self.assertLess(play.index("view_results_allow_thumbs(false);"),
                         play.index("queue_play_radio(session, "))
         loop = app[app.index("static tabs_exit run_tabs("):
@@ -547,8 +556,8 @@ class BuildTests(unittest.TestCase):
         self.assertIn("view_results_allow_thumbs(!player_preparing());",
                       loop)
         # Joining a worker blocks the decoder: the track pauses meanwhile.
-        stop_search = app[app.index("static void search_stop(void)"):
-                          app.index("static void search_start(")]
+        stop_search = app[app.index("void search_stop(void)"):
+                          app.index("void search_start(")]
         self.assertLess(stop_search.index("player_hold(true);"),
                         stop_search.index("search_join();"))
         stop = app[app.index("static void stop_tabs("):]
@@ -601,7 +610,7 @@ class BuildTests(unittest.TestCase):
 
     def test_results_play_directly_and_scroll_by_touch(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         lang_dir = build.ROOT / "lang"
         # No selection screen: the list opens the player.
         self.assertNotIn("show_selection", app)
@@ -611,7 +620,7 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("STR_SELECTION_TITLE", source)
             self.assertNotIn("STR_KEYS_SELECTION_", source)
         play = app[app.index("static void play_from_results("):
-                   app.index("static void switch_tab(app_tab tab)\n{")]
+                   app.index("void switch_tab(app_tab tab)\n{")]
         self.assertIn("queue_play_radio(session, ", play)
         self.assertIn("switch_tab(TAB_PLAYER);", play)
         self.assertNotIn("hidKeysDown", play)
@@ -652,7 +661,7 @@ class BuildTests(unittest.TestCase):
 
     def test_detail_views_are_wired(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         for name in ("detail_nav.h", "detail_logic.h"):
             source = (ui_dir / name).read_text(encoding="utf-8")
             self.assertNotIn("#include <3ds", source, name)
@@ -668,13 +677,12 @@ class BuildTests(unittest.TestCase):
         self.assertIn("case RESULTS_ACTION_DETAIL:", loop)
         self.assertIn("open_result(session);", loop)
         self.assertIn("play_from_results(session, i);", app)
-        self.assertIn("details_open_track(TAB_SEARCH, search.tracks, "
-                      "search.count,", app)
+        self.assertIn("details_open_track(TAB_SEARCH, search_found()->tracks,", app)
         # With a detail open, its view has the tab's input and screen.
         self.assertIn("if (details_active(active_tab)) {\n"
                       "\t\t\tdetail_input(session, down);", loop)
-        frame = app[app.index("static void frame(void)"):
-                    app.index("/* --- Search ---")]
+        frame = app[app.index("void frame(void)"):
+                    app.index("/* Only a confirmed query")]
         self.assertIn("view_detail_dirty(details_top(active_tab))", frame)
         self.assertIn("view_detail_draw_bottom(details_top(active_tab))",
                       frame)
@@ -683,8 +691,8 @@ class BuildTests(unittest.TestCase):
         # is gone before the thumbnails' wait and the session.
         self.assertLess(loop.index("search_poll();"),
                         loop.index("details_poll(active_tab,"))
-        start = app[app.index("static void search_start("):
-                    app.index("static void search_poll(")]
+        start = app[app.index("void search_start("):
+                    app.index("void search_poll(")]
         self.assertIn("details_clear(TAB_SEARCH);", start)
         stop = app[app.index("static void stop_tabs("):]
         stop = stop[:stop.index("\n}\n")]
@@ -718,7 +726,7 @@ class BuildTests(unittest.TestCase):
         self.assertLess(loop.index("player_pump();"),
                         loop.index("queue_feed_tick(session);"))
         stop = app[app.index("static void stop_tabs(void)"):
-                   app.index("/* --- Session start-up")]
+                   app.index("/* --- Without a connection")]
         self.assertLess(stop.index("queue_feed_stop();"),
                         stop.index("tls_set_abort(false);"))
         # Albums and artists: the track's buttons open them on the same
@@ -860,7 +868,7 @@ class BuildTests(unittest.TestCase):
 
     def test_downloads_engine_keeps_out_of_the_players_way(self):
         import re
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         engine = (build.ROOT / "ui" / "downloads.c").read_text(
             encoding="utf-8")
 
@@ -888,7 +896,7 @@ class BuildTests(unittest.TestCase):
         # Two workers share the session: one renews the OAuth token at a
         # time, under a lock the main thread never takes, and neither that
         # lock nor the fields' one is held across a login.
-        ap = body(app, "static ap_session *open_playback_ap(")
+        ap = body(app, "ap_session *open_playback_ap(")
         self.assertLess(ap.index("LightLock_Lock(&oauth_lock);"),
                         ap.index("renew_oauth_token("))
         self.assertLess(ap.index("renew_oauth_token("),
@@ -933,7 +941,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("fwrite(data, 1, n, c->f)", save)
 
     def test_downloads_play_from_the_card(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         track = (build.ROOT / "platform3ds" / "track.c").read_text(
             encoding="utf-8")
 
@@ -978,7 +986,7 @@ class BuildTests(unittest.TestCase):
     def test_download_buttons_are_wired(self):
         import re
         root = build.ROOT
-        app = (root / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         view = (root / "ui" / "view_detail.c").read_text(encoding="utf-8")
         player = (root / "ui" / "view_player.c").read_text(encoding="utf-8")
         header = (root / "lang" / "lang.h").read_text(encoding="utf-8")
@@ -1031,7 +1039,7 @@ class BuildTests(unittest.TestCase):
 
     def test_downloads_manager_is_wired(self):
         root = build.ROOT
-        app = (root / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         view = (root / "ui" / "view_downloads.c").read_text(encoding="utf-8")
         top = (root / "ui" / "top.c").read_text(encoding="utf-8")
 
@@ -1052,7 +1060,8 @@ class BuildTests(unittest.TestCase):
                       "TOP_SETTINGS_MANAGER", app)
         # Settings' qualities: the player streams, and new downloads ask
         # for, the file chosen there.
-        self.assertIn("prep.format = quality_format(stream_quality);", app)
+        self.assertIn("prep.format = stream_format();", app)
+        self.assertIn("return quality_format(stream_quality);", app)
         self.assertIn("downloads_set_format(quality_format(download_quality));",
                       app)
         dl = (root / "ui" / "downloads.c").read_text(encoding="utf-8")
@@ -1096,7 +1105,7 @@ class BuildTests(unittest.TestCase):
             text = (root / "platform3ds" / name).read_text(encoding="utf-8")
             self.assertNotIn("DL_HOME_URI", text, name)
             self.assertNotIn("3dspotify:downloads", text, name)
-        app = (root / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         self.assertIn("if (strcmp(view_home_selected_uri(), DL_HOME_URI) == 0)\n"
                       "\t\t\t\t\tdetails_open_downloads(TAB_HOME);", app)
         # The offline levels never start a load: READY as they open.
@@ -1107,13 +1116,13 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("DETAIL_LOADING", text)
         # Playing from the downloads (or an artist's sections) queues only
         # the tracks that can play.
-        play = app[app.index("static void queue_play_rows("):]
+        play = app[app.index("void queue_play_rows("):]
         play = play[:play.index("\n}\n")]
         self.assertIn("r->kind != TRACK_ROW_TRACK || r->off", play)
 
     def test_offline_start_keeps_off_the_network(self):
         import re
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
 
         def body(signature):
             text = app[app.index(signature):]
@@ -1150,7 +1159,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn('cfg_set_async("username", session.username);', loop)
 
     def test_losing_the_connection_goes_offline(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
 
         def body(signature):
             text = app[app.index(signature):]
@@ -1162,7 +1171,7 @@ class BuildTests(unittest.TestCase):
                       body("static tabs_exit run_tabs("))
         self.assertIn("wifi_down()", body("static bool connection_lost(void)"))
         lost = body("static void go_offline(spotify_session *session)")
-        for call in ("session->online = false;", "tabbar_set_offline(true);",
+        for call in ("session_set_offline(session);", "tabbar_set_offline(true);",
                      "view_home_set_offline(true);",
                      "view_detail_set_offline(true);",
                      "view_results_error(STR_OFFLINE_SEARCH);",
@@ -1174,7 +1183,7 @@ class BuildTests(unittest.TestCase):
                       body("static void go_online(spotify_session *session)"))
 
     def test_reconnecting_keeps_the_music(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
 
         def body(signature):
             text = app[app.index(signature):]
@@ -1191,13 +1200,13 @@ class BuildTests(unittest.TestCase):
                       tabs)
         # A background start-up cannot pair: it has no screen for a code.
         self.assertIn("login.no_pair = true;",
-                      body("static void reconnect_start(void)\n{"))
+                      body("void reconnect_start(void)\n{"))
         self.assertIn('strstr(detail, "invalid_grant") && !login.no_pair', app)
         # The new session replaces the offline one only between two
         # preparations of the player, and under the session lock.
-        poll = body("static reconnect_result reconnect_poll(spotify_session "
+        poll = body("reconnect_result reconnect_poll(spotify_session "
                     "*session)\n{")
-        self.assertIn("worker_running(&prep.task) || player_preparing()", poll)
+        self.assertIn("player_busy_preparing()", poll)
         self.assertLess(poll.index("LightLock_Lock(&session_lock);"),
                         poll.index("*session = reconnect_session;"))
         self.assertIn("secure_clear(&reconnect_session", poll)
@@ -1208,9 +1217,7 @@ class BuildTests(unittest.TestCase):
 
     def test_native_search_encoding_and_cancellation_are_wired(self):
         source_root = build.ROOT
-        app = (source_root / "main.c").read_text(
-            encoding="utf-8"
-        )
+        app = app_source()
         spotify = (source_root / "platform3ds" / "spclient.c").read_text(
             encoding="utf-8"
         )
@@ -1225,8 +1232,8 @@ class BuildTests(unittest.TestCase):
         self.assertIn("worker_abort(&search_task);", app)
         self.assertIn("(down & KEY_B)", app)
         # The search runs below the decoder: it can overlap playback.
-        start = app[app.index("static void search_start("):
-                    app.index("static void search_poll(")]
+        start = app[app.index("void search_start("):
+                    app.index("void search_poll(")]
         self.assertIn("worker_start(&search_task, search_worker", start)
         self.assertNotIn("0x18", start)
         # A cancel is looked at before the tracks are named, on both ways.
@@ -1246,7 +1253,7 @@ class BuildTests(unittest.TestCase):
     def test_typed_search_goes_through_pathfinder_with_a_fallback(self):
         import re
         root = build.ROOT
-        app = (root / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         # Both ways stay reachable from the worker: pathfinder first, the
         # old search whenever it fails.
         searching = app[app.index("static int search_typed_once("):
@@ -1288,10 +1295,10 @@ class BuildTests(unittest.TestCase):
         self.assertIn('"json3ds.c"', native)
 
     def test_lyrics_are_opt_out_and_said_to_go_to_a_third_party(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         # On unless the config says otherwise, and off nothing is looked up.
         self.assertIn('lyrics_setting = !cfg_get("lyrics"', app)
-        self.assertIn("lyrics_setting && top_music_on(player.phase)", app)
+        self.assertIn("lyrics_setting && top_music_on(player_phase_now())", app)
         feed = (build.ROOT / "ui" / "lyrics_feed.c").read_text(
             encoding="utf-8")
         # The document is a global, and the lookup stays below the decoder.
@@ -1302,18 +1309,18 @@ class BuildTests(unittest.TestCase):
             self.assertIn("lrclib.net", readme)
 
     def test_queue_page_removal_and_growth_stay_safe(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
-        remove = app[app.index("static void queue_remove("):
-                     app.index("static void queue_feed_tick(")]
+        app = app_source()
+        remove = app[app.index("void queue_remove("):
+                     app.index("void queue_feed_tick(")]
         # The track playing stays; a radio remembers what was removed.
         self.assertIn("at == queue_pos", remove)
         self.assertIn("queue_gone[", remove)
         take = app[app.index("static void queue_take("):
-                   app.index("static void queue_jump(")]
+                   app.index("void queue_jump(")]
         self.assertIn("queue_drop_uris(", take)
         # A new queue shows the player, not the old queue's page.
         play = app[app.index("static void queue_play("):
-                   app.index("static void queue_play_radio(")]
+                   app.index("void queue_play_radio(")]
         self.assertIn("queue_open = false;", play)
         view = (build.ROOT / "ui" / "view_queue.c").read_text(
             encoding="utf-8")
@@ -1324,11 +1331,9 @@ class BuildTests(unittest.TestCase):
         self.assertIn("strcmp(doc->art_small, detail_art_small)", app)
 
     def test_native_queue_boundaries_and_cleanup_order_are_explicit(self):
-        app = (build.ROOT / "main.c").read_text(
-            encoding="utf-8"
-        )
-        skip = app[app.index("static void player_skip("):
-                   app.index("static void player_hold(")]
+        app = app_source()
+        skip = app[app.index("void player_skip("):
+                   app.index("void player_hold(")]
         self.assertIn("queue_step_wrap(queue_pos, playback_queue_count", skip)
         logic = (build.ROOT / "ui" / "queue_logic.h").read_text(
             encoding="utf-8"
@@ -1336,11 +1341,11 @@ class BuildTests(unittest.TestCase):
         self.assertIn("next >= 0 && next < count", logic)
         # A finished track hands over to the next one by itself; a failed
         # one only online and not too many in a row.
-        pump = app[app.index("static void player_pump(void)"):
-                   app.index("static void player_toggle(")]
+        pump = app[app.index("void player_pump(void)"):
+                   app.index("void player_toggle(")]
         self.assertIn("player.phase == PLAYER_PHASE_FINISHED", pump)
         self.assertIn("failure_next()", pump)
-        failing = app[app.index("static int failure_next(void)"):
+        failing = app[app.index("int failure_next(void)"):
                       app.index("static void player_resume_tick(void)")]
         self.assertIn("player_failure_skips(net_online, fail_streak)",
                       failing)
@@ -1369,7 +1374,7 @@ class BuildTests(unittest.TestCase):
 
     def test_playing_tab_keeps_audio_running_and_redraws_sparingly(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         for name in ("view_player.c", "view_player.h", "player_logic.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
         # The text status line is gone: the tab draws bars (5.4, 5.5).
@@ -1387,8 +1392,8 @@ class BuildTests(unittest.TestCase):
         self.assertLess(loop.index("player_pump();"),
                         loop.index("switch (active_tab)"))
         # Pause holds the clock; the keyboard holds the track.
-        elapsed = app[app.index("static uint32_t player_position_ms("):
-                      app.index("static player_info player_snapshot(")]
+        elapsed = app[app.index("uint32_t player_position_ms("):
+                      app.index("player_info player_snapshot(")]
         self.assertIn("if (!player.paused && !player.held)", elapsed)
         self.assertIn("s->displayed_played_frames = played_frames", elapsed)
         self.assertIn("played_frames = s->displayed_played_frames", elapsed)
@@ -1400,8 +1405,8 @@ class BuildTests(unittest.TestCase):
                         ask.index("player_hold(false);"))
         # 9: the player only costs frames on its own tab, and the download
         # share follows the clock.
-        frame = app[app.index("static void frame(void)"):
-                    app.index("/* --- Search ---")]
+        frame = app[app.index("void frame(void)"):
+                    app.index("/* Only a confirmed query")]
         self.assertIn("changed |= view_player_dirty()", frame)
         self.assertIn("tabbar_draw();", frame)
         self.assertIn("player_sample_download(&download, tick,", player)
@@ -1412,7 +1417,7 @@ class BuildTests(unittest.TestCase):
 
     def test_tabs_follow_style_guide(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         for name in ("tabbar.c", "tabbar.h", "tabs_logic.h", "view_settings.c",
                      "view_settings.h", "settings_model.h",
                      "settings_nav_logic.h"):
@@ -1551,7 +1556,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(len(changed), 4)
 
     def test_romfs_is_mounted_around_the_renderer(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         self.assertIn('#include "logo.h"', app)
         self.assertLess(app.index("romfsInit()"), app.index("logo_load();"))
         self.assertLess(app.index("ui_init()"), app.index("logo_load();"))
@@ -1670,10 +1675,11 @@ class BuildTests(unittest.TestCase):
         self.assertIn("view_downloads_draw_top(mini, bar_on);", top)
 
     def test_session_start_up_runs_in_a_worker(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         # One global job, never on a stack: the worker holds its address.
         self.assertIn("static session_job login;", app)
-        self.assertIn("#define SESSION_STACK (64 * 1024)", app)
+        self.assertIn("#define SESSION_STACK (64 * 1024)",
+                      (build.ROOT / "session.h").read_text(encoding="utf-8"))
         self.assertIn("worker_start(&login.task, session_worker, NULL, SESSION_STACK)",
                       app)
         # The worker's large locals live off its stack.
@@ -1707,14 +1713,14 @@ class BuildTests(unittest.TestCase):
         self.assertIn("LightLock_Lock(&login.lock);", publish)
         # Cancelling is stop_tabs()'s pattern: abort, join, un-abort.
         cancel = app[app.index("static void session_cancel(void)"):
-                     app.index("typedef enum {\n\tLOGIN_READY")]
+                     app.index("/* --- Reconnecting from the tabs")]
         self.assertLess(cancel.index("tls_set_abort(true);"),
                         cancel.index("worker_join(&login.task);"))
         self.assertLess(cancel.index("worker_join(&login.task);"),
                         cancel.index("tls_set_abort(false);"))
         # The main thread keeps drawing; B cancels only a pairing, and
         # closing the app cancels whatever runs.
-        loop = app[app.index("static login_result run_login("):
+        loop = app[app.index("login_result run_login("):
                    app.index("static login_action run_error(")]
         self.assertIn("while (!login.task.done)", loop)
         self.assertIn("frame();", loop)
@@ -1730,7 +1736,7 @@ class BuildTests(unittest.TestCase):
 
     def test_login_view_owns_both_screens_before_the_session(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         view = (ui_dir / "view_login.c").read_text(encoding="utf-8")
         for name in ("view_login.c", "view_login.h", "login_logic.h"):
             self.assertTrue((ui_dir / name).is_file(), name)
@@ -1739,8 +1745,8 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("#include <3ds", logic)
         self.assertNotIn("#include <citro", logic)
         # On-demand render: the view joins frame() for both screens.
-        frame = app[app.index("static void frame(void)"):
-                    app.index("/* --- Search ---")]
+        frame = app[app.index("void frame(void)"):
+                    app.index("/* Only a confirmed query")]
         self.assertIn("changed = view_login_dirty();", frame)
         self.assertIn("view_login_draw_top();", frame)
         self.assertIn("view_login_draw_bottom();", frame)
@@ -1785,9 +1791,9 @@ class BuildTests(unittest.TestCase):
 
     def test_top_screen_is_composed_by_top(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
-        frame = app[app.index("static void frame(void)"):
-                    app.index("/* --- Search ---")]
+        app = app_source()
+        frame = app[app.index("void frame(void)"):
+                    app.index("/* Only a confirmed query")]
         # One compositor for the tabs; before the session, the login view.
         self.assertIn("top_set(&info);", frame)
         self.assertIn("top_dirty(active_tab, &cover_art)", frame)
@@ -1841,7 +1847,7 @@ class BuildTests(unittest.TestCase):
         cfg = (build.ROOT / "platform3ds" / "cfg3ds.c").read_text(
             encoding="utf-8"
         )
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         self.assertIn('#define APP_DATA_DIR "sdmc:/3ds/3DSpotify/"', cfg)
         self.assertNotIn("spotibacan", cfg)
         self.assertIn('mkdir("sdmc:/3ds", 0777);', cfg)
@@ -1849,7 +1855,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("cfg_set_path(NULL);", app)
 
     def test_player_preserves_audio_key_refusal_diagnostic(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         begin = app[app.index("static void player_begin_audio(void)"):
                     app.index("static int free_wave_index(")]
         self.assertLess(begin.index('"%s", prep.error'),
@@ -1923,7 +1929,7 @@ class BuildTests(unittest.TestCase):
 
     def test_loading_a_track_never_blocks_the_main_thread(self):
         ui_dir = build.ROOT / "ui"
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         # The network steps run in the preparation thread, polled per frame.
         worker = app[app.index("static void prepare_worker("):
                      app.index("static void prepare_reap(")]
@@ -1932,7 +1938,7 @@ class BuildTests(unittest.TestCase):
         # The definition, the preparation and the downloads' callback, which
         # only their worker calls (downloads.h, downloads_ap_fn).
         self.assertEqual(app.count("open_playback_ap("), 3)
-        callback = app[app.index("static ap_session *downloads_open_ap("):]
+        callback = app[app.index("ap_session *downloads_open_ap("):]
         self.assertIn("open_playback_ap(downloads_session",
                       callback[:callback.index("\n}\n")])
         # The definition, and the engine's start: with the tabs, and when
@@ -1940,8 +1946,8 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(app.count("downloads_open_ap"), 3)
         self.assertEqual(app.count("track_stream_begin_cached("), 1)
         self.assertIn("worker_start(&prep.task, prepare_worker, &prep,", app)
-        pump = app[app.index("static void player_pump(void)"):
-                   app.index("static void player_toggle(void)")]
+        pump = app[app.index("void player_pump(void)"):
+                   app.index("void player_toggle(void)")]
         self.assertIn("player_begin_audio();", pump)
         self.assertIn("if (worker_finished(&prep.task))", pump)
         begin = app[app.index("static void player_begin_audio(void)"):
@@ -1965,8 +1971,8 @@ class BuildTests(unittest.TestCase):
                     app.index("static void player_begin_audio(void)")]
         self.assertIn("if (worker_running(&prep.task) || worker_running(&dl.task) ||\n"
                       "\t    thumbs_stopping() || downloads_busy())", start)
-        stop = app[app.index("static void player_stop(void)"):
-                   app.index("static bool player_preparing(void)")]
+        stop = app[app.index("void player_stop(void)"):
+                   app.index("bool player_preparing(void)")]
         self.assertIn("prepare_wait();", stop)
         self.assertIn("download_wait();", stop)
         # Neither the thumbnails nor the cover join a busy worker.
@@ -1983,7 +1989,7 @@ class BuildTests(unittest.TestCase):
         # before the app frees TLS and the sockets: one left running would
         # use them freed (it crashed the console on START).
         tabs_stop = app[app.index("static void stop_tabs(void)"):
-                        app.index("/* --- Session start-up")]
+                        app.index("/* --- Without a connection")]
         for wait in ("player_stop();", "search_stop();", "thumbs_wait();"):
             self.assertIn(wait, tabs_stop)
         self.assertNotIn("thumbs_stop();", tabs_stop)
@@ -2034,7 +2040,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(len(pixels), width * height * 4)
 
     def test_ui_text_comes_from_language_tables(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         self.assertIn('#include "lang.h"', app)
         self.assertIn("language_init();", app)
         # SELECT: in the tabs' views and in the login view, which hands it
@@ -2177,7 +2183,7 @@ class BuildTests(unittest.TestCase):
                          b"test")
 
     def test_bars_seek_and_set_volume_by_touch(self):
-        app = (build.ROOT / "main.c").read_text(encoding="utf-8")
+        app = app_source()
         view = (build.ROOT / "ui" / "view_player.c").read_text(
             encoding="utf-8")
         track = (build.ROOT / "platform3ds" / "track.c").read_text(
@@ -2188,7 +2194,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("player_seek(view_player_value());", app)
         # Only with the whole file downloaded.
         self.assertIn("dl.stream.dl_done &&", app)
-        seek_fn = app[app.index("static void player_seek("):
+        seek_fn = app[app.index("void player_seek("):
                       app.index("/* One step of download")]
         self.assertIn("!dl.stream.dl_done", seek_fn)
         # A seek drops the queued audio, flushes the decoder and sends the
@@ -2200,7 +2206,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("track_stream_seek(&dl.stream, at);", seek)
         # The decoder only reads bytes that are there.
         pump = app[app.index("static pump_step pump_once(void)"):
-                   app.index("static void player_pump(void)")]
+                   app.index("void player_pump(void)")]
         self.assertNotIn("dl.stream.downloaded", pump)
         self.assertIn("track_stream_available(&dl.stream, s->source_pos)",
                       pump)
