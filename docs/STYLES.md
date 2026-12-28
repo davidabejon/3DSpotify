@@ -1180,8 +1180,8 @@ Error:
   subrayado de uno que rueda ocupa todo su sitio.
 - Título, artista y álbum son enlaces (§5.14) de 32 px: abren el detalle de la canción
   (§7.10, con la cola como lista), del artista o del álbum (§7.11) en la pila de
-  «Reproducción». Solo mientras la pista carga, suena o ha terminado; sin URI de artista o de
-  álbum, ese enlace no responde.
+  «Reproducción». Solo mientras la pista carga, suena, ha terminado o está restaurada; sin
+  URI de artista o de álbum, ese enlace no responde.
 - «3 de 24» es otro enlace (§5.14), aparte del título: abre la cola (§7.16), igual que Y. La
   barra añade `[Y] Cola` mientras hay cola; si las acciones no caben, la última queda solo con
   su glifo (§5.6).
@@ -1240,6 +1240,12 @@ Error:
 - Los iconos de los tres controles son del juego de 24 px (§5.10).
 - Anterior y siguiente se deshabilitan (§6.1) en los extremos de la cola, salvo si la cola
   se repite.
+- Pasados 3 s, anterior vuelve a empezar la pista (también en la primera de la cola), desde lo
+  que ya está en memoria. Solo cuando la pista se puede buscar, es decir, descargada entera.
+- Anterior y siguiente responden también mientras la pista carga y cuando ha fallado, a los
+  lados del indicador o bajo el aviso. Un aviso tan largo que no les deje sitio no los dibuja:
+  queda la cruceta.
+- Al desenchufar los auriculares la pista se pausa, o queda pausada la que iba a sonar.
 - La cola depende de dónde se eligió la canción:
   - Canción suelta (un resultado de búsqueda, o su detalle): ella y 25 recomendaciones de
     canciones parecidas, que llegan en segundo plano cuando la canción ya suena. Cuando
@@ -1253,22 +1259,27 @@ Error:
   - En aleatorio, las pistas de una página nueva se reparten entre las que quedan por sonar
     sin cambiar el orden que estas ya tenían.
 - Mientras carga (carátula, clave de audio, conexión): indicador de carga (§5.7) y el paso
-  actual en `t_cuerpo` · `texto` en lugar de los controles; aún no suena nada.
+  actual en `t_cuerpo` · `texto` bajo anterior y siguiente; aún no suena nada.
 - Al terminar una pista empieza sola la siguiente de la cola (o la misma, o la primera, con
   repetir). Solo al final de la cola, sin repetir, queda
   «Pista terminada»: el botón central muestra «reproducir» y vuelve a empezarla; la barra de
-  progreso queda llena y «Pista terminada» sustituye a los tiempos. Una pista con error no
-  salta a la siguiente.
-- Error: aviso de error (§5.8) con el detalle; A reintenta.
+  progreso queda llena y «Pista terminada» sustituye a los tiempos.
+- Error: aviso de error (§5.8) con el detalle; A reintenta. Con conexión, a los 2 s pasa sola
+  a la siguiente; al tercer fallo seguido se queda, para no recorrer la cola.
 - Sin nada en reproducción: mensaje centrado «Todavía no suena nada».
-- El audio sigue sonando en cualquier pestaña. B vuelve a «Búsqueda» sin cortarlo; con un
-  detalle abierto, B lo cierra primero.
+- El audio sigue sonando en cualquier pestaña. B vuelve a la pestaña de la que se vino sin
+  cortarlo; con un detalle abierto, B lo cierra primero.
+- Al cerrar la app se guardan la cola, la posición y el punto de la pista (`queue.bin`, de la
+  cuenta que la hizo). Al abrirla se muestra parada y no se pide audio ni más pistas hasta pulsar A;
+  la descarga, que va desde el principio del fichero, tiene que pasar ese punto (más un margen):
+  hasta entonces la vista sigue en «cargando», con «Reanudando...», y después suena desde ahí.
+  Las demás pistas empiezan sin esa espera.
 - Saltar con la barra de progreso (§5.5.1): el audio ya en cola se descarta y la pista sigue
   desde el punto elegido, pausada si lo estaba. La posición en bytes es una estimación
   (Vorbis tiene tasa variable): el tiempo se corrige con la posición real en cuanto el
   decodificador la encuentra, y si cae a más de 2 s del punto pedido se corrige una vez.
-- Solo se salta con la pista entera descargada: saltar a una parte aún sin descargar dejaba
-  la pista en silencio en la consola. La descarga por bloques (`stream_chunks.h`) sigue
+- Con la barra solo se salta con la pista entera descargada: saltar a una parte aún sin descargar
+  dejaba la pista en silencio en la consola. La descarga por bloques (`stream_chunks.h`) sigue
   preparada para ello.
 - El teclado (`swkbd`) bloquea el hilo principal: la pista se pausa mientras está abierto y
   sigue al cerrarlo.
@@ -1393,7 +1404,8 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
   - General: Idioma y Pestaña al abrir (elecciones), Barra de estado (interruptor), Al
     cerrar la tapa (elección) y Borrar búsquedas recientes (acción), que va la última por
     ser destructiva. Son cinco: la página se desplaza para llegar a la última.
-    - Pestaña al abrir: Inicio (por defecto), Búsqueda o Reproducción. Solo cuenta al
+    - Pestaña al abrir: Inicio, Búsqueda, Reproducción o La última (por defecto: en la que
+      se cerró). Solo cuenta al
       abrir la app: al volver de reconectar o emparejar, y al arrancar sin conexión (donde
       Inicio explica por qué), se entra en Inicio.
     - Barra de estado: muestra u oculta la barra de §5.22. Visible por defecto y guardada
@@ -1673,8 +1685,10 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
 ### 7.11 Detalle de álbum, de artista y de playlist
 
 - Lista como resultados (§7.4), con su arrastre (§6.9) e indicador (§5.11). Álbum:
-  filas con número (§5.3), en orden de disco; de más de 24 pistas se muestran las 24
-  primeras. Playlist: sus pistas con
+  filas con número (§5.3), en orden de disco; de más de 50 pistas las demás llegan por
+  páginas, como en una playlist, hasta 500. En álbumes, playlists, artistas y resultados la
+  pista que carga o suena lleva la marca de §7.16 (barras, «Sonando · <artista>» y título en
+  `lima`), sin atenuar las anteriores. Playlist: sus pistas con
   miniatura (cada una es de un álbum distinto), por páginas de 50: la siguiente se pide sola
   cuando la lista muestra una fila a 8 o menos de la última cargada, con la burbuja de
   espera «Cargando...» (§5.9) mientras llega; la lista sigue respondiendo. Hasta 500 pistas.

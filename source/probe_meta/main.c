@@ -576,9 +576,12 @@ static void probe_details(const char *host, const char *token,
 static void show_named(http_session *sess, const char *token,
                        char uris[][SP_URI_MAX], int n)
 {
-	static sp_track named[SP_ALBUM_MAX_TRACKS];
-	static const char *ptrs[SP_ALBUM_MAX_TRACKS];
+	/* One batch: a long album's first page. */
+	static sp_track named[SP_PLAYLIST_PAGE];
+	static const char *ptrs[SP_PLAYLIST_PAGE];
 	char err[256];
+	if (n > SP_PLAYLIST_PAGE)
+		n = SP_PLAYLIST_PAGE;
 	for (int i = 0; i < n; i++)
 		ptrs[i] = uris[i];
 	int got = sp_track_metadata_batch_s(sess, token, ptrs, n, named,

@@ -118,7 +118,7 @@ before it closes the app.
 | Button | Home | Search | Playing | Lists (album, artist, playlist) |
 |---|---|---|---|---|
 | **A** | Open playlist | Play song / open result | Pause / resume | Play from that song |
-| **B** | — | Back | Back to Search | Back one level |
+| **B** | — | Back | Back to the tab you came from | Back one level |
 | **X** | — | Song detail | Show/hide lyrics | Song detail |
 | **Y** | Search | New search | Queue | Shuffle on/off |
 | **Circle Pad** | Move | Move | Scroll plain lyrics | Move |
@@ -127,12 +127,22 @@ before it closes the app.
 On **Search**, you can also swipe sideways on the results to change the type.
 
 On the **Playing** tab, tap the title, artist or album to open its detail, and
-drag the progress bar to seek once the track is fully loaded. The buttons at
+drag the progress bar to seek once the track is fully loaded. From then on,
+**previous** starts the song over after its first 3 seconds. The buttons at
 either side of the controls switch shuffle and cycle repeat (off, queue, song).
 Tap "3 of 24", or press **Y**, to see the queue: play any song in it, or press
 **X** twice to remove one. A single song is
 followed by an endless radio of similar songs; an album or playlist plays its
 own list, in order or shuffled.
+
+The song playing is marked in albums, playlists and search results. You can
+skip while a song loads or after it fails; online, a failed one is skipped on
+its own, stopping after three failures in a row. Unplugging the headphones
+pauses the music.
+
+Closing the app keeps the queue, the position in the song, the volume and the
+tab: the next start shows them, and **A** carries on from there, once the download gets to that point. **Settings →
+General → Tab on start** can open a fixed tab instead.
 
 ### Lyrics
 

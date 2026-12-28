@@ -78,6 +78,9 @@ typedef struct {
 	const int *order;
 	/* The row that is playing (track_list_set_current); -1 none. */
 	int current;
+	/* The queue: it says which row plays, and the ones before it are
+	 * dimmed. Other lists find the row by track_list_set_playing's URI. */
+	bool is_queue;
 	int count;
 	int selected;
 	int first;             /* first visible slot: scroll / LIST_PITCH */
@@ -123,8 +126,11 @@ void track_list_set(track_list *l, const sp_track *tracks, int count,
  * the focus in it. A list starts with list_frame_full. */
 void track_list_set_frame(track_list *l, list_frame frame);
 /* The row playing (-1 none): its cover gives way to the bars, its second
- * line says so, and the rows before it are dimmed. */
+ * line says so, and in the queue the rows before it are dimmed. */
 void track_list_set_current(track_list *l, int current);
+/* The track that loads or plays ("" for none), which every list that is not
+ * the queue marks where it holds it (from track_list_tick). */
+void track_list_set_playing(const char *uri);
 /* A slot after the last row (list_frame.tail), or none. */
 void track_list_set_tail(track_list *l, bool tail);
 /* Row i shows tracks[order[i]] from the next track_list_set on; NULL for

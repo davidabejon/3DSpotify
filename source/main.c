@@ -27,6 +27,7 @@
 #include "power_logic.h"
 #include "queue_feed.h"
 #include "queue_logic.h"
+#include "resume_logic.h"
 #include "pathfinder.h"
 #include "pf_hash.h"
 #include "search_results.h"
@@ -52,6 +53,7 @@
 #include "view_results.h"
 #include "view_downloads.h"
 #include "view_settings.h"
+#include "track_list.h"
 #include "worker_priority.h"
 #include "lyrics_feed.h"
 #include "top_lyrics.h"
@@ -247,7 +249,11 @@ static bool sleep_due;
 static bool sleep_halt;
 /* Settings: the tab the app opens on, and whether it has. */
 static app_tab start_tab = TAB_HOME;
+/* ...or the one it was closed on. */
+static bool start_on_last = true;
 static bool tabs_started;
+/* The tab B on the player goes back to. */
+static app_tab player_from = TAB_HOME;
 /* NDM drops the Wi-Fi when the lid shuts, sleep or not, unless the app
  * holds the connection in the exclusive infrastructure state. */
 static bool ndm_ready;
@@ -381,7 +387,7 @@ static void quality_init(void)
 }
 
 /* The tab the app opens on, by its option in Settings and its name in the
- * config. */
+ * config. "Last used" has no tab of its own (start_on_last). */
 static const app_tab start_tabs[SETTINGS_START_COUNT] = {
 	[SETTINGS_START_HOME] = TAB_HOME,
 	[SETTINGS_START_SEARCH] = TAB_SEARCH,
@@ -391,12 +397,22 @@ static const char *const start_names[SETTINGS_START_COUNT] = {
 	[SETTINGS_START_HOME] = "home",
 	[SETTINGS_START_SEARCH] = "search",
 	[SETTINGS_START_PLAYING] = "playing",
+	[SETTINGS_START_LAST] = "last",
+};
+
+/* The tab open as the app closed, by its name in the config. */
+static const char *const tab_names[] = {
+	[TAB_HOME] = "home",
+	[TAB_SEARCH] = "search",
+	[TAB_PLAYER] = "playing",
+	[TAB_SETTINGS] = "settings",
 };
 
 static void start_tab_set_option(int option, bool save)
 {
 	if (option < 0 || option >= SETTINGS_START_COUNT)
-		option = SETTINGS_START_HOME;
+		option = SETTINGS_START_LAST;
+	start_on_last = option == SETTINGS_START_LAST;
 	start_tab = start_tabs[option];
 	view_settings_set_value(SETTINGS_ID_START_TAB, option);
 	if (save)
@@ -406,12 +422,24 @@ static void start_tab_set_option(int option, bool save)
 static void start_tab_init(void)
 {
 	char value[16];
-	int option = SETTINGS_START_HOME;
+	int option = SETTINGS_START_LAST;
 	if (cfg_get("start_tab", value, sizeof(value)))
 		for (int i = 0; i < SETTINGS_START_COUNT; i++)
 			if (strcmp(value, start_names[i]) == 0)
 				option = i;
 	start_tab_set_option(option, false);
+}
+
+/* Where the app was closed, Home when it never was. */
+static app_tab last_tab(void)
+{
+	char value[16];
+	if (cfg_get("last_tab", value, sizeof(value)))
+		for (int i = 0; i < (int)(sizeof(tab_names) / sizeof(tab_names[0]));
+		     i++)
+			if (strcmp(value, tab_names[i]) == 0)
+				return (app_tab)i;
+	return TAB_HOME;
 }
 
 /* Shuffle, as it was left. */
@@ -834,6 +862,16 @@ typedef struct {
 
 static player_engine player;
 
+/* Tracks that failed one after another, and when the last one did: online,
+ * the queue goes on by itself until PLAYER_FAILS_MAX (player_pump). */
+static int fail_streak;
+static u64 failed_at;
+/* A queue left as the app closed starts again at this point of this track:
+ * silent until the whole file is in, which a seek needs. 0: nothing to
+ * resume. */
+static uint32_t resume_ms;
+static char resume_uri[SP_URI_MAX];
+
 /* The DSP is set up once and kept for the whole run: starting it again for
  * every track meant starting it with the lid already shut whenever the
  * user closed it during loading, and then the track never sounded. */
@@ -1069,6 +1107,10 @@ static void player_fail(const char *error)
 	snprintf(player.error, sizeof(player.error), "%s", error);
 	player.error_id = STR_COUNT;
 	player.phase = PLAYER_PHASE_FAILED;
+	/* A failure without a connection is not left behind once there is one:
+	 * nothing would start playing on its own long after. */
+	fail_streak = net_online ? fail_streak + 1 : PLAYER_FAILS_MAX;
+	failed_at = osGetTime();
 }
 
 /* Fails with one of the app's own messages, kept as its id. */
@@ -1084,11 +1126,12 @@ static const sp_track *player_track(void)
 	       ? NULL : &playback_queue[player.index];
 }
 
-/* The DSP is paused by the user or by the app. */
+/* The DSP is paused by the user or by the app, or silent until the point to
+ * resume from has downloaded. */
 static void player_apply_pause(void)
 {
 	if (player.s.ndsp_ready)
-		ndspChnSetPaused(0, player.paused || player.held);
+		ndspChnSetPaused(0, player.paused || player.held || resume_ms);
 }
 
 /* A radio's batch or a playlist's page may still come to the queue's
@@ -1114,6 +1157,13 @@ static int offline_playable(int pos, int direction)
 	                              queue_wraps_now());
 }
 
+/* The player's cover: the list's small one until the large one comes. */
+static void cover_request(int index)
+{
+	artwork_request(&cover_art, playback_queue[index].art_large);
+	artwork_set_preview(&cover_art, playback_queue[index].art_small);
+}
+
 /* Starts the track at position `pos` of the queue's order: the cover
  * first, then player_pump goes on with the audio once it has arrived.
  * `direction` (-1 or +1) is the way the queue was going. */
@@ -1133,6 +1183,8 @@ static void player_play_towards(spotify_session *session, int pos,
 			none = true;
 	}
 	int index = playback_order[pos];
+	if (strcmp(playback_queue[index].uri, resume_uri) != 0)
+		resume_ms = 0;
 	player_release();
 	player.session = session;
 	player.serial++;
@@ -1142,14 +1194,15 @@ static void player_play_towards(spotify_session *session, int pos,
 	player.error[0] = '\0';
 	player.phase = PLAYER_PHASE_LOADING;
 	player.stage = STR_PLAYER_ART_LOADING;
-	artwork_request(&cover_art, playback_queue[index].art_large);
-	artwork_set_preview(&cover_art, playback_queue[index].art_small);
+	cover_request(index);
 	if (none)
 		player_fail_id(STR_ERR_OFFLINE_NOT_DOWNLOADED);
 }
 
+/* A track the user asked for: the count of failures starts over. */
 static void player_play(spotify_session *session, int pos)
 {
+	fail_streak = 0;
 	player_play_towards(session, pos, pos < queue_pos ? -1 : 1);
 }
 
@@ -1273,6 +1326,8 @@ static void submit_pcm(int index)
 	memcpy(s->waves[index].data_pcm16, s->pcm, s->pcm_frames * 4);
 	submit_wave(&s->waves[index], s->pcm_frames);
 	s->wave_submitted[index] = true;
+	/* Audio is coming out: whatever failed before is behind. */
+	fail_streak = 0;
 	s->total_audio_frames += s->pcm_frames;
 	s->pcm_frames = 0;
 }
@@ -1613,6 +1668,53 @@ static void sleep_stop_queue(void)
 	sleep_timer_done();
 }
 
+/* The queue goes on by itself: paused stays paused (the headphones came
+ * out). */
+static void player_advance(int pos)
+{
+	bool paused = player.paused;
+	player_play_towards(player.session, pos, 1);
+	player.paused = paused;
+}
+
+/* A failed track the queue will leave behind: where to, or -1. */
+static int failure_next(void)
+{
+	if (player.phase != PLAYER_PHASE_FAILED ||
+	    sleep_option == SETTINGS_SLEEP_TRACK ||
+	    !player_failure_skips(net_online, fail_streak))
+		return -1;
+	return queue_step_wrap(queue_pos, playback_queue_count, 1,
+	                       queue_wraps_now());
+}
+
+/* Once the download, which runs from the start of the file, is past where
+ * the track was left, it moves there and sounds: only bytes already in are
+ * read. A download that failed before leaves it playing from the start. */
+static void player_resume_tick(void)
+{
+	player_stream *s = &player.s;
+	const sp_track *track = player_track();
+	if (!resume_ms || !s->decoder_open || dl_abandoned || !dl.stream.data ||
+	    dl.stream.len <= SPOTIFY_OGG_HEADER || !track ||
+	    track->duration_ms <= 0)
+		return;
+	long long total = (long long)track->duration_ms * s->info.sample_rate /
+	                  1000;
+	long long frame = (long long)resume_ms * s->info.sample_rate / 1000;
+	size_t at = seek_guess(frame, total);
+	if (dl.stream.dl_done ||
+	    track_stream_available(&dl.stream, SPOTIFY_OGG_HEADER) >=
+	    resume_needed(at, dl.stream.len)) {
+		s->seek_refined = false;
+		seek_to_byte(at, frame);
+	} else if (!dl.done) {
+		return;
+	}
+	resume_ms = 0;
+	player_apply_pause();
+}
+
 /* Once per frame from the main loop, on every tab: decodes until the
  * wave buffers are full or the download is behind, so the frame's wait for
  * VBlank only comes once the DSP has its cushion. */
@@ -1643,13 +1745,19 @@ static void player_pump(void)
 		if (sleep_halt)
 			return;
 		/* The next track follows on its own. At the end of the queue the
-		 * player waits: a radio's next batch, once it comes, starts it. A
-		 * failed track does not skip: without a connection that would
-		 * run through the whole queue. */
+		 * player waits: a radio's next batch, once it comes, starts it. */
 		int next = queue_after_end(queue_pos, playback_queue_count,
 		                           repeat_mode, queue_wraps_now());
 		if (next >= 0)
-			player_play_towards(player.session, next, 1);
+			player_advance(next);
+		return;
+	}
+	/* A failed track is left after a moment to read why. Not offline, nor
+	 * after PLAYER_FAILS_MAX in a row: that would run through the queue. */
+	if (player.phase == PLAYER_PHASE_FAILED) {
+		int next = failure_next();
+		if (next >= 0 && osGetTime() - failed_at >= PLAYER_FAIL_SHOW_MS)
+			player_advance(next);
 		return;
 	}
 	if (player.phase != PLAYER_PHASE_PLAYING)
@@ -1660,17 +1768,22 @@ static void player_pump(void)
 	for (int step = 0; step < PLAYER_PUMP_MAX_STEPS; step++)
 		if (pump_once() != PUMP_AGAIN)
 			break;
+	player_resume_tick();
 }
 
-/* A or the middle button: pause and resume, or play the track again once
- * it has finished or failed. */
+/* A or the middle button: pause and resume, play the track again once it
+ * has finished or failed, or start the one restored. */
 static void player_toggle(void)
 {
+	/* Still on its way to the point to resume from: as while loading. */
+	if (resume_ms && player.phase == PLAYER_PHASE_PLAYING)
+		return;
 	if (player.phase == PLAYER_PHASE_PLAYING) {
 		player.paused = !player.paused;
 		player_apply_pause();
 	} else if (player.phase == PLAYER_PHASE_FINISHED ||
-	           player.phase == PLAYER_PHASE_FAILED) {
+	           player.phase == PLAYER_PHASE_FAILED ||
+	           player.phase == PLAYER_PHASE_RESTORED) {
 		player_play(player.session, queue_pos);
 	}
 }
@@ -1679,8 +1792,49 @@ static void player_skip(int direction)
 {
 	int next = queue_step_wrap(queue_pos, playback_queue_count, direction,
 	                           queue_wraps_now());
-	if (next >= 0)
-		player_play_towards(player.session, next, direction);
+	if (next < 0)
+		return;
+	fail_streak = 0;
+	player_play_towards(player.session, next, direction);
+}
+
+/* The track can move to another point: playing, with its length known and
+ * its whole file downloaded. */
+static bool player_seekable(void)
+{
+	const sp_track *track = player_track();
+	return player.phase == PLAYER_PHASE_PLAYING && player.s.decoder_open &&
+	       !dl_abandoned && dl.stream.dl_done &&
+	       dl.stream.len > SPOTIFY_OGG_HEADER && track &&
+	       track->duration_ms > 0;
+}
+
+static uint32_t player_position_ms(void);
+
+/* "Previous": a few seconds in, the track starts over, from memory. */
+static void player_previous(void)
+{
+	if (player_prev_restarts(player_seekable(), player_position_ms())) {
+		resume_ms = 0;
+		player_rewind();
+		player_apply_pause();
+		return;
+	}
+	player_skip(-1);
+}
+
+/* The headphones came out: what plays, or is about to, waits rather than
+ * sound through the speakers. */
+static void headphones_poll(void)
+{
+	static bool plugged;
+	bool now = osIsHeadsetConnected();
+	if (plugged && !now && player.phase != PLAYER_PHASE_IDLE &&
+	    player.phase != PLAYER_PHASE_RESTORED && !player.paused) {
+		player.paused = true;
+		player_apply_pause();
+	}
+	plugged = now;
 }
 
 /* The keyboard takes the main thread over: the DSP would run dry, so the
@@ -1699,6 +1853,8 @@ static void player_stop(void)
 	download_wait();
 	player.phase = PLAYER_PHASE_IDLE;
 	player.error[0] = '\0';
+	resume_ms = 0;
+	fail_streak = 0;
 	queue_open = false;
 }
 
@@ -1714,6 +1870,11 @@ static bool player_preparing(void)
 static uint32_t player_position_ms(void)
 {
 	player_stream *s = &player.s;
+	/* Where it will start from, while it is on its way there. */
+	if (resume_ms && (player.phase == PLAYER_PHASE_RESTORED ||
+	                  player.phase == PLAYER_PHASE_LOADING ||
+	                  player.phase == PLAYER_PHASE_PLAYING))
+		return resume_ms;
 	if (player.phase != PLAYER_PHASE_PLAYING || !s->decoder_open ||
 	    !s->info.sample_rate)
 		return 0;
@@ -1733,11 +1894,6 @@ static uint32_t player_position_ms(void)
 		played_frames = s->displayed_played_frames;
 	}
 	return (uint32_t)((uint64_t)played_frames * 1000 / s->info.sample_rate);
-}
-
-static unsigned player_elapsed(void)
-{
-	return player_position_ms() / 1000;
 }
 
 static player_info player_snapshot(void)
@@ -1763,13 +1919,16 @@ static player_info player_snapshot(void)
 	int dl_pct = 0;
 	bool dl_known = track && downloads_track_state(track->uri, &dl_now,
 	                                               &dl_pct, &dl_alone);
+	uint32_t position = player_position_ms();
+	bool restarts = player_prev_restarts(player_seekable(), position);
 	player_info info = {
 		.phase = player.phase,
 		.track = track,
 		.serial = player.serial,
 		.index = queue_pos,
 		.count = playback_queue_count,
-		.has_prev = queue_step_wrap(queue_pos, playback_queue_count, -1,
+		.has_prev = restarts ||
+		            queue_step_wrap(queue_pos, playback_queue_count, -1,
 		                            queue_wraps_now()) >= 0,
 		.has_next = queue_step_wrap(queue_pos, playback_queue_count, 1,
 		                            queue_wraps_now()) >= 0,
@@ -1778,20 +1937,23 @@ static player_info player_snapshot(void)
 		.repeat = repeat_mode,
 		.stage = player.stage,
 		.paused = player.paused,
-		.elapsed_s = player_elapsed(),
+		.elapsed_s = position / 1000,
 		.duration_s = duration,
 		.download_pct = percent > 100 ? 100 : percent,
 		.volume_pct = (unsigned)(playback_volume * 100.0f + 0.5f),
-		.seekable = player.phase == PLAYER_PHASE_PLAYING &&
-		            player.s.decoder_open && !dl_abandoned &&
-		            dl.stream.dl_done &&
-		            dl.stream.len > SPOTIFY_OGG_HEADER && duration > 0,
+		.seekable = player_seekable(),
 		.error = player.error_id != STR_COUNT ? tr(player.error_id)
 		                                      : player.error,
 		.saved = dl_track_button(dl_known, dl_now, dl_alone, false),
 		.saved_pct = dl_pct,
 		.offline = !net_online,
 	};
+	/* A resumed track makes no sound until it gets to its point: it shows
+	 * as loading until then. */
+	if (resume_ms && player.phase == PLAYER_PHASE_PLAYING) {
+		info.phase = PLAYER_PHASE_LOADING;
+		info.stage = STR_PLAYER_RESUMING;
+	}
 	return info;
 }
 
@@ -1821,14 +1983,18 @@ static void power_poll(void)
 	if (!ptmu_ready || !lcd_ready)
 		return;   /* without both, closing the lid just sleeps as before */
 	/* After a finished track the queue goes on with its next one, or with
-	 * a radio's next batch once it comes (player_pump). */
-	bool follows = !sleep_halt &&
-	               (queue_after_end(queue_pos, playback_queue_count,
-	                                repeat_mode, queue_wraps_now()) >= 0 ||
-	                queue_source == QUEUE_RADIO || !queue_feed_idle());
+	 * a radio's next batch once it comes (player_pump). A failed one about
+	 * to be left counts the same. */
+	bool failing = failure_next() >= 0;
+	bool follows = failing ||
+	               (!sleep_halt &&
+	                (queue_after_end(queue_pos, playback_queue_count,
+	                                 repeat_mode, queue_wraps_now()) >= 0 ||
+	                 queue_source == QUEUE_RADIO || !queue_feed_idle()));
 	/* Asked to sleep with the lid, nothing keeps the console awake. */
 	bool awake = !lid_sleep &&
-	             power_keep_awake(player.phase, player.paused || player.held,
+	             power_keep_awake(failing ? PLAYER_PHASE_FINISHED : player.phase,
+	                              player.paused || player.held,
 	                              follows, osIsHeadsetConnected());
 	u8 shell = 1;
 	if (R_FAILED(PTMU_GetShellState(&shell)))
@@ -2538,6 +2704,8 @@ static void queue_play(spotify_session *session, const sp_track *tracks,
 	/* A new queue starts on the player, with nothing removed from it. */
 	queue_open = false;
 	queue_gone_count = queue_gone_next = 0;
+	/* A new queue starts its tracks at their start. */
+	resume_ms = 0;
 	queue_rng ^= (uint32_t)svcGetSystemTick();
 	bool shuffled = source != QUEUE_RADIO && shuffle_on;
 	/* A new queue: offline, the search for a downloaded track goes on
@@ -2584,11 +2752,12 @@ static void queue_play_radio(spotify_session *session, const sp_track *track)
 	queue_play(session, track, 1, 0, QUEUE_RADIO);
 }
 
-/* A list's tracks from its focused one; a playlist with pages left goes
- * on loading them into the queue (queue_feed.h). */
+/* A list's tracks from its focused one; a playlist or an album with pages
+ * left goes on loading them into the queue (queue_feed.h). */
 static void queue_play_list(spotify_session *session, const detail_doc *doc)
 {
-	bool pages = doc->kind == DETAIL_PLAYLIST && doc->more;
+	bool pages = (doc->kind == DETAIL_PLAYLIST || doc->kind == DETAIL_ALBUM) &&
+	             doc->more;
 	queue_from = origin_of(doc);
 	queue_play(session, doc->tracks, doc->count, doc->selected,
 	           pages ? QUEUE_PLAYLIST : QUEUE_LIST);
@@ -2707,8 +2876,9 @@ static void queue_feed_tick(const spotify_session *session)
 		else
 			queue_take(&r);
 	}
+	/* A restored queue grows once it plays. */
 	if (!queue_feed_idle() || player.phase == PLAYER_PHASE_IDLE ||
-	    player_preparing() || osGetTime() < queue_retry_at ||
+	    player.phase == PLAYER_PHASE_RESTORED || player_preparing() || osGetTime() < queue_retry_at ||
 	    playback_queue_count >= PLAYBACK_QUEUE_MAX)
 		return;
 	bool started = true;
@@ -3109,6 +3279,8 @@ static void switch_tab(app_tab tab)
 		view_settings_leave();
 		update_close_notes();
 	}
+	if (tab == TAB_PLAYER && active_tab != TAB_PLAYER)
+		player_from = active_tab;
 	active_tab = tab;
 	tabbar_set_active(tab);
 	/* A detail left open on the tab is still there (STYLES.md 7.9). */
@@ -3321,6 +3493,9 @@ static void sleep_timer_poll(void)
 		timed = false;
 	}
 	if (sleep_due) {
+		/* A failed track is not left for another one now. */
+		if (player.phase == PLAYER_PHASE_FAILED)
+			fail_streak = PLAYER_FAILS_MAX;
 		if (player.phase == PLAYER_PHASE_PLAYING) {
 			if (!player.paused) {
 				player.paused = true;
@@ -3741,6 +3916,100 @@ static void library_token_stop(void)
 	renewal_rejected = false;
 }
 
+/* --- The queue as it was left ---------------------------------------------
+ *
+ * Written as the tabs end and read as they start (resume_logic.h). No audio,
+ * key nor more tracks are asked for until the user presses play. */
+
+static void resume_path(char *out, size_t outlen, const char *name)
+{
+	cfg_dir(out, outlen);
+	size_t n = strlen(out);
+	snprintf(out + n, outlen - n, "%s", name);
+}
+
+static void queue_save(void)
+{
+	if (player.phase == PLAYER_PHASE_IDLE || !player.session ||
+	    !player.session->username[0] || playback_queue_count <= 0)
+		return;
+	static resume_header h;
+	memset(&h, 0, sizeof(h));
+	h.count = playback_queue_count;
+	h.pos = queue_pos;
+	h.position_ms = player.phase == PLAYER_PHASE_FAILED ? resume_ms
+	                                                    : player_position_ms();
+	h.source = queue_source;
+	h.next_from = queue_next_from;
+	h.origin_kind = queue_from.kind;
+	snprintf(h.origin_name, sizeof(h.origin_name), "%s", queue_from.name);
+	snprintf(h.playlist, sizeof(h.playlist), "%s", queue_playlist);
+	snprintf(h.username, sizeof(h.username), "%s", player.session->username);
+
+	char path[320], tmp[320];
+	resume_path(path, sizeof(path), "queue.bin");
+	resume_path(tmp, sizeof(tmp), "queue.new");
+	FILE *f = fopen(tmp, "wb");
+	if (!f)
+		return;
+	bool ok = resume_write(f, &h, playback_order, playback_queue);
+	if (fclose(f) != 0)
+		ok = false;
+	if (ok) {
+		/* FAT has no atomic replace. */
+		remove(path);
+		rename(tmp, path);
+	} else {
+		remove(tmp);
+	}
+}
+
+/* The player shows the track where it was left, stopped: play goes on from
+ * there. Another account's queue is not shown. */
+static void queue_restore(spotify_session *session)
+{
+	if (player.phase != PLAYER_PHASE_IDLE)
+		return;
+	playback_queue_count = 0;
+	char path[320];
+	resume_path(path, sizeof(path), "queue.bin");
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return;
+	static resume_header h;
+	bool ok = resume_read(f, &h, playback_order, playback_queue,
+	                      PLAYBACK_QUEUE_MAX);
+	fclose(f);
+	if (!ok || strcmp(h.username, session->username) != 0 ||
+	    h.source < QUEUE_LIST || h.source > QUEUE_RADIO ||
+	    h.origin_kind < ORIGIN_LIST || h.origin_kind > ORIGIN_DOWNLOADS)
+		return;
+	playback_queue_count = h.count;
+	queue_pos = h.pos;
+	queue_source = (queue_kind)h.source;
+	queue_next_from = h.next_from;
+	snprintf(queue_playlist, sizeof(queue_playlist), "%s", h.playlist);
+	queue_from.kind = (origin_kind)h.origin_kind;
+	snprintf(queue_from.name, sizeof(queue_from.name), "%s", h.origin_name);
+	queue_seed_back = 0;
+	queue_serial++;
+	queue_retry_at = 0;
+	queue_gone_count = queue_gone_next = 0;
+	queue_open = false;
+
+	player.session = session;
+	player.index = playback_order[queue_pos];
+	player.serial++;
+	player.paused = false;
+	player.error[0] = '\0';
+	player.phase = PLAYER_PHASE_RESTORED;
+	const sp_track *track = &playback_queue[player.index];
+	resume_ms = h.position_ms < (uint32_t)track->duration_ms
+	            ? h.position_ms : 0;
+	snprintf(resume_uri, sizeof(resume_uri), "%s", track->uri);
+	cover_request(player.index);
+}
+
 /* Connected from the tabs: what an online start does, without stopping
  * what plays. */
 static void go_online(spotify_session *session)
@@ -3774,6 +4043,8 @@ static void go_offline(spotify_session *session)
 	session->online = false;
 	LightLock_Unlock(&session_lock);
 	net_online = false;
+	if (player.phase == PLAYER_PHASE_FAILED)
+		fail_streak = PLAYER_FAILS_MAX;
 	tabbar_set_offline(true);
 	view_home_set_offline(true);
 	view_detail_set_offline(true);
@@ -3832,8 +4103,13 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	/* The app opens on the tab chosen in Settings; coming back from
 	 * reconnecting or pairing, and offline, where Home says why, on
 	 * Home. */
-	app_tab first = !tabs_started && !still_offline ? start_tab : TAB_HOME;
+	app_tab first = !tabs_started && !still_offline
+	                ? (start_on_last ? last_tab() : start_tab) : TAB_HOME;
 	tabs_started = true;
+	queue_restore(session);
+	/* Not from whatever tab the session before ended on. */
+	active_tab = TAB_HOME;
+	player_from = TAB_HOME;
 	tabbar_reset(first);
 	/* In the background: the home tab shows its skeleton meanwhile.
 	 * Offline it shows the downloads, and searching says it cannot. */
@@ -3868,8 +4144,13 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 			tabs_notice(STR_EXIT_CONFIRM, true);
 		}
 
+		headphones_poll();
 		/* The audio first: the DSP's cushion is ~370 ms. */
 		player_pump();
+		/* The lists mark the track that loads or plays. */
+		track_list_set_playing(player.phase == PLAYER_PHASE_LOADING ||
+		                       player.phase == PLAYER_PHASE_PLAYING
+		                       ? player_track()->uri : "");
 		sleep_timer_poll();
 		library_token_poll(session);
 		/* Radios and playlist pages come from the network. */
@@ -4037,7 +4318,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				player_toggle();
 				break;
 			case PLAYER_ACTION_PREV:
-				player_skip(-1);
+				player_previous();
 				break;
 			case PLAYER_ACTION_NEXT:
 				player_skip(1);
@@ -4064,7 +4345,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 				set_playback_volume(view_player_value() / 1000.0f);
 				break;
 			case PLAYER_ACTION_BACK:
-				switch_tab(TAB_SEARCH);
+				switch_tab(player_from);
 				break;
 			case PLAYER_ACTION_LANGUAGE:
 				switch_language();
@@ -4339,6 +4620,12 @@ static void stop_tabs(void)
 	/* Every worker's network wait fails within TLS_ABORT_SLICE_MS, so the
 	 * joins below take a moment, not a whole connection's timeout. */
 	reconnect_stop();
+	/* Before the player forgets them: the tab, and the queue with the point
+	 * it was at. */
+	if (active_view == VIEW_TABS) {
+		cfg_set_async("last_tab", tab_names[active_tab]);
+		queue_save();
+	}
 	tls_set_abort(true);
 	update_stop();
 	update_close_notes();

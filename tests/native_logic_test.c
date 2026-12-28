@@ -28,6 +28,7 @@
 #include "queue_logic.h"
 #include "recent_logic.h"
 #include "results_logic.h"
+#include "resume_logic.h"
 #include "power_logic.h"
 #include "press_logic.h"
 #include "search_path.h"
@@ -339,7 +340,7 @@ static void test_meta_parse_album(void)
 	pb_init(&group, group_s, sizeof(group_s));
 	add_image(&group, 1, 0x01, 0);   /* only DEFAULT: both sizes use it */
 
-	/* Two discs, 20 + 10 tracks: more than SP_ALBUM_MAX_TRACKS. */
+	/* Two discs, 20 + 10 tracks: all of them are kept. */
 	int seed = 100;
 	for (int d = 0; d < 2; d++) {
 		pb_init(&disc[d], disc_s[d], sizeof(disc_s[d]));
@@ -371,11 +372,11 @@ static void test_meta_parse_album(void)
 	assert(a.year == 2004 && a.type == SP_ALBUM_EP);
 	assert(a.art_small[0] && strcmp(a.art_small, a.art_large) == 0);
 	assert(a.total_tracks == 30);
-	assert(a.track_count == SP_ALBUM_MAX_TRACKS);
+	assert(a.track_count == 30);
 	/* Disc order, numbered straight through: the 21st is disc 2's first. */
 	expect_uri(a.track_uris[0], SP_KIND_TRACK, 100);
 	expect_uri(a.track_uris[20], SP_KIND_TRACK, 120);
-	expect_uri(a.track_uris[23], SP_KIND_TRACK, 123);
+	expect_uri(a.track_uris[29], SP_KIND_TRACK, 129);
 
 	/* No gid: refused, and nothing left over from the last parse. */
 	pb_init(&album, album_s, sizeof(album_s));
@@ -4567,14 +4568,15 @@ static void test_top_mode(void)
 {
 	static const player_phase phases[] = {
 		PLAYER_PHASE_IDLE, PLAYER_PHASE_LOADING, PLAYER_PHASE_PLAYING,
-		PLAYER_PHASE_FINISHED, PLAYER_PHASE_FAILED
+		PLAYER_PHASE_FINISHED, PLAYER_PHASE_FAILED, PLAYER_PHASE_RESTORED
 	};
 	for (int tab = 0; tab < TAB_COUNT; tab++)
 		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++) {
 			player_phase phase = phases[i];
 			bool music = phase == PLAYER_PHASE_LOADING ||
 			             phase == PLAYER_PHASE_PLAYING ||
-			             phase == PLAYER_PHASE_FINISHED;
+			             phase == PLAYER_PHASE_FINISHED ||
+			             phase == PLAYER_PHASE_RESTORED;
 			assert(top_music_on(phase) == music);
 			/* A detail on the tab takes the top screen, music or not. */
 			assert(top_mode_for((app_tab)tab, phase, true) == TOP_DETAIL);
@@ -7304,6 +7306,75 @@ static void test_token_renewal(void)
 	assert(token_tag("abc") != token_tag("abd"));
 }
 
+/* "Previous", failed tracks and their skips. */
+static void test_player_everyday(void)
+{
+	assert(!player_prev_restarts(true, PLAYER_RESTART_AFTER_MS));
+	assert(player_prev_restarts(true, PLAYER_RESTART_AFTER_MS + 1));
+	/* Only once it can be seeked. */
+	assert(!player_prev_restarts(false, 60000));
+
+	assert(player_failure_skips(true, 1));
+	assert(player_failure_skips(true, 2));
+	assert(!player_failure_skips(true, 3));
+	assert(!player_failure_skips(false, 1));
+
+	for (int c = PLAYER_CONTROL_PREV; c <= PLAYER_CONTROL_NEXT;
+	     c += PLAYER_CONTROL_NEXT - PLAYER_CONTROL_PREV) {
+		ui_rect skip = player_failed_skip_rect(c);
+		ui_rect notice = player_notice_rect();
+		assert(skip.y >= notice.y + notice.h + SP_1);
+		assert(skip.y + skip.h <= player_hints_rect().y);
+	}
+
+	assert(player_links_enabled(PLAYER_PHASE_RESTORED));
+	assert(top_music_on(PLAYER_PHASE_RESTORED));
+	assert(!power_keep_awake(PLAYER_PHASE_RESTORED, false, true, true));
+}
+
+/* The queue on the card: what is written reads back, and a file that does
+ * not add up reads as none. */
+static void test_resume_file(void)
+{
+	assert(resume_needed(1000, 4000000) == 1000 + 200000 + 65536);
+	assert(resume_needed(3900000, 4000000) == 4000000);
+	assert(resume_needed(5000000, 4000000) == 4000000);
+
+	static sp_track tracks[3], read[3];
+	int order[3] = { 2, 0, 1 }, back[3];
+	resume_header h = { .count = 3, .pos = 1, .position_ms = 4321 }, got;
+	snprintf(h.username, sizeof(h.username), "someone");
+	for (int i = 0; i < 3; i++)
+		snprintf(tracks[i].uri, sizeof(tracks[i].uri), "spotify:track:%d", i);
+
+	FILE *f = tmpfile();
+	assert(f && resume_write(f, &h, order, tracks));
+	rewind(f);
+	assert(resume_read(f, &got, back, read, 3));
+	assert(got.count == 3 && got.pos == 1 && got.position_ms == 4321);
+	assert(strcmp(got.username, "someone") == 0);
+	assert(memcmp(order, back, sizeof(order)) == 0);
+	assert(strcmp(read[2].uri, "spotify:track:2") == 0);
+
+	/* Longer than the room there is. */
+	rewind(f);
+	assert(!resume_read(f, &got, back, read, 2));
+	fclose(f);
+
+	/* An order that names a track twice, and a file cut short. */
+	int twice[3] = { 0, 0, 1 };
+	f = tmpfile();
+	assert(f && resume_write(f, &h, twice, tracks));
+	rewind(f);
+	assert(!resume_read(f, &got, back, read, 3));
+	fclose(f);
+	f = tmpfile();
+	assert(f && fwrite(&h, sizeof(h), 1, f) == 1);
+	rewind(f);
+	assert(!resume_read(f, &got, back, read, 3));
+	fclose(f);
+}
+
 int main(void)
 {
 	test_list_fling();
@@ -7437,5 +7508,7 @@ int main(void)
 	test_lyrics_logic();
 	test_lyrics_cover();
 	test_token_renewal();
+	test_player_everyday();
+	test_resume_file();
 	return 0;
 }

@@ -265,6 +265,8 @@ enum {
 	SETTINGS_START_HOME,
 	SETTINGS_START_SEARCH,
 	SETTINGS_START_PLAYING,
+	/* The one the app was closed on: what a clean install does. */
+	SETTINGS_START_LAST,
 	SETTINGS_START_COUNT
 };
 
@@ -309,7 +311,8 @@ static const str_id settings_lid_descs[SETTINGS_LID_COUNT] = {
 	STR_SETTINGS_DESC_LID_PLAY, STR_SETTINGS_DESC_LID_SLEEP
 };
 static const str_id settings_start_labels[SETTINGS_START_COUNT] = {
-	STR_SETTINGS_TAB_HOME, STR_SETTINGS_TAB_SEARCH, STR_SETTINGS_TAB_PLAYING
+	STR_SETTINGS_TAB_HOME, STR_SETTINGS_TAB_SEARCH, STR_SETTINGS_TAB_PLAYING,
+	STR_SETTINGS_TAB_LAST
 };
 
 static const str_id settings_quality_labels[SETTINGS_QUALITY_COUNT] = {
