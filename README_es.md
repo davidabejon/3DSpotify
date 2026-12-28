@@ -136,10 +136,11 @@ lista, en orden o aleatoria.
 
 ### Letras
 
-Activa **Ajustes → Reproducción → Letras** (apagado por defecto) y pulsa **X**
+Pulsa **X**
 en la pestaña **Reproducción** para cambiar la carátula de la pantalla superior
 por la letra. Las sincronizadas siguen la canción; las demás se desplazan con
-el botón deslizante.
+el botón deslizante. Vienen activadas; se apagan en **Ajustes → Reproducción →
+Letras**.
 
 > [!IMPORTANT]
 > Las letras vienen de [LRCLIB](https://lrclib.net), un tercero que no es

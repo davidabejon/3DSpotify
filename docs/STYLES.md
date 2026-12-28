@@ -1408,7 +1408,7 @@ mucho. B sube uno; en la raíz, vuelve a «Inicio».
       nada.
   - Reproducción: Salida de sonido y Calidad del streaming (elecciones), Letras
     (interruptor) y Temporizador de apagado (elección).
-    - Letras: apagado por defecto y guardado en la configuración (`lyrics`). Encendido,
+    - Letras: encendido por defecto y guardado en la configuración (`lyrics`). Encendido,
       cada pista que suena se busca en lrclib.net (§7.5), un tercero que no es Spotify: se
       le envían título, artista, álbum y duración, y la descripción de la fila lo dice.
       Apagado, la app no contacta nunca con él. Ambos README lo cuentan.

@@ -1819,7 +1819,7 @@ static bool queue_showing(void)
 	       queue_open && !details_active(TAB_PLAYER);
 }
 
-/* Lyrics: the setting (off unless turned on), and whether X asked for them
+/* Lyrics: the setting (on unless turned off), and whether X asked for them
  * on the top screen. */
 static bool lyrics_setting;
 static bool lyrics_wanted;
@@ -1827,8 +1827,8 @@ static bool lyrics_wanted;
 static void lyrics_init(void)
 {
 	char value[4];
-	lyrics_setting = cfg_get("lyrics", value, sizeof(value)) &&
-	                 strcmp(value, "1") == 0;
+	lyrics_setting = !cfg_get("lyrics", value, sizeof(value)) ||
+	                 strcmp(value, "0") != 0;
 	view_settings_set_value(SETTINGS_ID_LYRICS, lyrics_setting);
 }
 

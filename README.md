@@ -133,9 +133,10 @@ own list, in order or shuffled.
 
 ### Lyrics
 
-Turn on **Settings → Playback → Lyrics** (off by default), then press **X** on
+Press **X** on
 the **Playing** tab to swap the cover for the lyrics on the top screen. Synced
-lyrics follow the song; plain ones scroll with the Circle Pad.
+lyrics follow the song; plain ones scroll with the Circle Pad. They are on by
+default; **Settings → Playback → Lyrics** turns them off.
 
 > [!IMPORTANT]
 > Lyrics come from [LRCLIB](https://lrclib.net), a third party that is not

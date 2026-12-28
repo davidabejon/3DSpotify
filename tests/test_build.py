@@ -1272,10 +1272,10 @@ class BuildTests(unittest.TestCase):
         self.assertIn('"search_results.c"', native)
         self.assertIn('"json3ds.c"', native)
 
-    def test_lyrics_are_opt_in_and_said_to_go_to_a_third_party(self):
+    def test_lyrics_are_opt_out_and_said_to_go_to_a_third_party(self):
         app = (build.ROOT / "main.c").read_text(encoding="utf-8")
-        # Off unless the config says so, and off nothing is looked up.
-        self.assertIn('lyrics_setting = cfg_get("lyrics"', app)
+        # On unless the config says otherwise, and off nothing is looked up.
+        self.assertIn('lyrics_setting = !cfg_get("lyrics"', app)
         self.assertIn("lyrics_setting && top_music_on(player.phase)", app)
         feed = (build.ROOT / "ui" / "lyrics_feed.c").read_text(
             encoding="utf-8")
