@@ -1,6 +1,7 @@
 #include "http3ds.h"
 #include "tls3ds.h"
 #include "http_logic.h"
+#include "token_logic.h"
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -183,6 +184,30 @@ static int finish(tls_conn *c, size_t limit, http_reply *out)
 	return 0;
 }
 
+/* Words, not the token: workers read them while the main thread writes. */
+static volatile uint32_t watched_tag;
+static volatile bool rejected;
+
+void http_watch_bearer(const char *token)
+{
+	watched_tag = token_tag(token);
+	rejected = false;
+}
+
+bool http_take_rejected(void)
+{
+	if (!rejected)
+		return false;
+	rejected = false;
+	return true;
+}
+
+static void note_status(const char *bearer, int status)
+{
+	if (status == 401 && bearer && token_tag(bearer) == watched_tag)
+		rejected = true;
+}
+
 /* Set for the next request only; the CDN is the only caller that needs it. */
 static size_t pending_range;
 
@@ -277,7 +302,10 @@ int http_request_ex(const char *host, const char *path, const char *method,
 		tls_close(c);
 		return -1;
 	}
-	return finish(c, limit, out);
+	int rc = finish(c, limit, out);
+	if (rc == 0)
+		note_status(bearer, out->status);
+	return rc;
 }
 
 int http_post_form(const char *host, const char *path, const char *body,
@@ -859,8 +887,10 @@ int http_session_request_ex(http_session *s, const char *path,
 		extra = "";
 	bool stale = false;
 	if (sess_attempt(s, path, method, bearer, ctype, accept, extra, body,
-	                 len, limit, out, &stale) == 0)
+	                 len, limit, out, &stale) == 0) {
+		note_status(bearer, out->status);
 		return 0;
+	}
 	if (!stale)
 		return -1;
 	/* The server closed an idle keep-alive link: one retry on a fresh
@@ -869,8 +899,10 @@ int http_session_request_ex(http_session *s, const char *path,
 	snprintf(first, sizeof(first), "%s", out->err);
 	memset(out, 0, sizeof(*out));
 	if (sess_attempt(s, path, method, bearer, ctype, accept, extra, body,
-	                 len, limit, out, &stale) == 0)
+	                 len, limit, out, &stale) == 0) {
+		note_status(bearer, out->status);
 		return 0;
+	}
 	return -1;
 }
 

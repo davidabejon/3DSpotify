@@ -872,8 +872,8 @@ class BuildTests(unittest.TestCase):
         # the session, TLS and sockets go (thumbs_wait is the last join).
         stop = body(app, "static void stop_tabs(void)")
         self.assertLess(stop.index("tls_set_abort(true);"),
-                        stop.index("downloads_stop();"))
-        self.assertLess(stop.index("downloads_stop();"),
+                        stop.index("downloads_stop_wait();"))
+        self.assertLess(stop.index("downloads_stop_wait();"),
                         stop.index("thumbs_wait();"))
         # Each frame after the audio, told when the player is busy; and the
         # player waits for the engine before preparing a track.
@@ -885,13 +885,26 @@ class BuildTests(unittest.TestCase):
         # The player's keys count against the allowance the engine models.
         self.assertIn("downloads_note_player_key(",
                       body(app, "static void prepare_reap(void)"))
-        # Two workers share the session: the lock covers the OAuth renewal
-        # and the copy, never a login to the access point.
+        # Two workers share the session: one renews the OAuth token at a
+        # time, under a lock the main thread never takes, and neither that
+        # lock nor the fields' one is held across a login.
         ap = body(app, "static ap_session *open_playback_ap(")
-        self.assertLess(ap.index("LightLock_Lock(&session_lock);"),
-                        ap.index("ensure_oauth_token("))
-        self.assertLess(ap.index("ensure_oauth_token("),
-                        ap.index("LightLock_Unlock(&session_lock);"))
+        self.assertLess(ap.index("LightLock_Lock(&oauth_lock);"),
+                        ap.index("renew_oauth_token("))
+        self.assertLess(ap.index("renew_oauth_token("),
+                        ap.index("LightLock_Unlock(&oauth_lock);"))
+        self.assertLess(ap.index("LightLock_Unlock(&oauth_lock);"),
+                        ap.index("ap_login_any("))
+        # The fields' lock, which the main thread takes, is never held
+        # across the network.
+        renew = body(app, "static bool renew_oauth_token(")
+        refresh = renew.index("token_refresh(")
+        self.assertLess(renew.rindex("LightLock_Unlock(&session_lock);",
+                                     0, refresh), refresh)
+        self.assertLess(renew.rindex("LightLock_Lock(&session_lock);",
+                                     0, refresh),
+                        renew.rindex("LightLock_Unlock(&session_lock);",
+                                     0, refresh))
         self.assertLess(ap.index("LightLock_Unlock(&session_lock);"),
                         ap.index("ap_login_any("))
         self.assertNotIn("session->oauth_token, device_id", ap)
@@ -901,6 +914,11 @@ class BuildTests(unittest.TestCase):
                       body(engine, "static void job_worker(void *arg)"))
         self.assertIn("secure_clear(token, sizeof(token));",
                       body(engine, "void downloads_stop(void)"))
+        # Losing the connection does not wait for the worker.
+        self.assertNotIn("svcSleepThread",
+                         body(engine, "void downloads_stop(void)"))
+        self.assertNotIn("downloads_stop_wait",
+                         body(app, "static void go_offline("))
         # Its log names tracks and outcomes, never a key or a token.
         for call in re.findall(r"dlog\((.*?)\);", engine, re.S):
             args = re.sub(r'"[^"]*"', '""', call)   # the words, not the text

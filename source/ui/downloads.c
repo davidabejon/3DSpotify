@@ -131,6 +131,8 @@ static dl_job job;
 /* What Settings asks new downloads to be, taken by each job as it starts. */
 static int download_format = SP_FMT_OGG_160;
 static Thread job_thread;
+/* Its session is gone: asked to stop, not waited for. */
+static bool job_abandoned;
 static track_stream job_stream;
 static sp_track job_batch[SP_PLAYLIST_PAGE];
 static char job_uris[COLL_TRACKS_MAX][SP_URI_MAX];
@@ -831,6 +833,8 @@ static void reap_job(bool stopping)
 	threadJoin(job_thread, U64_MAX);
 	threadFree(job_thread);
 	job_thread = NULL;
+	stopping |= job_abandoned;
+	job_abandoned = false;
 	uint64_t now = now_ms();
 	if (job.kind == JOB_TRACK)
 		apply_track(now, stopping);
@@ -932,7 +936,9 @@ str_id downloads_take_notice(void)
 
 bool downloads_busy(void)
 {
-	return job_thread && job.kind == JOB_TRACK;
+	/* An abandoned one may be seconds in a dead connection: the player,
+	 * on the card by then, does not wait for it. */
+	return job_thread && !job_abandoned && job.kind == JOB_TRACK;
 }
 
 void downloads_note_player_key(int rc, int refused_code)
@@ -962,12 +968,26 @@ void downloads_start(const char *h, const char *tok, const char *user,
 	generation++;
 }
 
+void downloads_set_token(const char *tok)
+{
+	if (online && tok)
+		snprintf(token, sizeof(token), "%.*s", (int)sizeof(token) - 1, tok);
+}
+
 void downloads_stop(void)
 {
 	if (job_thread) {
 		job.stop = true;
-		while (!job.done)
-			svcSleepThread(10 * 1000000LL);
+		job_abandoned = true;
+		/* Waiting again at once, as the manager shows it; reap_job settles
+		 * what the worker made of it. */
+		if (job.kind == JOB_TRACK) {
+			int t = dl_find_track(idx, job.uri);
+			if (t >= 0) {
+				dl_mark_paused(idx, t);
+				changed();
+			}
+		}
 		reap_job(true);
 	}
 	secure_clear(token, sizeof(token));
@@ -977,9 +997,19 @@ void downloads_stop(void)
 	generation++;
 }
 
-void downloads_exit(void)
+void downloads_stop_wait(void)
 {
 	downloads_stop();
+	if (!job_thread)
+		return;
+	while (!job.done)
+		svcSleepThread(10 * 1000000LL);
+	reap_job(true);
+}
+
+void downloads_exit(void)
+{
+	downloads_stop_wait();
 	if (load_thread) {
 		threadJoin(load_thread, U64_MAX);
 		threadFree(load_thread);
