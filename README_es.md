@@ -94,7 +94,8 @@ se guarda en la SD, así que los siguientes arranques se conectan solos.
 
 Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 **A** reintenta, **Y** vuelve a emparejar con un código nuevo y **START** sale.
-**SELECT** cambia el idioma en cualquier pantalla.
+**SELECT** cambia el idioma en cualquier pantalla. Con la sesión iniciada,
+**START** pide una segunda pulsación antes de cerrar la app.
 
 ### Pestañas
 

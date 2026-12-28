@@ -529,9 +529,9 @@ static void release_keys(u32 up)
 	if (touch.target < 0) {
 		if (up & KEY_A)
 			press_end(&press_control[PLAYER_CONTROL_PLAY]);
-		if (up & KEY_LEFT)
+		if (up & KEY_DLEFT)
 			press_end(&press_control[PLAYER_CONTROL_PREV]);
-		if (up & KEY_RIGHT)
+		if (up & KEY_DRIGHT)
 			press_end(&press_control[PLAYER_CONTROL_NEXT]);
 	}
 	if (up & KEY_A)
@@ -720,12 +720,13 @@ player_action view_player_update(u32 down)
 		if (control_enabled(PLAYER_CONTROL_PLAY))
 			return press_key(PLAYER_CONTROL_PLAY, GLYPH_A);
 	}
-	if ((down & KEY_LEFT) && control_enabled(PLAYER_CONTROL_PREV))
+	/* The D-pad only, here and for the volume below: the Circle Pad
+	 * scrolls the lyrics, and a diagonal must not skip the track. */
+	if ((down & KEY_DLEFT) && control_enabled(PLAYER_CONTROL_PREV))
 		return press_key(PLAYER_CONTROL_PREV, -1);
-	if ((down & KEY_RIGHT) && control_enabled(PLAYER_CONTROL_NEXT))
+	if ((down & KEY_DRIGHT) && control_enabled(PLAYER_CONTROL_NEXT))
 		return press_key(PLAYER_CONTROL_NEXT, -1);
-	/* 6.7: the bar follows in the same frame. The D-pad only: the Circle
-	 * Pad scrolls the lyrics. */
+	/* 6.7: the bar follows in the same frame. */
 	if (down & KEY_DUP)
 		return PLAYER_ACTION_VOLUME_UP;
 	if (down & KEY_DDOWN)

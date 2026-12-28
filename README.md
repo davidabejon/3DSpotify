@@ -93,7 +93,8 @@ card, so later launches connect on their own.
 
 If the session can't start, the bottom screen explains why: **A** retries,
 **Y** pairs again with a new code and **START** exits. **SELECT** switches the
-language on any screen.
+language on any screen. Once signed in, **START** asks for a second press
+before it closes the app.
 
 ### Tabs
 

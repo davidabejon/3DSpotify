@@ -876,6 +876,8 @@ Duración:
   y §7.11). No tiene control en pantalla: solo se invierte su glifo en la barra de botones.
 - Si la acción no tiene control en pantalla (SELECT idioma, START salir, cambio de volumen
   fuera del reproductor), mostrar una burbuja (§5.9) con el resultado: «English», «Volumen 60 %».
+  START, con la sesión iniciada, sale a la segunda pulsación: la primera muestra la burbuja
+  que la pide.
   En Ajustes, si la fila Idioma o su selector están en pantalla, SELECT los usa como control:
   la fila (o la opción del idioma nuevo) muestra el estado pulsado y el valor nuevo; en las
   demás páginas, la burbuja.

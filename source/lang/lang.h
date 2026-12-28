@@ -308,6 +308,8 @@ typedef enum {
 	STR_OFFLINE_NOTICE,
 	STR_OFFLINE_RETRY,
 	STR_OFFLINE_STILL,
+	/* START once: it takes a second press to leave. */
+	STR_EXIT_CONFIRM,
 	/* The downloads index could not be written, or was read incomplete. */
 	STR_DL_INDEX_NOT_SAVED,
 	STR_DL_INDEX_DAMAGED,
