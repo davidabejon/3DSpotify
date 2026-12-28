@@ -526,8 +526,9 @@ La fila de lista (§5.3) en compacto, de una sola línea, para rejillas de 1, 2 
   (`RESULTS_STRIP_Y`), portada en y 56..216 (`RESULTS_CARD_Y`), y el texto de la ficha
   centrado junto a la portada, como siempre (alineado arriba con el mini reproductor,
   §5.18).
-- **No es un control:** en la pantalla superior no hay táctil, y el tipo se cambia con
-  izquierda/derecha en la inferior (§6.6). Por eso basta con 24 px de alto.
+- **No es un control:** en la pantalla superior no hay táctil, y el tipo se cambia en la
+  inferior con izquierda/derecha (§6.6) o deslizando sobre la lista (§7.4). Por eso basta
+  con 24 px de alto.
 - Un segmento por tipo que ofrece la búsqueda, separados 4 px (`GRID_GAP`); el resto de la
   división va a los primeros, como en la rejilla:
 
@@ -912,6 +913,8 @@ Duración:
 - En cuanto se usa la cruceta o A, la lista vuelve a filas enteras (4 a la vista) con la
   fila en foco visible, en el mismo frame y sin transición (§6.6).
 - Sin inercia.
+- En los resultados de búsqueda, un gesto que empieza en horizontal no es un arrastre:
+  cambia de tipo (§7.4).
 
 ---
 
@@ -1062,8 +1065,16 @@ Error:
   resultado (respaldo), Canciones; si un tipo no tiene resultados, el primero que tenga.
 - **Cambio de tipo:** izquierda/derecha (§6.6), sin dar la vuelta y saltando los tipos sin
   resultados. Cada tipo conserva su foco y su desplazamiento: al volver a él, la lista está
-  como se dejó. Arriba/abajo mueven el foco; no hay saltos de 4 filas. No hay control táctil
-  para el tipo; el táctil enfoca, abre y arrastra como siempre.
+  como se dejó. Arriba/abajo mueven el foco; no hay saltos de 4 filas. El táctil enfoca,
+  abre y arrastra como siempre, y cambia de tipo deslizando en horizontal.
+- **Deslizar para cambiar de tipo:** un gesto horizontal sobre la lista hace lo mismo que
+  izquierda/derecha: hacia la izquierda, el tipo siguiente; hacia la derecha, el anterior.
+  Salta los tipos vacíos, no da la vuelta y en el extremo da el empujón de la franja
+  (§5.17). El eje lo deciden los primeros 8 px (`DRAG_START`) del lápiz y ya no cambia: más
+  en horizontal que en vertical es un gesto de tipo (la fila tocada vuelve a reposo y no se
+  abre); si no, o en empate, es el arrastre de la lista (§6.9). El tipo cambia al levantar el
+  lápiz, si se desplazó al menos 48 px (`SWIPE_MIN`) en horizontal. La barra de botones no
+  cambia: `[◀▶] Tipo` sigue nombrando la acción. Lógica pura en `results_logic.h`.
 - Desplazamiento continuo: la lista se mueve lo justo para mantener visible la fila en foco.
   Táctil: tocar una fila la pone en foco; tocar la fila en foco la abre; arrastrar desplaza la
   lista (§6.9). Indicador de desplazamiento (§5.11) cuando hay más de 4 filas.

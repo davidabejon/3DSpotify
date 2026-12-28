@@ -6784,8 +6784,47 @@ static void test_cfg_entry_ok(void)
 	assert(!cfg_entry_ok(NULL, "v"));
 }
 
+static void test_results_swipe(void)
+{
+	results_swipe s;
+	results_swipe_reset(&s);
+	/* Nothing begun: no swipe, no step. */
+	assert(!results_swipe_update(&s, 200, 100));
+	assert(results_swipe_end(&s) == 0);
+
+	/* Undecided until DRAG_START px on either axis. */
+	results_swipe_begin(&s, 160, 100);
+	assert(!results_swipe_update(&s, 160 - DRAG_START + 1, 100));
+	assert(s.axis == SWIPE_UNDECIDED);
+	assert(results_swipe_update(&s, 160 - DRAG_START, 101));
+	/* Decided for the rest of the touch: going down does not undo it. */
+	assert(results_swipe_update(&s, 160 - SWIPE_MIN, 200));
+	/* Leftwards brings the next kind in. */
+	assert(results_swipe_end(&s) == 1);
+	assert(!s.down && results_swipe_end(&s) == 0);
+
+	results_swipe_begin(&s, 100, 100);
+	assert(results_swipe_update(&s, 100 + SWIPE_MIN, 100));
+	assert(results_swipe_end(&s) == -1);
+
+	/* Too short to change the kind, though no longer the list's. */
+	results_swipe_begin(&s, 100, 100);
+	assert(results_swipe_update(&s, 100 + SWIPE_MIN - 1, 100));
+	assert(results_swipe_end(&s) == 0);
+
+	/* A vertical drag, or a diagonal tie, stays the list's (6.9). */
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 103, 100 + DRAG_START));
+	assert(!results_swipe_update(&s, 100 + SWIPE_MIN * 2, 100 + DRAG_START));
+	assert(results_swipe_end(&s) == 0);
+	results_swipe_begin(&s, 100, 100);
+	assert(!results_swipe_update(&s, 100 + DRAG_START, 100 + DRAG_START));
+	assert(results_swipe_end(&s) == 0);
+}
+
 int main(void)
 {
+	test_results_swipe();
 	test_cfg_entry_ok();
 	test_proto_length_bounds();
 	test_http_grow_size();

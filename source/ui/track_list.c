@@ -71,6 +71,14 @@ void track_list_reset_input(track_list *l)
 	l->edge_frames = 0;
 }
 
+void track_list_cancel_touch(track_list *l)
+{
+	press_cancel(&l->press);
+	l->press_index = -1;
+	l->touch.target = -1;
+	l->drag.down = l->drag.dragging = false;
+}
+
 /* Hands thumbs.c the covers of the window. Keeping ownership, so the
  * rows on screen keep theirs while the window moves. */
 static void offer_window(track_list *l, bool replace)

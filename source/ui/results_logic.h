@@ -90,6 +90,61 @@ static inline void results_kind_keep(results_kinds *k, int selected,
 	k->first[k->active] = first;
 }
 
+/* A swipe across the list changes the kind, as left/right do (STYLES.md
+ * 7.4). The first DRAG_START px the stylus moves, on either axis, decide
+ * for the rest of the touch: mostly sideways is a swipe, anything else
+ * (a tie too) is left to the list's vertical drag (6.9). */
+enum { SWIPE_MIN = 3 * SP_4 };   /* 48 px across to change the kind */
+
+typedef enum { SWIPE_UNDECIDED, SWIPE_ACROSS, SWIPE_ALONG } swipe_axis;
+
+typedef struct {
+	bool down;           /* a touch that began on the list */
+	swipe_axis axis;
+	int start_x, start_y, x;
+} results_swipe;
+
+static inline void results_swipe_reset(results_swipe *s)
+{
+	memset(s, 0, sizeof(*s));
+}
+
+static inline void results_swipe_begin(results_swipe *s, int x, int y)
+{
+	s->down = true;
+	s->axis = SWIPE_UNDECIDED;
+	s->start_x = s->x = x;
+	s->start_y = y;
+}
+
+/* The stylus, still down, at (x, y). True once the touch is a swipe: from
+ * then on it is no longer the list's. */
+static inline bool results_swipe_update(results_swipe *s, int x, int y)
+{
+	if (!s->down)
+		return false;
+	s->x = x;
+	if (s->axis == SWIPE_UNDECIDED) {
+		int dx = x > s->start_x ? x - s->start_x : s->start_x - x;
+		int dy = y > s->start_y ? y - s->start_y : s->start_y - y;
+		if (dx >= DRAG_START || dy >= DRAG_START)
+			s->axis = dx > dy ? SWIPE_ACROSS : SWIPE_ALONG;
+	}
+	return s->axis == SWIPE_ACROSS;
+}
+
+/* The stylus lifted: the step to take (results_kind_step), or 0. Swiping
+ * left brings the next kind in, as turning a page. */
+static inline int results_swipe_end(results_swipe *s)
+{
+	int moved = s->x - s->start_x;
+	bool across = s->down && s->axis == SWIPE_ACROSS;
+	results_swipe_reset(s);
+	if (!across || (moved < SWIPE_MIN && moved > -SWIPE_MIN))
+		return 0;
+	return moved < 0 ? 1 : -1;
+}
+
 /* What the top screen's strip of kinds shows (STYLES.md 5.17): one
  * segment per kind offered, its count, the active one, and the nudge when
  * left/right found no kind that way (edge_dir -1/+1 for edge_frames). */

@@ -129,6 +129,9 @@ void track_list_scroll_to(track_list *l, int first);
 void track_list_extend(track_list *l, int count);
 /* No press, touch, drag or nudge in progress: entering the view. */
 void track_list_reset_input(track_list *l);
+/* The touch in progress is no longer the list's (a swipe took it): no
+ * press, no tap, no drag. */
+void track_list_cancel_touch(track_list *l);
 
 /* Focuses `index` on whole rows, as the buttons do (6.6). */
 void track_list_focus(track_list *l, int index);

@@ -84,6 +84,7 @@ static press_state press_button;
 static press_state press_recent[RECENT_MAX];
 static press_state press_glyph[GLYPH_COUNT];
 static touch_track touch = { -1 };
+static results_swipe swipe;
 static int bubble_frames = -1;
 static int loader_frames;
 static results_action pending = RESULTS_ACTION_NONE;
@@ -138,6 +139,7 @@ static void reset_interaction(void)
 	for (int i = 0; i < GLYPH_COUNT; i++)
 		press_reset(&press_glyph[i]);
 	touch.target = -1;
+	results_swipe_reset(&swipe);
 	bubble_frames = -1;
 	loader_frames = 0;
 	pending = RESULTS_ACTION_NONE;
@@ -542,11 +544,44 @@ static void release_keys(u32 up)
 		press_end(&press_glyph[GLYPH_DPAD]);
 }
 
+/* A swipe across the list changes the kind. True while the touch is one,
+ * the frame it lifts included: the list does not see it then. */
+static bool handle_swipe(u32 down, u32 held, u32 up)
+{
+	if (held & KEY_TOUCH) {
+		touchPosition pos;
+		hidTouchRead(&pos);
+		if (down & KEY_TOUCH) {
+			results_swipe_reset(&swipe);
+			if (list_area_contains(pos.px, pos.py) && !tabbar_touching())
+				results_swipe_begin(&swipe, pos.px, pos.py);
+			return false;
+		}
+		bool was = swipe.axis == SWIPE_ACROSS;
+		if (!results_swipe_update(&swipe, pos.px, pos.py))
+			return false;
+		/* Not a tap: the row touched returns to rest (6.4). */
+		if (!was)
+			track_list_cancel_touch(&list);
+		return true;
+	}
+	if (up & KEY_TOUCH) {
+		bool across = swipe.axis == SWIPE_ACROSS;
+		int dir = results_swipe_end(&swipe);
+		if (dir)
+			step_kind(dir);
+		return across;
+	}
+	return false;
+}
+
 /* Returns true while the stylus owns the input: the list's rows, or the
  * button of the other modes. */
 static bool handle_touch(u32 down, u32 held, u32 up)
 {
 	if (mode == MODE_LIST) {
+		if (handle_swipe(down, held, up))
+			return true;
 		track_list_touch event = track_list_update_touch(&list, down, held,
 		                                                 up);
 		if (event == TRACK_LIST_ACTIVATE)
