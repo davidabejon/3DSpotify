@@ -36,6 +36,8 @@ static queue_info info;
 static int seen[TRACK_LIST_MAX];
 static int seen_count;
 static bool opening = true;
+/* The focused row was asked to be removed: the next order lacks it. */
+static bool removing;
 
 static C2D_TextBuf static_buf, header_buf;
 static C2D_Text letter_text[GLYPH_COUNT];
@@ -119,6 +121,7 @@ void view_queue_enter(void)
 	pending_press = NULL;
 	bubble_frames = -1;
 	armed = -1;
+	removing = false;
 	stale = true;
 	drawn_valid = false;
 	/* A rolling name starts from rest again. */
@@ -214,14 +217,23 @@ void view_queue_set(const queue_info *next)
 	} else if (count != seen_count ||
 	           memcmp(seen, info.order,
 	                  (size_t)count * sizeof(seen[0])) != 0) {
-		if (queue_only_grew(seen, seen_count, info.order, count))
+		if (queue_only_grew(seen, seen_count, info.order, count)) {
 			track_list_extend(&list, count);
-		else
+		} else if (removing) {
+			/* The tracks are numbered anew, so none is followed; the
+			 * rows stay put unless the focus would leave the view. */
+			int first = list.first;
+			track_list_resync(&list, count,
+			                  queue_focus_removed(list.selected));
+			track_list_scroll_to(&list, first);
+		} else {
 			track_list_resync(&list, count,
 			                  queue_focus_follow(info.order, count,
 			                                     focused_track(),
 			                                     list.selected));
+		}
 	}
+	removing = false;
 	memcpy(seen, info.order, (size_t)count * sizeof(seen[0]));
 	seen_count = count;
 	track_list_set_current(&list, info.current);
@@ -477,6 +489,7 @@ static queue_view_action handle_input(u32 down)
 			bubble_frames = -1;
 			armed = -1;
 			action_track = track;
+			removing = true;
 			return QUEUE_VIEW_REMOVE;
 		}
 		armed = track;

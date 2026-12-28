@@ -1987,7 +1987,8 @@ Una página de la pestaña «Reproducción», que se abre tocando «3 de 24» o 
   suena no hace nada. Tocar otra fila la enfoca. La página sigue abierta.
 - X quita la pista en foco, con una segunda pulsación sobre la misma fila mientras se ve la
   burbuja «Pulsa X otra vez para quitar» (2 s, como en §7.13). La que suena no se puede
-  quitar y la barra no ofrece X. Lo quitado de una radio no vuelve en sus tandas siguientes
+  quitar y la barra no ofrece X. Al quitarla, el foco pasa a la fila anterior (a la primera
+  si no había ninguna). Lo quitado de una radio no vuelve en sus tandas siguientes
   (se recuerdan las 64 últimas).
 - Mientras llegan las canciones de una radio, tras la última fila hay otra, sin superficie ni
   foco, con el reloj y «Añadiendo canciones parecidas...» en `texto_2`. Quieta (§9).

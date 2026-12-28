@@ -146,6 +146,13 @@ static inline int queue_focus_follow(const int *order, int count, int anchor,
 	return selected < 0 ? 0 : selected;
 }
 
+/* Where the focus goes once the row it was on, `selected`, is removed: the
+ * row before it, or the first. */
+static inline int queue_focus_removed(int selected)
+{
+	return selected > 0 ? selected - 1 : 0;
+}
+
 /* The position `direction` (-1 or +1) steps from `pos`, or -1: the queue
  * does not wrap. */
 static inline int queue_step(int pos, int count, int direction)
