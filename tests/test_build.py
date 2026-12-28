@@ -885,13 +885,26 @@ class BuildTests(unittest.TestCase):
         # The player's keys count against the allowance the engine models.
         self.assertIn("downloads_note_player_key(",
                       body(app, "static void prepare_reap(void)"))
-        # Two workers share the session: the lock covers the OAuth renewal
-        # and the copy, never a login to the access point.
+        # Two workers share the session: one renews the OAuth token at a
+        # time, under a lock the main thread never takes, and neither that
+        # lock nor the fields' one is held across a login.
         ap = body(app, "static ap_session *open_playback_ap(")
-        self.assertLess(ap.index("LightLock_Lock(&session_lock);"),
-                        ap.index("ensure_oauth_token("))
-        self.assertLess(ap.index("ensure_oauth_token("),
-                        ap.index("LightLock_Unlock(&session_lock);"))
+        self.assertLess(ap.index("LightLock_Lock(&oauth_lock);"),
+                        ap.index("renew_oauth_token("))
+        self.assertLess(ap.index("renew_oauth_token("),
+                        ap.index("LightLock_Unlock(&oauth_lock);"))
+        self.assertLess(ap.index("LightLock_Unlock(&oauth_lock);"),
+                        ap.index("ap_login_any("))
+        # The fields' lock, which the main thread takes, is never held
+        # across the network.
+        renew = body(app, "static bool renew_oauth_token(")
+        refresh = renew.index("token_refresh(")
+        self.assertLess(renew.rindex("LightLock_Unlock(&session_lock);",
+                                     0, refresh), refresh)
+        self.assertLess(renew.rindex("LightLock_Lock(&session_lock);",
+                                     0, refresh),
+                        renew.rindex("LightLock_Unlock(&session_lock);",
+                                     0, refresh))
         self.assertLess(ap.index("LightLock_Unlock(&session_lock);"),
                         ap.index("ap_login_any("))
         self.assertNotIn("session->oauth_token, device_id", ap)

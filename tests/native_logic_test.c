@@ -37,6 +37,7 @@
 #include "status_logic.h"
 #include "stream_chunks.h"
 #include "sync_logic.h"
+#include "token_logic.h"
 #include "autosync_logic.h"
 #include "cfg_logic.h"
 #include "spotify_id.h"
@@ -7284,6 +7285,25 @@ static void test_list_fling(void)
 	assert(list_fling_step(&f) == -20);
 }
 
+static void test_token_renewal(void)
+{
+	time_t expires = 10000;
+	time_t margin = expires - TOKEN_RENEW_MARGIN_S;
+	assert(!token_renew_due(margin - 1, expires, false, 1000, 0));
+	assert(token_renew_due(margin, expires, false, 1000, 0));
+	assert(token_renew_due(expires + 3600, expires, false, 1000, 0));
+	/* A 401 does not wait for the expiry. */
+	assert(token_renew_due(0, expires, true, 1000, 0));
+	/* Nor does anything ask again before the retry time. */
+	assert(!token_renew_due(expires, expires, true, 999, 1000));
+	assert(token_renew_due(expires, expires, false, 1000, 1000));
+
+	assert(token_tag(NULL) == 0 && token_tag("") == 0);
+	assert(token_tag("abc") != 0);
+	assert(token_tag("abc") == token_tag("abc"));
+	assert(token_tag("abc") != token_tag("abd"));
+}
+
 int main(void)
 {
 	test_list_fling();
@@ -7416,5 +7436,6 @@ int main(void)
 	test_lyrics_layout();
 	test_lyrics_logic();
 	test_lyrics_cover();
+	test_token_renewal();
 	return 0;
 }

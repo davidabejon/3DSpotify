@@ -17,6 +17,7 @@
 #include "downloads.h"
 #include "home_feed.h"
 #include "icons.h"
+#include "http3ds.h"
 #include "lang.h"
 #include "login_logic.h"
 #include "login5.h"
@@ -36,6 +37,7 @@
 #include "thumbs.h"
 #include "track.h"
 #include "tls3ds.h"
+#include "token_logic.h"
 #include "top.h"
 #include "top_logic.h"
 #include "top_update.h"
@@ -70,6 +72,14 @@
 typedef struct {
 	char host[128];
 	char library_token[1024];
+	time_t library_expires_at;
+	/* What login5 traded for it, and trades again to renew it
+	 * (library_token_poll). In memory only. */
+	uint8_t reusable[320];
+	size_t reusable_len;
+	/* Which sign-in this is: a renewal started for an earlier one must not
+	 * write into it. */
+	unsigned epoch;
 	/* The canonical username, which the playlist paths name. Not a secret,
 	 * but personal: never logged, and drawn only on the Settings top
 	 * screen, the user's own (top_about.h). */
@@ -620,51 +630,73 @@ static void download_worker(void *arg)
 	job->done = true;
 }
 
-static bool ensure_oauth_token(spotify_session *session, char *error,
-                               size_t error_size)
+/* Two workers may log in to an access point at once: the player's
+ * preparation and the downloads' (downloads.h). The session's tokens and its
+ * access point list are what they share with each other and with the main
+ * thread. session_lock guards those fields and is never held across the
+ * network, since the main thread takes it; oauth_lock, which it never takes,
+ * lets one worker at a time renew the OAuth token. */
+static LightLock session_lock;
+static LightLock oauth_lock;
+
+/* The OAuth token into `out` (the size of session->oauth_token), renewed if
+ * it is about to expire. Workers only, under oauth_lock. */
+static bool renew_oauth_token(spotify_session *session, char *out,
+                              char *error, size_t error_size)
 {
-	if (session->oauth_token[0] &&
-	    session->oauth_expires_at > time(NULL) + 60)
+	char refresh[sizeof(session->refresh_token)];
+	LightLock_Lock(&session_lock);
+	bool fresh = session->oauth_token[0] &&
+	             session->oauth_expires_at > time(NULL) + 60;
+	if (fresh)
+		memcpy(out, session->oauth_token, sizeof(session->oauth_token));
+	unsigned epoch = session->epoch;
+	memcpy(refresh, session->refresh_token, sizeof(refresh));
+	LightLock_Unlock(&session_lock);
+	if (fresh) {
+		secure_clear(refresh, sizeof(refresh));
 		return true;
-	if (!session->refresh_token[0]) {
+	}
+	if (!refresh[0]) {
 		snprintf(error, error_size, "%s", tr(STR_ERR_NO_REFRESH_CREDENTIAL));
 		return false;
 	}
 
 	spotify_tokens tokens;
 	memset(&tokens, 0, sizeof(tokens));
-	if (token_refresh(session->refresh_token, &tokens, error, error_size) != 0) {
+	if (token_refresh(refresh, &tokens, error, error_size) != 0) {
 		secure_clear(&tokens, sizeof(tokens));
+		secure_clear(refresh, sizeof(refresh));
 		return false;
 	}
 	if (!tokens.access_token[0]) {
 		snprintf(error, error_size, "%s", tr(STR_ERR_NO_ACCESS_TOKEN));
 		secure_clear(&tokens, sizeof(tokens));
+		secure_clear(refresh, sizeof(refresh));
 		return false;
 	}
-	if (tokens.refresh_token[0] &&
-	    strcmp(tokens.refresh_token, session->refresh_token) != 0) {
-		if (!cfg_save_refresh_token(tokens.refresh_token, tokens.scope)) {
-			snprintf(error, error_size, "%s",
-			         tr(STR_ERR_SAVE_RENEWED_OAUTH));
-			secure_clear(&tokens, sizeof(tokens));
-			return false;
-		}
-		snprintf(session->refresh_token, sizeof(session->refresh_token),
-		         "%s", tokens.refresh_token);
+	bool rotated = tokens.refresh_token[0] &&
+	               strcmp(tokens.refresh_token, refresh) != 0;
+	secure_clear(refresh, sizeof(refresh));
+	if (rotated &&
+	    !cfg_save_refresh_token(tokens.refresh_token, tokens.scope)) {
+		snprintf(error, error_size, "%s", tr(STR_ERR_SAVE_RENEWED_OAUTH));
+		secure_clear(&tokens, sizeof(tokens));
+		return false;
 	}
-	snprintf(session->oauth_token, sizeof(session->oauth_token), "%s",
-	         tokens.access_token);
-	session->oauth_expires_at = tokens.expires_at;
+	snprintf(out, sizeof(session->oauth_token), "%s", tokens.access_token);
+	LightLock_Lock(&session_lock);
+	if (session->epoch == epoch) {
+		if (rotated)
+			snprintf(session->refresh_token, sizeof(session->refresh_token),
+			         "%s", tokens.refresh_token);
+		memcpy(session->oauth_token, out, sizeof(session->oauth_token));
+		session->oauth_expires_at = tokens.expires_at;
+	}
+	LightLock_Unlock(&session_lock);
 	secure_clear(&tokens, sizeof(tokens));
 	return true;
 }
-
-/* Two workers may log in to an access point at once: the player's
- * preparation and the downloads' (downloads.h). The session's OAuth token
- * and its access point list are what they share; this lock is held while
- * one renews or copies them, never across a login. */
-static LightLock session_lock;
 
 static ap_session *open_playback_ap(spotify_session *session, char *error,
                                     size_t error_size)
@@ -676,16 +708,15 @@ static ap_session *open_playback_ap(spotify_session *session, char *error,
 		return NULL;
 	}
 	ap_candidate candidates[AP_MAX_CANDIDATES];
+	LightLock_Lock(&oauth_lock);
+	bool token_ok = renew_oauth_token(session, oauth, error, error_size);
+	LightLock_Unlock(&oauth_lock);
 	LightLock_Lock(&session_lock);
-	bool token_ok = ensure_oauth_token(session, error, error_size);
 	int count = session->ap_candidate_count;
 	bool had_candidates = count > 0;
-	if (token_ok) {
-		memcpy(oauth, session->oauth_token, sizeof(session->oauth_token));
-		if (count > 0)
-			memcpy(candidates, session->ap_candidates,
-			       (size_t)count * sizeof(candidates[0]));
-	}
+	if (count > 0)
+		memcpy(candidates, session->ap_candidates,
+		       (size_t)count * sizeof(candidates[0]));
 	LightLock_Unlock(&session_lock);
 	if (!token_ok) {
 		free(oauth);
@@ -847,6 +878,9 @@ typedef struct {
 } prepare_job;
 static prepare_job prep;
 #define PREPARE_STACK (64 * 1024)
+/* The session start-up's, and the token renewal's: as PREPARE_STACK, which
+ * already logs in to an access point over TLS. */
+#define SESSION_STACK (64 * 1024)
 
 /* The current track's audio download. Not part of player_stream: its
  * worker holds this address, and a skipped track's download is left to
@@ -947,11 +981,16 @@ static void prepare_worker(void *arg)
 		job->rc = -1;
 	} else {
 		job->stage = STR_PLAYER_AUDIO_KEY;
-		job->rc = track_stream_begin_cached(job->session->host,
-		                                    job->session->library_token,
+		/* A copy: the main thread replaces it when it renews it. */
+		char bearer[sizeof(job->session->library_token)];
+		LightLock_Lock(&session_lock);
+		memcpy(bearer, job->session->library_token, sizeof(bearer));
+		LightLock_Unlock(&session_lock);
+		job->rc = track_stream_begin_cached(job->session->host, bearer,
 		                                    ap, &job->track, job->format,
 		                                    NULL, &job->stream, job->error,
 		                                    sizeof(job->error));
+		secure_clear(bearer, sizeof(bearer));
 		ap_close(ap);
 		/* The key counts against the allowance the downloads share. */
 		if (job->rc == 0 || job->rc == AP_KEY_REFUSED) {
@@ -3593,11 +3632,123 @@ static void apply_setting(settings_id id, int value)
 	}
 }
 
+/* --- Renewing the library token ------------------------------------------
+ *
+ * login5's token lasts about an hour. A worker trades the reusable
+ * credential for a new one before then, or after a 401, and the main thread
+ * installs it: it is the only writer of session->library_token, so what it
+ * reads itself needs no lock. */
+
+typedef struct {
+	/* In. */
+	char username[128];
+	uint8_t reusable[320];
+	size_t reusable_len;
+	unsigned epoch;                 /* the sign-in it renews */
+	/* Out. */
+	login5_token token;
+	int rc;
+	char error[160];
+	volatile bool done;
+} renew_job;
+
+static renew_job renewal;
+static Thread renewal_thread;
+static uint64_t renewal_retry_at;
+static bool renewal_rejected;
+
+static void renewal_worker(void *arg)
+{
+	renew_job *job = arg;
+	char device_id[64];
+	ap_device_id(device_id, sizeof(device_id));
+	job->rc = login5_from_credentials(job->username, job->reusable,
+	                                  job->reusable_len, device_id,
+	                                  &job->token, job->error,
+	                                  sizeof(job->error));
+	secure_clear(device_id, sizeof(device_id));
+	__sync_synchronize();
+	job->done = true;
+}
+
+static void renewal_join(void)
+{
+	threadJoin(renewal_thread, U64_MAX);
+	threadFree(renewal_thread);
+	renewal_thread = NULL;
+}
+
+/* Once per frame with the tabs. */
+static void library_token_poll(spotify_session *session)
+{
+	if (http_take_rejected())
+		renewal_rejected = true;
+	if (renewal_thread) {
+		if (!renewal.done)
+			return;
+		__sync_synchronize();
+		renewal_join();
+		if (renewal.rc == 0 && net_online &&
+		    renewal.epoch == session->epoch) {
+			LightLock_Lock(&session_lock);
+			snprintf(session->library_token, sizeof(session->library_token),
+			         "%.*s", (int)sizeof(session->library_token) - 1,
+			         renewal.token.access_token);
+			session->library_expires_at = renewal.token.expires_at;
+			if (renewal.token.stored_len) {
+				memcpy(session->reusable, renewal.token.stored,
+				       renewal.token.stored_len);
+				session->reusable_len = renewal.token.stored_len;
+			}
+			LightLock_Unlock(&session_lock);
+			http_watch_bearer(session->library_token);
+			renewal_rejected = false;
+			downloads_set_token(session->library_token);
+			home_feed_retry(session->host, session->library_token,
+			                session->username);
+		}
+		secure_clear(&renewal, sizeof(renewal));
+		return;
+	}
+	/* Not while a track prepares (STYLES.md 9). */
+	if (!net_online || !session->reusable_len || player_preparing())
+		return;
+	uint64_t now = osGetTime();
+	if (!token_renew_due(time(NULL), session->library_expires_at,
+	                     renewal_rejected, now, renewal_retry_at))
+		return;
+	renewal_retry_at = now + TOKEN_RENEW_RETRY_MS;
+	secure_clear(&renewal, sizeof(renewal));
+	memcpy(renewal.username, session->username, sizeof(renewal.username));
+	memcpy(renewal.reusable, session->reusable, session->reusable_len);
+	renewal.reusable_len = session->reusable_len;
+	renewal.epoch = session->epoch;
+	/* The stack of the sign-in, which makes the same request. */
+	renewal_thread = threadCreate(renewal_worker, &renewal, SESSION_STACK,
+	                              background_priority(), -2, false);
+	if (!renewal_thread)
+		secure_clear(&renewal, sizeof(renewal));
+}
+
+/* Leaving the tabs, with the TLS abort on. */
+static void library_token_stop(void)
+{
+	if (renewal_thread)
+		renewal_join();
+	secure_clear(&renewal, sizeof(renewal));
+	http_watch_bearer(NULL);
+	renewal_retry_at = 0;
+	renewal_rejected = false;
+}
+
 /* Connected from the tabs: what an online start does, without stopping
  * what plays. */
 static void go_online(spotify_session *session)
 {
 	net_online = true;
+	http_watch_bearer(session->library_token);
+	renewal_retry_at = 0;
+	renewal_rejected = false;
 	tabbar_set_offline(false);
 	view_home_set_offline(false);
 	view_detail_set_offline(false);
@@ -3673,6 +3824,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 	tabbar_set_offline(!net_online);
 	view_home_set_offline(!net_online);
 	view_detail_set_offline(!net_online);
+	http_watch_bearer(session->library_token);
 	/* The service's text may be in any script from here on; the fonts
 	 * have had the whole sign-in to load. */
 	ui_font_wait();
@@ -3719,6 +3871,7 @@ static tabs_exit run_tabs(spotify_session *session, bool still_offline)
 		/* The audio first: the DSP's cushion is ~370 ms. */
 		player_pump();
 		sleep_timer_poll();
+		library_token_poll(session);
 		/* Radios and playlist pages come from the network. */
 		if (net_online)
 			queue_feed_tick(session);
@@ -4116,10 +4269,12 @@ static void account_start(const spotify_session *session)
 	         session->username);
 	/* /v1/me only with a token that is still good: renewing it is the
 	 * player's business. */
+	LightLock_Lock(&session_lock);
 	if (session->oauth_token[0] &&
 	    session->oauth_expires_at > time(NULL) + 60)
 		snprintf(profile.oauth_token, sizeof(profile.oauth_token), "%s",
 		         session->oauth_token);
+	LightLock_Unlock(&session_lock);
 	profile_thread = threadCreate(profile_worker, &profile, 16 * 1024,
 	                              background_priority(), -2, false);
 	if (!profile_thread)
@@ -4195,6 +4350,7 @@ static void stop_tabs(void)
 	home_feed_stop();
 	downloads_stop_wait();
 	downloads_session = NULL;
+	library_token_stop();
 	account_stop();
 	lyrics_feed_stop();
 	/* Waits: after this the session, TLS and sockets may go away, and a
@@ -4251,8 +4407,6 @@ static ap_info login_ap;
 static login5_token login_library;
 static ap_candidate login_candidates[AP_MAX_CANDIDATES];
 static char login_stored[512];
-/* As PREPARE_STACK, which already logs in to an access point over TLS. */
-#define SESSION_STACK (64 * 1024)
 #define SESSION_SLICE_MS 100
 
 static void session_stage(str_id stage)
@@ -4445,6 +4599,17 @@ static bool resolve_and_login(spotify_tokens *tokens, startup_error *error,
 	error->transport = rc == LOGIN5_ERR_TRANSPORT;
 	snprintf(session->username, sizeof(session->username), "%.*s",
 	         (int)sizeof(session->username) - 1, info->username);
+	/* login5 may hand back a fresh one, which replaces the AP's. */
+	_Static_assert(sizeof(session->reusable) >= sizeof(info->reusable) &&
+	               sizeof(session->reusable) >= sizeof(library->stored),
+	               "either credential fits the session");
+	if (rc == 0 && library->stored_len) {
+		memcpy(session->reusable, library->stored, library->stored_len);
+		session->reusable_len = library->stored_len;
+	} else if (rc == 0) {
+		memcpy(session->reusable, info->reusable, info->reusable_len);
+		session->reusable_len = info->reusable_len;
+	}
 	ap_close(ap);
 	secure_clear(info, sizeof(*info));
 	secure_clear(device_id, sizeof(device_id));
@@ -4472,6 +4637,7 @@ static bool resolve_and_login(spotify_tokens *tokens, startup_error *error,
 	 * is a global it cannot see the end of. */
 	snprintf(session->library_token, sizeof(session->library_token), "%.*s",
 	         (int)sizeof(session->library_token) - 1, library->access_token);
+	session->library_expires_at = library->expires_at;
 	secure_clear(library, sizeof(*library));
 	return true;
 }
@@ -4591,7 +4757,9 @@ static reconnect_result reconnect_poll(spotify_session *session)
 	reconnect_result result;
 	if (login.ok) {
 		LightLock_Lock(&session_lock);
+		unsigned epoch = session->epoch + 1;
 		*session = reconnect_session;
+		session->epoch = epoch;
 		session->online = true;
 		LightLock_Unlock(&session_lock);
 		result = RECONNECT_ONLINE;
@@ -4853,6 +5021,7 @@ int main(int argc, char **argv)
 	}
 	ps_ready = true;
 	LightLock_Init(&session_lock);
+	LightLock_Init(&oauth_lock);
 	/* The index loads while the session starts. */
 	downloads_init();
 

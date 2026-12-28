@@ -52,6 +52,9 @@ Este repositorio contiene:
 La preparación de audio intercambia OAuth por credenciales reutilizables del AP
 y autentica una nueva conexión antes de pedir la clave, siguiendo el flujo de
 librespot. Estas credenciales AP quedan en memoria: no se guardan ni se registran.
+El token de biblioteca que se obtiene con ellas dura alrededor de una hora: la
+app lo renueva en segundo plano antes de que caduque, o cuando el servidor lo
+rechaza (401), así que una sesión larga no requiere volver a conectar.
 El rechazo muestra el código del servidor, que por sí solo no demuestra que
 falte Premium.
 

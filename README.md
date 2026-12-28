@@ -51,7 +51,9 @@ This repository contains:
 Audio preparation exchanges OAuth for reusable AP credentials, then
 authenticates a new AP connection before requesting the audio key, following
 librespot's login flow. These AP credentials stay in memory and are never logged
-or saved. A key refusal displays the server code; it does not by itself prove
+or saved. The library token they are traded for lasts about an hour: the app
+renews it in the background before it expires, or after the server refuses it
+(401), so a long session needs no reconnecting. A key refusal displays the server code; it does not by itself prove
 that the account lacks Premium.
 
 ## Installation

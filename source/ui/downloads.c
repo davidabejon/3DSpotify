@@ -968,6 +968,12 @@ void downloads_start(const char *h, const char *tok, const char *user,
 	generation++;
 }
 
+void downloads_set_token(const char *tok)
+{
+	if (online && tok)
+		snprintf(token, sizeof(token), "%.*s", (int)sizeof(token) - 1, tok);
+}
+
 void downloads_stop(void)
 {
 	if (job_thread) {
