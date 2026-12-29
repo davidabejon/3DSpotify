@@ -56,7 +56,8 @@ BANNER_FADE_SECONDS = 0.4
 #          extra single sources relative to this script)
 APPS = {
     "3dspotify": (["ui", "lang", "platform3ds"], [], "release",
-                   ["main.c", "deps/stb_vorbis.c", "deps/qrcodegen.c"]),
+                   ["main.c", "audio.c", "player.c", "queue.c", "session.c",
+                    "search.c", "deps/stb_vorbis.c", "deps/qrcodegen.c"]),
     "probe_tls": (["probe_tls", "platform3ds"], ["-DPROBE_BUILD"], "probe", []),
     "probe_pair": (["probe_pair", "platform3ds"], ["-DPROBE_BUILD"], "probe", []),
     "probe_ap": (["probe_ap", "platform3ds"], ["-DPROBE_BUILD"], "probe", []),

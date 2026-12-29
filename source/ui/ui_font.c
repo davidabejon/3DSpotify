@@ -1,4 +1,5 @@
 #include "ui_font.h"
+#include "worker.h"
 
 #include "text_compose.h"
 #include "worker_priority.h"
@@ -52,7 +53,7 @@ static const int load_order[FONT_COUNT] = {
  * NULL: not loaded, or the console's own font (the system font
  * already). */
 static C2D_Font fonts[FONT_COUNT];
-static Thread loader;
+static worker loader;
 static bool ready;
 /* Whether the glyph buffer is as expected: mixing fonts is safe. */
 static bool mixing;
@@ -118,19 +119,16 @@ void ui_font_start(void)
 	mixing = layout_matches();
 	if (!mixing)
 		return;
-	loader = threadCreate(loader_main, NULL, 16 * 1024,
-	                      background_priority(), -2, false);
-	if (!loader)
+	worker_start(&loader, loader_main, NULL, 16 * 1024);
+	if (!worker_running(&loader))
 		mixing = false;
 }
 
 void ui_font_wait(void)
 {
-	if (!loader)
+	if (!worker_running(&loader))
 		return;
-	threadJoin(loader, U64_MAX);
-	threadFree(loader);
-	loader = NULL;
+	worker_join(&loader);
 	ready = true;
 }
 

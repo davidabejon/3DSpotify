@@ -1,4 +1,5 @@
 #include "downloads.h"
+#include "worker.h"
 
 #include "downloads_view_logic.h"
 #include "sync_logic.h"
@@ -101,8 +102,6 @@ typedef struct {
 	int named, relinked;
 	/* Both ways. */
 	volatile uint32_t done_bytes, total_bytes;
-	volatile bool stop;
-	volatile bool done;
 	int want_format;        /* the file it asks for (SP_FMT_OGG_*) */
 } dl_job;
 
@@ -117,8 +116,7 @@ typedef struct {
 static dl_index *idx;
 static bool loaded;          /* idx is the index on the card */
 static bool unreadable;      /* the card's index is not this build's */
-static Thread load_thread;
-static volatile bool load_done;
+static worker load_task;
 static int load_rc;
 
 static bool online;
@@ -130,9 +128,8 @@ static downloads_ap_fn open_ap;
 static dl_job job;
 /* What Settings asks new downloads to be, taken by each job as it starts. */
 static int download_format = SP_FMT_OGG_160;
-static Thread job_thread;
-/* Its session is gone: asked to stop, not waited for. */
-static bool job_abandoned;
+/* Abandoned once its session is gone: asked to stop, not waited for. */
+static worker job_task;
 static track_stream job_stream;
 static sp_track job_batch[SP_PLAYLIST_PAGE];
 static char job_uris[COLL_TRACKS_MAX][SP_URI_MAX];
@@ -149,8 +146,7 @@ static pending_coll pending[PENDING_MAX];
 static int pending_count;
 
 static dl_index *save_buf;
-static Thread save_thread;
-static volatile bool save_done;
+static worker save_task;
 static int save_rc;
 static char save_error[96];
 static bool save_failing;    /* the last save did not reach the card */
@@ -163,8 +159,7 @@ static unsigned generation;
 /* The SD card's free space, asked by a thread of its own: the card can
  * take seconds to answer while a download writes to it, and the main
  * thread never waits for it (STYLES.md 9). */
-static Thread free_thread;
-static volatile bool free_done;
+static worker free_task;
 static uint64_t free_read, free_known;
 static bool free_valid;
 
@@ -241,26 +236,18 @@ static void load_worker(void *arg)
 	/* A missing or damaged index does not name every file there is. */
 	if (load_rc == DL_LOAD_OK)
 		dl_store_sweep(idx);
-	__sync_synchronize();
-	load_done = true;
 }
 
 static void free_worker(void *arg)
 {
 	(void)arg;
 	free_read = dl_store_free_bytes();
-	__sync_synchronize();
-	free_done = true;
 }
 
 static void reap_free(void)
 {
-	if (!free_thread || !free_done)
+	if (!worker_poll(&free_task))
 		return;
-	__sync_synchronize();
-	threadJoin(free_thread, U64_MAX);
-	threadFree(free_thread);
-	free_thread = NULL;
 	free_known = free_read;
 	free_valid = true;
 }
@@ -268,11 +255,8 @@ static void reap_free(void)
 void downloads_refresh_free(void)
 {
 	reap_free();
-	if (free_thread)
-		return;
-	free_done = false;
-	free_thread = threadCreate(free_worker, NULL, IO_STACK,
-	                           background_priority(), -2, false);
+	if (!worker_running(&free_task))
+		worker_start(&free_task, free_worker, NULL, IO_STACK);
 }
 
 bool downloads_free_bytes(uint64_t *bytes)
@@ -286,8 +270,6 @@ static void save_worker(void *arg)
 {
 	(void)arg;
 	save_rc = dl_store_save(save_buf, save_error, sizeof(save_error));
-	__sync_synchronize();
-	save_done = true;
 }
 
 static void save_art(const char *url)
@@ -376,7 +358,7 @@ static void track_worker(dl_job *j)
 			goto out;
 		}
 	}
-	if (j->stop) {
+	if (job_task.stop) {
 		j->result = R_STOPPED;
 		goto out;
 	}
@@ -385,7 +367,7 @@ static void track_worker(dl_job *j)
 	j->free_bytes = dl_store_free_bytes();
 	char part[340];
 	dl_store_track_path(j->uri, true, part, sizeof(part));
-	int rc = track_save_download(ts, part, &j->stop, &j->done_bytes,
+	int rc = track_save_download(ts, part, &job_task.stop, &j->done_bytes,
 	                             &j->total_bytes, j->free_bytes);
 	if (rc != 0) {
 		snprintf(j->error, sizeof(j->error), "%.*s",
@@ -502,7 +484,7 @@ static void coll_worker(dl_job *j)
 			count = -1;
 		}
 	} else {
-		for (int from = 0; count < COLL_TRACKS_MAX && !j->stop; ) {
+		for (int from = 0; count < COLL_TRACKS_MAX && !job_task.stop; ) {
 			if (sp_playlist_s(sess, j->token, j->uri, from, SP_PLAYLIST_PAGE,
 			                  &job_page, j->error, sizeof(j->error)) != 0) {
 				count = -1;
@@ -524,9 +506,9 @@ static void coll_worker(dl_job *j)
 				break;
 		}
 	}
-	if (count < 0 || j->stop) {
+	if (count < 0 || job_task.stop) {
 		http_session_close(sess);
-		if (j->stop)
+		if (job_task.stop)
 			j->result = R_STOPPED;
 		return;
 	}
@@ -558,7 +540,7 @@ static void coll_worker(dl_job *j)
 	}
 	j->named = nask;
 	const char *ptrs[SP_PLAYLIST_PAGE];
-	for (int from = 0; from < nask && !j->stop; from += SP_PLAYLIST_PAGE) {
+	for (int from = 0; from < nask && !job_task.stop; from += SP_PLAYLIST_PAGE) {
 		int k = nask - from < SP_PLAYLIST_PAGE ? nask - from
 		                                       : SP_PLAYLIST_PAGE;
 		for (int i = 0; i < k; i++)
@@ -573,7 +555,7 @@ static void coll_worker(dl_job *j)
 		pair_batch(j, ptrs, k, got);
 	}
 	http_session_close(sess);
-	j->result = j->stop ? R_STOPPED : R_DONE;
+	j->result = job_task.stop ? R_STOPPED : R_DONE;
 }
 
 static void job_worker(void *arg)
@@ -584,8 +566,6 @@ static void job_worker(void *arg)
 	else
 		coll_worker(j);
 	secure_clear(j->token, sizeof(j->token));
-	__sync_synchronize();
-	j->done = true;
 }
 
 /* --- Main thread --------------------------------------------------------- */
@@ -603,20 +583,14 @@ void downloads_init(void)
 	size_t n = strlen(path);
 	snprintf(path + n, sizeof(path) - n, "downloads.log");
 	remove(path);
-	load_thread = threadCreate(load_worker, NULL, IO_STACK,
-	                           background_priority(), -2, false);
-	if (!load_thread)
+	if (!worker_start(&load_task, load_worker, NULL, IO_STACK))
 		dlog("could not start loading the index");
 }
 
 static void reap_load(void)
 {
-	if (!load_thread || !load_done)
+	if (!worker_poll(&load_task))
 		return;
-	__sync_synchronize();
-	threadJoin(load_thread, U64_MAX);
-	threadFree(load_thread);
-	load_thread = NULL;
 	if (load_rc >= 0) {
 		loaded = true;
 		dlog("index: %d tracks, %d collections%s", idx->track_count,
@@ -635,12 +609,8 @@ static void reap_load(void)
 
 static void reap_save(void)
 {
-	if (!save_thread || !save_done)
+	if (!worker_poll(&save_task))
 		return;
-	__sync_synchronize();
-	threadJoin(save_thread, U64_MAX);
-	threadFree(save_thread);
-	save_thread = NULL;
 	if (save_rc == 0) {
 		save_failing = false;
 		return;
@@ -659,7 +629,7 @@ static void reap_save(void)
 static void maybe_save(uint64_t now)
 {
 	reap_save();
-	if (!dirty || !loaded || save_thread || now < save_after)
+	if (!dirty || !loaded || worker_running(&save_task) || now < save_after)
 		return;
 	if (!save_buf)
 		save_buf = malloc(sizeof(dl_index));
@@ -667,10 +637,7 @@ static void maybe_save(uint64_t now)
 		return;
 	memcpy(save_buf, idx, sizeof(dl_index));
 	dirty = false;
-	save_done = false;
-	save_thread = threadCreate(save_worker, NULL, IO_STACK,
-	                           background_priority(), -2, false);
-	if (!save_thread)
+	if (!worker_start(&save_task, save_worker, NULL, IO_STACK))
 		dirty = true;
 }
 
@@ -827,14 +794,9 @@ static void free_job_lists(void)
 
 static void reap_job(bool stopping)
 {
-	if (!job_thread || !job.done)
+	if (!worker_poll(&job_task))
 		return;
-	__sync_synchronize();
-	threadJoin(job_thread, U64_MAX);
-	threadFree(job_thread);
-	job_thread = NULL;
-	stopping |= job_abandoned;
-	job_abandoned = false;
+	stopping |= job_task.abandoned;
 	uint64_t now = now_ms();
 	if (job.kind == JOB_TRACK)
 		apply_track(now, stopping);
@@ -847,16 +809,12 @@ static void reap_job(bool stopping)
 
 static bool start_job(void)
 {
-	job.done = false;
-	job.stop = false;
 	snprintf(job.host, sizeof(job.host), "%s", host);
 	snprintf(job.token, sizeof(job.token), "%s", token);
 	snprintf(job.username, sizeof(job.username), "%s", username);
 	job.open_ap = open_ap;
-	job_thread = threadCreate(job_worker, &job,
-	                          job.kind == JOB_TRACK ? TRACK_STACK : COLL_STACK,
-	                          background_priority(), -2, false);
-	if (!job_thread) {
+	if (!worker_start(&job_task, job_worker, &job,
+	                  job.kind == JOB_TRACK ? TRACK_STACK : COLL_STACK)) {
 		free_job_lists();
 		secure_clear(&job, sizeof(job));
 		return false;
@@ -918,9 +876,9 @@ bool downloads_poll(bool player_busy)
 	uint64_t now = now_ms();
 	reap_load();
 	reap_job(false);
-	if (job_thread && job.kind == JOB_TRACK && (player_busy || paused))
-		job.stop = true;
-	if (usable() && online && !job_thread && !paused && !sd_full &&
+	if (worker_running(&job_task) && job.kind == JOB_TRACK && (player_busy || paused))
+		worker_abort(&job_task);
+	if (usable() && online && !worker_running(&job_task) && !paused && !sd_full &&
 	    !player_busy)
 		start_next(now);
 	maybe_save(now);
@@ -938,7 +896,7 @@ bool downloads_busy(void)
 {
 	/* An abandoned one may be seconds in a dead connection: the player,
 	 * on the card by then, does not wait for it. */
-	return job_thread && !job_abandoned && job.kind == JOB_TRACK;
+	return worker_running(&job_task) && !job_task.abandoned && job.kind == JOB_TRACK;
 }
 
 void downloads_note_player_key(int rc, int refused_code)
@@ -976,9 +934,8 @@ void downloads_set_token(const char *tok)
 
 void downloads_stop(void)
 {
-	if (job_thread) {
-		job.stop = true;
-		job_abandoned = true;
+	if (worker_running(&job_task)) {
+		worker_abandon(&job_task);
 		/* Waiting again at once, as the manager shows it; reap_job settles
 		 * what the worker made of it. */
 		if (job.kind == JOB_TRACK) {
@@ -1000,9 +957,9 @@ void downloads_stop(void)
 void downloads_stop_wait(void)
 {
 	downloads_stop();
-	if (!job_thread)
+	if (!worker_running(&job_task))
 		return;
-	while (!job.done)
+	while (!job_task.done)
 		svcSleepThread(10 * 1000000LL);
 	reap_job(true);
 }
@@ -1010,21 +967,13 @@ void downloads_stop_wait(void)
 void downloads_exit(void)
 {
 	downloads_stop_wait();
-	if (load_thread) {
-		threadJoin(load_thread, U64_MAX);
-		threadFree(load_thread);
-		load_thread = NULL;
-	}
-	if (save_thread) {
-		threadJoin(save_thread, U64_MAX);
-		save_done = true;
+	worker_join(&load_task);
+	/* The save in flight is taken in as any other. */
+	while (worker_running(&save_task)) {
 		reap_save();
+		svcSleepThread(10 * 1000000LL);
 	}
-	if (free_thread) {
-		threadJoin(free_thread, U64_MAX);
-		threadFree(free_thread);
-		free_thread = NULL;
-	}
+	worker_join(&free_task);
 	if (dirty && loaded) {
 		char err[96];
 		int rc = -1;
@@ -1151,7 +1100,7 @@ static void delete_orphans(char (*orphans)[SP_URI_MAX], int n,
 {
 	for (int i = 0; i < n; i++) {
 		stop_if_running(orphans[i]);
-		if (job_thread && strcmp(job.uri, orphans[i]) == 0)
+		if (worker_running(&job_task) && strcmp(job.uri, orphans[i]) == 0)
 			continue;
 		if (spare && strcmp(spare, orphans[i]) == 0)
 			continue;
@@ -1241,7 +1190,7 @@ bool downloads_track_state(const char *uri, dl_state *state, int *pct,
 		*pct = 0;
 		/* The worker writes both as it goes: read each once. */
 		uint32_t total = job.total_bytes, got = job.done_bytes;
-		if (idx->tracks[t].state == DL_ACTIVE && job_thread &&
+		if (idx->tracks[t].state == DL_ACTIVE && worker_running(&job_task) &&
 		    job.kind == JOB_TRACK && strcmp(job.uri, uri) == 0 && total)
 			*pct = got >= total ? 100
 			                    : (int)((uint64_t)got * 100 / total);
@@ -1297,8 +1246,8 @@ unsigned downloads_generation(void)
  * once the track is gone from the index. */
 static void stop_if_running(const char *uri)
 {
-	if (job_thread && strcmp(job.uri, uri) == 0)
-		job.stop = true;
+	if (worker_running(&job_task) && strcmp(job.uri, uri) == 0)
+		worker_abort(&job_task);
 }
 
 void downloads_remove(const char *uri)
@@ -1308,7 +1257,7 @@ void downloads_remove(const char *uri)
 	for (int i = 0; i < pending_count; i++)
 		if (strcmp(pending[i].uri, uri) == 0) {
 			stop_if_running(uri);
-			if (i == 0 && job_thread && job.kind == JOB_COLLECTION) {
+			if (i == 0 && worker_running(&job_task) && job.kind == JOB_COLLECTION) {
 				pending[0].failures = -1;   /* reap_job takes it off */
 				break;
 			}
@@ -1323,7 +1272,7 @@ void downloads_remove(const char *uri)
 		int n = dl_remove_collection(idx, c, orphans, COLL_TRACKS_MAX);
 		for (int i = 0; i < n && i < COLL_TRACKS_MAX; i++) {
 			stop_if_running(orphans[i]);
-			if (!(job_thread && strcmp(job.uri, orphans[i]) == 0))
+			if (!(worker_running(&job_task) && strcmp(job.uri, orphans[i]) == 0))
 				dl_store_remove_track(orphans[i]);
 		}
 		dlog("%s: collection removed, %d tracks with it", uri, n);
@@ -1334,7 +1283,7 @@ void downloads_remove(const char *uri)
 	int t = dl_find_track(idx, uri);
 	if (t >= 0 && dl_unwant_track(idx, t)) {
 		stop_if_running(uri);
-		if (!(job_thread && strcmp(job.uri, uri) == 0))
+		if (!(worker_running(&job_task) && strcmp(job.uri, uri) == 0))
 			dl_store_remove_track(uri);
 		dlog("%s: removed", uri);
 		sd_full = false;
@@ -1480,7 +1429,7 @@ bool downloads_online(void)
 int downloads_active_share(void)
 {
 	uint32_t total = job.total_bytes, got = job.done_bytes;
-	if (!job_thread || job.kind != JOB_TRACK || !total)
+	if (!worker_running(&job_task) || job.kind != JOB_TRACK || !total)
 		return 0;
 	return got >= total ? 100 : (int)((uint64_t)got * 100 / total);
 }

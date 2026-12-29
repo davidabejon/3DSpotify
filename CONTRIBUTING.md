@@ -62,7 +62,9 @@ them against pinned checksums. Do not commit anything under `source/dist/`,
 
 | Path | Contents |
 |---|---|
-| `source/main.c` | Entry point of the `3dspotify` client. |
+| `source/main.c` | Entry point of the `3dspotify` client: screens, settings and input. |
+| `source/player.c`, `source/queue.c`, `source/session.c`, `source/search.c` | What plays, the playback queue, the Spotify session and the search. |
+| `source/audio.c` | The audio thread: Vorbis decoding and NDSP, fed by the player through a command queue. |
 | `source/ui/` | Screens, rendering, artwork and player logic. |
 | `source/lang/` | User-facing text in every supported language. |
 | `source/platform3ds/` | TLS, sockets, Spotify protocol and 3DS platform code. |

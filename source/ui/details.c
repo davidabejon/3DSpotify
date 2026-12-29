@@ -1,4 +1,5 @@
 #include "details.h"
+#include "worker.h"
 
 #include "artist_logic.h"
 #include "autosync_logic.h"
@@ -60,8 +61,6 @@ typedef struct {
 	uint64_t started;
 	int  result;                  /* 0 or -1 */
 	char error[192];
-	volatile bool cancel_requested;
-	volatile bool done;
 } detail_job;
 
 /* A downloaded playlist's check, one per stack: the list the service has
@@ -95,7 +94,7 @@ static int liked_gid_count;
 static uint64_t liked_read_at;
 static detail_stack stacks[DETAIL_STACKS];
 static detail_job job;
-static Thread worker;
+static worker task;
 static sync_entry syncs[DETAIL_STACKS];
 
 /* The sweep of every downloaded playlist on start (details_autosync_start):
@@ -137,8 +136,8 @@ static bool on_top(int slot)
 /* A level going away: its load, if running, is not wanted. */
 static void forget_load(int slot)
 {
-	if (worker && job.doc == slot)
-		job.cancel_requested = true;
+	if (worker_running(&task) && job.doc == slot)
+		worker_abort(&task);
 }
 
 /* --------------------------------------------------------------- worker */
@@ -153,7 +152,7 @@ static void name_releases(http_session *sess)
 	sp_artist *a = &job.artist;
 	int n = a->release_count;
 	int batches = artist_batches(n, SP_ALBUM_BATCH);
-	for (int b = 0; b < batches && !job.cancel_requested; b++) {
+	for (int b = 0; b < batches && !task.stop; b++) {
 		int from = b * SP_ALBUM_BATCH;
 		int len = artist_batch_len(n, SP_ALBUM_BATCH, b);
 		const char *uris[SP_ALBUM_BATCH];
@@ -264,7 +263,7 @@ static void worker_main(void *arg)
 	}
 	/* Its tracks come as bare ids: one more request, on the same link,
 	 * gives them names. */
-	if (rc == 0 && n > 0 && !job.cancel_requested) {
+	if (rc == 0 && n > 0 && !task.stop) {
 		int got = sp_track_metadata_batch_s(sess, job.token, job.uris, n,
 		                                    job.tracks, job.error,
 		                                    sizeof(job.error));
@@ -275,7 +274,7 @@ static void worker_main(void *arg)
 	}
 	/* An artist's monthly listeners, on the same link (~150 ms): a failure
 	 * leaves the number unknown and the detail as it is. */
-	if (rc == 0 && job.kind == DETAIL_ARTIST && !job.cancel_requested) {
+	if (rc == 0 && job.kind == DETAIL_ARTIST && !task.stop) {
 		char err[160];
 		sp_artist_insights_s(sess, job.token, job.uri, &job.listeners, err,
 		                     sizeof(err));
@@ -283,14 +282,12 @@ static void worker_main(void *arg)
 	/* An artist with no popular tracks has nothing to show meanwhile: its
 	 * discography is named in this load rather than in one of its own. */
 	if (rc == 0 && job.kind == DETAIL_ARTIST && job.count == 0 &&
-	    !job.cancel_requested)
+	    !task.stop)
 		name_releases(sess);
 close:
 	http_session_close(sess);
 done:
 	job.result = rc;
-	__sync_synchronize();
-	job.done = true;
 }
 
 /* A playlist page onto the end of its document, as much as fits. */
@@ -683,12 +680,10 @@ static bool apply_sweep(void)
  * changed a document on screen. */
 static bool reap(void)
 {
-	if (!worker || !job.done)
+	if (!worker_finished(&task))
 		return false;
 	__sync_synchronize();
-	threadJoin(worker, U64_MAX);
-	threadFree(worker);
-	worker = NULL;
+	worker_join(&task);
 	secure_clear(job.token, sizeof(job.token));
 	secure_clear(job.username, sizeof(job.username));
 
@@ -702,7 +697,7 @@ static bool reap(void)
 
 	detail_doc *d = &docs[job.doc];
 	if (job.page) {
-		if (job.cancel_requested || d->serial != job.serial ||
+		if (task.stop || d->serial != job.serial ||
 		    d->state != DETAIL_READY || !d->loading_more)
 			return false;   /* still asked for if wanted: started again */
 		d->loading_more = false;
@@ -717,7 +712,7 @@ static bool reap(void)
 			d->retry_at = osGetTime() + DETAIL_MORE_RETRY_MS;
 		return on_top(job.doc);
 	}
-	if (job.cancel_requested || d->serial != job.serial ||
+	if (task.stop || d->serial != job.serial ||
 	    d->state != DETAIL_LOADING)
 		return false;   /* still LOADING if wanted: started again */
 	apply(d);
@@ -760,15 +755,15 @@ static void start(int slot, const char *host, const char *token,
 		job.album.track_count = n;
 	}
 	/* Below the decoder, like every worker that can overlap playback. */
-	worker = threadCreate(worker_main, NULL, DETAIL_WORKER_STACK,
-	                      background_priority(), -2, false);
-	if (!worker)
+	worker_start(&task, worker_main, NULL,
+	             DETAIL_WORKER_STACK);
+	if (!worker_running(&task))
 		secure_clear(job.username, sizeof(job.username));
-	if (!worker && job.page) {
+	if (!worker_running(&task) && job.page) {
 		secure_clear(job.token, sizeof(job.token));
 		d->loading_more = false;
 		d->retry_at = osGetTime() + DETAIL_MORE_RETRY_MS;
-	} else if (!worker) {
+	} else if (!worker_running(&task)) {
 		secure_clear(job.token, sizeof(job.token));
 		d->state = DETAIL_FAILED;
 		snprintf(d->error, sizeof(d->error), "%s",
@@ -898,9 +893,9 @@ static void start_check(int i, const char *host, const char *token,
 	snprintf(job.token, sizeof(job.token), "%s", token);
 	snprintf(job.username, sizeof(job.username), "%s",
 	         username ? username : "");
-	worker = threadCreate(worker_main, NULL, DETAIL_WORKER_STACK,
-	                      background_priority(), -2, false);
-	if (!worker) {
+	worker_start(&task, worker_main, NULL,
+	             DETAIL_WORKER_STACK);
+	if (!worker_running(&task)) {
 		secure_clear(job.token, sizeof(job.token));
 		secure_clear(job.username, sizeof(job.username));
 		e->state = SYNC_FAILED;
@@ -1003,9 +998,9 @@ static void start_sweep_check(const char *uri, const char *host,
 	snprintf(job.token, sizeof(job.token), "%s", token);
 	snprintf(job.username, sizeof(job.username), "%s",
 	         username ? username : "");
-	worker = threadCreate(worker_main, NULL, DETAIL_WORKER_STACK,
-	                      background_priority(), -2, false);
-	if (!worker) {
+	worker_start(&task, worker_main, NULL,
+	             DETAIL_WORKER_STACK);
+	if (!worker_running(&task)) {
 		secure_clear(job.token, sizeof(job.token));
 		secure_clear(job.username, sizeof(job.username));
 		downloads_log("%s: sweep check not started", uri);
@@ -1042,7 +1037,7 @@ void details_autosync_taken(void)
 bool details_autosync_finished(int *synced)
 {
 	if (!sweep.armed || !sweep.listed || sweep.ready ||
-	    sweep.next < sweep.count || (worker && job.sweep))
+	    sweep.next < sweep.count || (worker_running(&task) && job.sweep))
 		return false;
 	if (synced)
 		*synced = sweep.synced;
@@ -1141,8 +1136,8 @@ static void open_entity(app_tab tab, detail_kind kind, const char *uri)
 		return;
 	/* Whatever loads now is not what the user is after any more; if it is
 	 * still on a stack it loads again later. */
-	if (worker)
-		job.cancel_requested = true;
+	if (worker_running(&task))
+		worker_abort(&task);
 	detail_doc *d = push(tab);
 	if (!d)
 		return;
@@ -1373,7 +1368,7 @@ bool details_poll(app_tab active, const char *host, const char *token,
 	changed |= follow_syncs();
 	/* Liked Songs' list from its own load is taken without the worker. */
 	int check = plan_checks(active);
-	if (!worker && host && host[0] && token && token[0]) {
+	if (!worker_running(&task) && host && host[0] && token && token[0]) {
 		/* A load the list waits for goes before a check. */
 		int slot = waiting(active);
 		if (slot >= 0) {
@@ -1393,11 +1388,9 @@ bool details_poll(app_tab active, const char *host, const char *token,
 
 void details_stop(void)
 {
-	if (worker) {
-		job.cancel_requested = true;
-		threadJoin(worker, U64_MAX);
-		threadFree(worker);
-		worker = NULL;
+	if (worker_running(&task)) {
+		worker_abort(&task);
+		worker_join(&task);
 	}
 	secure_clear(job.token, sizeof(job.token));
 	secure_clear(job.username, sizeof(job.username));

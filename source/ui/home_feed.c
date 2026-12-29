@@ -1,4 +1,5 @@
 #include "home_feed.h"
+#include "worker.h"
 
 #include "home_feed_logic.h"
 #include "http3ds.h"
@@ -37,12 +38,10 @@ typedef struct {
 	bool is_recent;
 	int  result;                  /* 0 or -1 */
 	char error[192];
-	volatile bool cancel_requested;
-	volatile bool done;
 } home_job;
 
 static home_job job;
-static Thread worker;
+static worker task;
 static home_feed_state state;
 static unsigned generation;
 static sp_playlist_ref items[HOME_MAX_PLAYLISTS];
@@ -81,13 +80,13 @@ static void worker_main(void *arg)
 	job.is_recent = nrecent > 0;
 
 	int root_total = 0;
-	int nroot = job.cancel_requested
+	int nroot = task.stop
 	            ? -1
 	            : sp_rootlist_s(sess, job.token, job.username, job.root,
 	                            HOME_ROOT_MAX, &root_total, job.error,
 	                            sizeof(job.error));
 	if (nroot < 0) {
-		if (nrecent == 0 || job.cancel_requested)
+		if (nrecent == 0 || task.stop)
 			goto close;
 		nroot = 0;                /* the history alone, then */
 	}
@@ -109,7 +108,7 @@ static void worker_main(void *arg)
 	 * live session: the DJ is in the history and in the folder, but the
 	 * rootlist parser already dropped it there, so it lands here as
 	 * missing and its header says what it is. */
-	for (int i = 0; i < job.count && !job.cancel_requested; ) {
+	for (int i = 0; i < job.count && !task.stop; ) {
 		if (!job.missing[i]) {
 			i++;
 			continue;
@@ -140,7 +139,7 @@ static void worker_main(void *arg)
 				break;
 			}
 	}
-	if (nbatch > 0 && !job.cancel_requested) {
+	if (nbatch > 0 && !task.stop) {
 		int got = sp_track_metadata_batch_s(sess, job.token, job.batch_uris,
 		                                    nbatch, job.batch, detail,
 		                                    sizeof(detail));
@@ -157,18 +156,16 @@ static void worker_main(void *arg)
 					break;
 				}
 	}
-	rc = job.cancel_requested ? -1 : 0;
+	rc = task.stop ? -1 : 0;
 close:
 	http_session_close(sess);
 done:
 	job.result = rc;
-	__sync_synchronize();
-	job.done = true;
 }
 
 static void start(const char *host, const char *token, const char *username)
 {
-	if (worker || !host || !host[0] || !token || !token[0] || !username ||
+	if (worker_running(&task) || !host || !host[0] || !token || !token[0] || !username ||
 	    !username[0])
 		return;
 	memset(&job, 0, sizeof(job));
@@ -180,9 +177,9 @@ static void start(const char *host, const char *token, const char *username)
 	state = HOME_FEED_LOADING;
 	generation++;
 	/* Below the decoder, like every worker that can overlap playback. */
-	worker = threadCreate(worker_main, NULL, HOME_WORKER_STACK,
-	                      background_priority(), -2, false);
-	if (!worker) {
+	worker_start(&task, worker_main, NULL,
+	             HOME_WORKER_STACK);
+	if (!worker_running(&task)) {
 		secure_clear(job.token, sizeof(job.token));
 		secure_clear(job.username, sizeof(job.username));
 		snprintf(error, sizeof(error), "%s", tr(STR_ERR_DETAIL_THREAD));
@@ -207,12 +204,10 @@ void home_feed_retry(const char *host, const char *token,
 
 bool home_feed_poll(void)
 {
-	if (!worker || !job.done)
+	if (!worker_finished(&task))
 		return false;
 	__sync_synchronize();
-	threadJoin(worker, U64_MAX);
-	threadFree(worker);
-	worker = NULL;
+	worker_join(&task);
 	secure_clear(job.token, sizeof(job.token));
 	secure_clear(job.username, sizeof(job.username));
 	if (job.result != 0) {
@@ -233,11 +228,9 @@ bool home_feed_poll(void)
 
 void home_feed_stop(void)
 {
-	if (worker) {
-		job.cancel_requested = true;
-		threadJoin(worker, U64_MAX);
-		threadFree(worker);
-		worker = NULL;
+	if (worker_running(&task)) {
+		worker_abort(&task);
+		worker_join(&task);
 	}
 	secure_clear(job.token, sizeof(job.token));
 	secure_clear(job.username, sizeof(job.username));

@@ -90,21 +90,15 @@ static void artwork_worker(void *arg)
 			art_cache_put(artwork->url, reply.body, reply.len);
 		http_reply_free(&reply);
 	}
-	__sync_synchronize();
-	artwork->done = true;
 }
 
 /* Joins a worker that has returned (free then) and drops its result. */
 static void drop_finished_worker(artwork_state *artwork)
 {
-	__sync_synchronize();
-	threadJoin(artwork->thread, U64_MAX);
-	threadFree(artwork->thread);
-	artwork->thread = NULL;
+	worker_join(&artwork->task);
 	free(artwork->worker_texels);
 	artwork->worker_texels = NULL;
 	artwork->worker_width = artwork->worker_height = 0;
-	artwork->done = false;
 }
 
 static void start_fetch(artwork_state *artwork, const char *url)
@@ -112,10 +106,7 @@ static void start_fetch(artwork_state *artwork, const char *url)
 	if (!art_url_allowed(url) || strlen(url) >= sizeof(artwork->url))
 		return;
 	snprintf(artwork->url, sizeof(artwork->url), "%s", url);
-	artwork->done = false;
-	artwork->thread = threadCreate(artwork_worker, artwork, 32 * 1024,
-	                               background_priority(), -2, false);
-	if (!artwork->thread)
+	if (!worker_start(&artwork->task, artwork_worker, artwork, 32 * 1024))
 		artwork->url[0] = '\0';
 }
 
@@ -211,7 +202,7 @@ void artwork_request(artwork_state *artwork, const char *url)
 	    strcmp(artwork->shown_url, url) == 0) {
 		/* Already showing it: only a download for another cover, if
 		 * any, is no longer wanted. */
-		if (artwork->thread && !artwork->done) {
+		if (worker_running(&artwork->task) && !artwork->task.done) {
 			artwork->next_url[0] = '\0';
 			artwork->has_next = true;
 		}
@@ -225,29 +216,29 @@ void artwork_request(artwork_state *artwork, const char *url)
 	if (url[0] && take_kept(artwork, url)) {
 		/* Shown at once. A download still running for another cover
 		 * must not replace it: its result is dropped. */
-		if (artwork->thread && !artwork->done) {
+		if (worker_running(&artwork->task) && !artwork->task.done) {
 			artwork->next_url[0] = '\0';
 			artwork->has_next = true;
-		} else if (artwork->thread) {
+		} else if (worker_running(&artwork->task)) {
 			drop_finished_worker(artwork);
 		}
 		return;
 	}
-	if (artwork->thread && !artwork->done) {
+	if (worker_running(&artwork->task) && !artwork->task.done) {
 		/* Joining would block the main thread, and the input with it,
 		 * for the whole download: the request waits its turn. */
 		snprintf(artwork->next_url, sizeof(artwork->next_url), "%s", url);
 		artwork->has_next = true;
 		return;
 	}
-	if (artwork->thread)
+	if (worker_running(&artwork->task))
 		drop_finished_worker(artwork);
 	start_fetch(artwork, url);
 }
 
 bool artwork_pending(const artwork_state *artwork)
 {
-	return (artwork->thread && !artwork->done) || artwork->has_next;
+	return (worker_running(&artwork->task) && !artwork->task.done) || artwork->has_next;
 }
 
 static void upload(artwork_state *artwork)
@@ -274,7 +265,7 @@ static void upload(artwork_state *artwork)
 
 void artwork_poll(artwork_state *artwork)
 {
-	if (!artwork->thread || !artwork->done)
+	if (!worker_finished(&artwork->task))
 		return;
 	if (artwork->has_next) {
 		/* A newer request was waiting for this download to end. */
@@ -284,10 +275,7 @@ void artwork_poll(artwork_state *artwork)
 		return;
 	}
 
-	__sync_synchronize();
-	threadJoin(artwork->thread, U64_MAX);
-	threadFree(artwork->thread);
-	artwork->thread = NULL;
+	worker_join(&artwork->task);
 	keep_texture(artwork);
 	upload(artwork);
 	if (artwork->has_texture)
@@ -298,7 +286,6 @@ void artwork_poll(artwork_state *artwork)
 	artwork->worker_width = 0;
 	artwork->worker_height = 0;
 	artwork->url[0] = '\0';
-	artwork->done = false;
 	artwork->dirty = true;
 }
 
@@ -352,10 +339,7 @@ void artwork_invalidate(artwork_state *artwork)
 
 void artwork_close(artwork_state *artwork)
 {
-	if (artwork->thread) {
-		threadJoin(artwork->thread, U64_MAX);
-		threadFree(artwork->thread);
-	}
+	worker_join(&artwork->task);
 	free(artwork->worker_texels);
 	if (artwork->has_texture)
 		C3D_TexDelete(&artwork->tex);

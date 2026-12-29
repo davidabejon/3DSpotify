@@ -3,6 +3,7 @@
 #include "art_cache_logic.h"
 #include "artist_logic.h"
 #include "art_url.h"
+#include "audio_queue_logic.h"
 #include "detail_logic.h"
 #include "detail_nav.h"
 #include "downloads_logic.h"
@@ -7348,6 +7349,38 @@ static void test_player_everyday(void)
 
 /* The queue on the card: what is written reads back, and a file that does
  * not add up reads as none. */
+static void test_audio_queue(void)
+{
+	audio_queue q = {0};
+	audio_cmd got;
+	assert(!audio_queue_pop(&q, &got));
+
+	/* In order, and only the latest of a run of seeks or loops. */
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_START, 0 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_SEEK, 100 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_SEEK, 200 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_REWIND, 0 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_SEEK, 300 }));
+	assert(q.count == 4);
+	assert(audio_queue_pop(&q, &got) && got.kind == AUDIO_CMD_START);
+	assert(audio_queue_pop(&q, &got) && got.value == 200);
+	assert(audio_queue_pop(&q, &got) && got.kind == AUDIO_CMD_REWIND);
+	assert(audio_queue_pop(&q, &got) && got.value == 300);
+	assert(!audio_queue_pop(&q, &got));
+
+	/* Full, it takes no more, though the last one may still change. It
+	 * wraps around the ring. */
+	for (int i = 0; i < AUDIO_QUEUE_MAX - 1; i++)
+		assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_REWIND, i }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_LOOP, 0 }));
+	assert(!audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_STOP, 0 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_LOOP, 1 }));
+	for (int i = 0; i < AUDIO_QUEUE_MAX - 1; i++)
+		assert(audio_queue_pop(&q, &got) && got.value == i);
+	assert(audio_queue_pop(&q, &got) && got.kind == AUDIO_CMD_LOOP &&
+	       got.value == 1);
+}
+
 static void test_resume_file(void)
 {
 	assert(resume_needed(1000, 4000000) == 1000 + 200000 + 65536);
@@ -7524,5 +7557,6 @@ int main(void)
 	test_token_renewal();
 	test_player_everyday();
 	test_resume_file();
+	test_audio_queue();
 	return 0;
 }
