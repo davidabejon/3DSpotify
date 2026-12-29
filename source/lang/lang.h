@@ -308,6 +308,11 @@ typedef enum {
 	STR_OFFLINE_NOTICE,
 	STR_OFFLINE_RETRY,
 	STR_OFFLINE_STILL,
+	/* START once: it takes a second press to leave. */
+	STR_EXIT_CONFIRM,
+	/* The downloads index could not be written, or was read incomplete. */
+	STR_DL_INDEX_NOT_SAVED,
+	STR_DL_INDEX_DAMAGED,
 	STR_OFFLINE_LOST,
 	STR_OFFLINE_CONNECTING,
 	STR_ONLINE_AGAIN,
@@ -425,6 +430,8 @@ typedef enum {
 	STR_UPDATE_SUMMARY_CURRENT_FMT,
 	STR_UPDATE_SUMMARY_AVAILABLE_FMT,
 
+	STR_PLAYER_RESUMING,
+	STR_SETTINGS_TAB_LAST,
 	STR_COUNT
 } str_id;
 

@@ -52,6 +52,9 @@ Este repositorio contiene:
 La preparación de audio intercambia OAuth por credenciales reutilizables del AP
 y autentica una nueva conexión antes de pedir la clave, siguiendo el flujo de
 librespot. Estas credenciales AP quedan en memoria: no se guardan ni se registran.
+El token de biblioteca que se obtiene con ellas dura alrededor de una hora: la
+app lo renueva en segundo plano antes de que caduque, o cuando el servidor lo
+rechaza (401), así que una sesión larga no requiere volver a conectar.
 El rechazo muestra el código del servidor, que por sí solo no demuestra que
 falte Premium.
 
@@ -94,7 +97,8 @@ se guarda en la SD, así que los siguientes arranques se conectan solos.
 
 Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 **A** reintenta, **Y** vuelve a emparejar con un código nuevo y **START** sale.
-**SELECT** cambia el idioma en cualquier pantalla.
+**SELECT** cambia el idioma en cualquier pantalla. Con la sesión iniciada,
+**START** pide una segunda pulsación antes de cerrar la app.
 
 ### Pestañas
 
@@ -116,7 +120,7 @@ Si la sesión no puede iniciarse, la pantalla inferior explica el motivo:
 | Botón | Inicio | Búsqueda | Reproducción | Listas (álbum, artista, playlist) |
 |---|---|---|---|---|
 | **A** | Abrir playlist | Reproducir canción / abrir resultado | Pausar / reanudar | Reproducir desde esa canción |
-| **B** | — | Volver | Volver a Búsqueda | Subir un nivel |
+| **B** | — | Volver | Volver a la pestaña anterior | Subir un nivel |
 | **X** | — | Detalle de la canción | Mostrar/ocultar la letra | Detalle de la canción |
 | **Y** | Buscar | Nueva búsqueda | Cola | Aleatorio sí/no |
 | **Botón deslizante** | Moverse | Moverse | Desplazar la letra sin sincronizar | Moverse |
@@ -126,13 +130,26 @@ En **Búsqueda**, también puedes deslizar en horizontal sobre los resultados
 para cambiar de tipo.
 
 En la pestaña **Reproducción**, toca el título, el artista o el álbum para
-abrir su detalle, y arrastra la barra de progreso para saltar cuando la
-canción esté descargada entera. Los botones a los lados de los controles
+abrir su detalle, y arrastra la barra de progreso para saltar cuando la canción
+esté descargada entera. Desde ese momento, **anterior** vuelve a empezar la
+canción pasados sus 3 primeros segundos. Los botones a los lados de los controles
 activan el aleatorio y cambian la repetición (no, cola, canción). Toca
 «3 de 24», o pulsa **Y**, para ver la cola: reproduce cualquier canción de
 ella, o pulsa **X** dos veces para quitarla. Una canción suelta va seguida de una radio
 infinita de canciones parecidas; un álbum o una playlist reproduce su propia
 lista, en orden o aleatoria.
+
+La canción que suena aparece marcada en álbumes, playlists y resultados de
+búsqueda. Puedes saltar mientras una canción carga o si ha fallado; con
+conexión, la que falla se salta sola, hasta tres fallos seguidos. Desenchufar
+los auriculares pausa la música.
+
+El botón de aleatorio junto al de descargar una playlist activa el modo
+aleatorio y reproduce una de sus canciones al azar.
+
+Al cerrar la app se guardan la cola, el punto de la canción, el volumen y la
+pestaña: al volver a abrirla los muestra, y **A** sigue desde ahí, en cuanto la descarga llega a ese punto. En **Ajustes
+→ General → Pestaña al abrir** puedes fijar otra pestaña.
 
 ### Letras
 
@@ -165,7 +182,9 @@ grande tarda un rato.
   cuenta que las descargó.
 
 Sin Wi-Fi, o si no se puede llegar a Spotify, la app arranca sin conexión y
-solo reproduce lo descargado. **Reintentar conexión** (Inicio) o
+solo reproduce lo descargado. Lo mismo ocurre si se cae el Wi-Fi con la app
+abierta: la música descargada sigue sonando y la descarga en curso espera a que
+vuelva la conexión. **Reintentar conexión** (Inicio) o
 **Volver a conectar** (Ajustes) vuelven a conectar sin cortar la música.
 
 ### Ajustes
@@ -173,7 +192,7 @@ solo reproduce lo descargado. **Reintentar conexión** (Inicio) o
 | Categoría | Opciones |
 |---|---|
 | **General** | Idioma, pestaña al abrir, barra de estado, qué hace cerrar la tapa, borrar búsquedas recientes. |
-| **Reproducción** | Estéreo o mono, calidad de streaming (96/160/320 kbps), letras, temporizador. |
+| **Reproducción** | Estéreo o mono, calidad de streaming (96/160/320 kbps; una pista demasiado larga, unos 5 minutos a 320, usa una menor), letras, temporizador. |
 | **Descargas** | Gestor de descargas, sincronizar playlists al iniciar, calidad de descarga. |
 | **Cuenta** | Volver a conectar, emparejar otra cuenta. |
 | **Actualizaciones** | Versión instalada y última, buscar actualizaciones, novedades, comprobar al iniciar. |
@@ -202,6 +221,10 @@ python -m unittest discover -s tests
 
 La prueba C de codificación, cola y cancelación se ejecuta si hay un compilador
 C nativo disponible; en caso contrario, unittest la marca como omitida.
+
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) ejecuta estas pruebas y las
+de TLS (`tests/tls3ds_test.c`) en Linux y compila el `.3dsx`, en cada pull
+request a `main`.
 
 El artefacto queda en
 `source\dist\3ds\3DSpotify\3DSpotify.3dsx`. Cópialo a

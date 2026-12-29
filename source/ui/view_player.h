@@ -1,5 +1,6 @@
 /* The Playing tab (docs/STYLES.md 7.5): the track in the queue, previous,
- * play/pause and next, the progress and volume bars. The cover goes on the
+ * play/pause and next (the skips also while a track loads or after it
+ * failed), the progress and volume bars. The cover goes on the
  * top screen (artwork.h), drawn by the caller.
  *
  * The audio itself lives in main.c and keeps playing on every tab; this

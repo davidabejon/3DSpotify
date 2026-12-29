@@ -1,4 +1,5 @@
 #include "queue_feed.h"
+#include "worker.h"
 
 #include "details.h"
 #include "http3ds.h"
@@ -28,6 +29,7 @@ typedef struct {
 	char token[1024];
 	char username[128];
 	sp_playlist_info playlist;
+	sp_album album;
 	char radio_uris[QUEUE_RADIO_BATCH][SP_URI_MAX];
 	const char *uris[QUEUE_FEED_MAX];
 	sp_track tracks[QUEUE_FEED_MAX];
@@ -35,14 +37,13 @@ typedef struct {
 	int  items, total;
 	int  result;                  /* 0 or -1 */
 	char error[192];
-	volatile bool cancel_requested;
-	volatile bool done;
 } feed_job;
 
 static feed_job job;
-static Thread worker;
-/* Liked Songs, as the first page of a tag read them: the next pages name
- * theirs from here. Worker only, one load at a time. */
+static worker task;
+/* Liked Songs or an album, whose whole list comes at once, as the first page
+ * of a tag read it: the next pages name theirs from here. Worker only, one
+ * load at a time. */
 static char liked_uris[DETAIL_PLAYLIST_MAX][SP_URI_MAX];
 static int liked_count, liked_total;
 static unsigned liked_tag;
@@ -63,7 +64,7 @@ static int load_radio(void)
 	int got = sp_radio(job.host, job.token, job.uri, QUEUE_RADIO_BATCH,
 	                   job.tracks, QUEUE_RADIO_BATCH, job.error,
 	                   sizeof(job.error));
-	if (got <= 0 || job.cancel_requested)
+	if (got <= 0 || task.stop)
 		return got < 0 ? -1 : 0;
 	/* The batch writes over job.tracks: the URIs it asks for are copied
 	 * out first. */
@@ -75,7 +76,27 @@ static int load_radio(void)
 	                               job.tracks, job.error, sizeof(job.error));
 }
 
-/* One page of a playlist, or of Liked Songs, named on the same link. */
+/* The whole list of Liked Songs or of an album into liked_uris; how many, or
+ * -1. */
+static int load_whole(http_session *sess)
+{
+	if (strcmp(job.uri, SP_LIKED_URI) == 0)
+		return sp_liked_s(sess, job.token, job.username, liked_uris,
+		                  DETAIL_PLAYLIST_MAX, &liked_total, job.error,
+		                  sizeof(job.error));
+	if (sp_album_metadata(sess, job.token, job.uri, &job.album, job.error,
+	                      sizeof(job.error)) != 0)
+		return -1;
+	int n = job.album.track_count < DETAIL_PLAYLIST_MAX
+	        ? job.album.track_count : DETAIL_PLAYLIST_MAX;
+	memcpy(liked_uris, job.album.track_uris,
+	       (size_t)n * sizeof(liked_uris[0]));
+	liked_total = n;
+	return n;
+}
+
+/* One page of a playlist, of an album or of Liked Songs, named on the same
+ * link. */
 static int load_page(void)
 {
 	http_session *sess = http_session_open(job.host);
@@ -84,11 +105,10 @@ static int load_page(void)
 		return -1;
 	}
 	int n = -1;
-	if (strcmp(job.uri, SP_LIKED_URI) == 0) {
+	if (strcmp(job.uri, SP_LIKED_URI) == 0 ||
+	    strncmp(job.uri, "spotify:album:", 14) == 0) {
 		if (!liked_valid || liked_tag != job.tag) {
-			int got = sp_liked_s(sess, job.token, job.username, liked_uris,
-			                     DETAIL_PLAYLIST_MAX, &liked_total,
-			                     job.error, sizeof(job.error));
+			int got = load_whole(sess);
 			liked_valid = got >= 0;
 			liked_count = got < 0 ? 0 : got;
 			liked_tag = job.tag;
@@ -112,7 +132,7 @@ static int load_page(void)
 		job.items = job.playlist.items;
 		job.total = job.playlist.total_tracks;
 	}
-	if (n > 0 && !job.cancel_requested)
+	if (n > 0 && !task.stop)
 		n = sp_track_metadata_batch_s(sess, job.token, job.uris, n,
 		                              job.tracks, job.error,
 		                              sizeof(job.error));
@@ -126,8 +146,6 @@ static void worker_main(void *arg)
 	int n = job.kind == FEED_RADIO ? load_radio() : load_page();
 	job.count = n < 0 ? 0 : n;
 	job.result = n < 0 ? -1 : 0;
-	__sync_synchronize();
-	job.done = true;
 }
 
 /* ------------------------------------------------------------ main side */
@@ -135,23 +153,21 @@ static void worker_main(void *arg)
 static void reap(void)
 {
 	__sync_synchronize();
-	threadJoin(worker, U64_MAX);
-	threadFree(worker);
-	worker = NULL;
+	worker_join(&task);
 	secure_clear(job.token, sizeof(job.token));
 	secure_clear(job.username, sizeof(job.username));
 }
 
 bool queue_feed_idle(void)
 {
-	return !worker;
+	return !worker_running(&task);
 }
 
 static bool start(feed_kind kind, const char *host, const char *token,
                   const char *username, const char *uri, int from,
                   unsigned tag)
 {
-	if (worker || !host || !host[0] || !token || !token[0] || !uri ||
+	if (worker_running(&task) || !host || !host[0] || !token || !token[0] || !uri ||
 	    !uri[0])
 		return false;
 	/* Not memset: the job is ~60 KB, and the worker fills what it uses. */
@@ -161,17 +177,15 @@ static bool start(feed_kind kind, const char *host, const char *token,
 	job.count = job.items = job.total = 0;
 	job.result = -1;
 	job.error[0] = '\0';
-	job.cancel_requested = false;
-	job.done = false;
 	snprintf(job.uri, sizeof(job.uri), "%s", uri);
 	snprintf(job.host, sizeof(job.host), "%s", host);
 	snprintf(job.token, sizeof(job.token), "%s", token);
 	snprintf(job.username, sizeof(job.username), "%s",
 	         username ? username : "");
 	/* Below the decoder, like every worker that can overlap playback. */
-	worker = threadCreate(worker_main, NULL, QUEUE_FEED_STACK,
-	                      background_priority(), -2, false);
-	if (!worker) {
+	worker_start(&task, worker_main, NULL,
+	             QUEUE_FEED_STACK);
+	if (!worker_running(&task)) {
 		secure_clear(job.token, sizeof(job.token));
 		secure_clear(job.username, sizeof(job.username));
 		return false;
@@ -194,16 +208,16 @@ bool queue_feed_radio(const char *host, const char *token,
 
 void queue_feed_cancel(void)
 {
-	if (worker)
-		job.cancel_requested = true;
+	if (worker_running(&task))
+		worker_abort(&task);
 }
 
 bool queue_feed_poll(queue_feed_result *out)
 {
-	if (!worker || !job.done)
+	if (!worker_finished(&task))
 		return false;
 	reap();
-	if (job.cancel_requested)
+	if (task.stop)
 		return false;
 	out->tag = job.tag;
 	out->count = job.result == 0 ? job.count : -1;
@@ -215,8 +229,8 @@ bool queue_feed_poll(queue_feed_result *out)
 
 void queue_feed_stop(void)
 {
-	if (worker) {
-		job.cancel_requested = true;
+	if (worker_running(&task)) {
+		worker_abort(&task);
 		reap();
 	}
 	secure_clear(job.token, sizeof(job.token));

@@ -89,71 +89,90 @@ static inline detail_button detail_focus_move(detail_button focus, int delta,
  * once it is on the card -- sync on the left, 200 px, and delete on the
  * right, SP_2 apart:
  *   left    8..208
- *   right 216..312 */
+ *   right 216..312
+ * A playlist also has a small square one at the right end, to play it from
+ * a random song, and the others make room for it:
+ *   one     8..272,            random 280..312
+ *   two     8..168, 176..272,  random 280..312 */
 typedef enum {
 	HEADER_NONE = -1,     /* the list has the focus */
 	HEADER_LEFT,          /* the only button, or the left of two */
 	HEADER_RIGHT,
+	HEADER_RANDOM,        /* a playlist's: play a random song */
 	HEADER_SLOTS
 } detail_header_slot;
 
 #define DETAIL_HEADER_LEFT_W 200
+#define DETAIL_HEADER_RANDOM_W TOUCH_MIN
 
-static inline ui_rect detail_header_rect(int slot, bool two, int scroll)
+static inline ui_rect detail_header_rect(int slot, bool two, bool random,
+                                         int scroll)
 {
 	ui_rect r = list_lead_button_rect(scroll);
+	int left = DETAIL_HEADER_LEFT_W;
+	if (slot == HEADER_RANDOM) {
+		r.x += r.w - DETAIL_HEADER_RANDOM_W;
+		r.w = DETAIL_HEADER_RANDOM_W;
+		return r;
+	}
+	if (random) {
+		r.w -= DETAIL_HEADER_RANDOM_W + SP_2;
+		/* Delete keeps its width; sync gives up the room. */
+		left -= DETAIL_HEADER_RANDOM_W + SP_2;
+	}
 	if (!two)
 		return r;
 	if (slot == HEADER_LEFT) {
-		r.w = DETAIL_HEADER_LEFT_W;
+		r.w = left;
 	} else {
-		r.x += DETAIL_HEADER_LEFT_W + SP_2;
-		r.w -= DETAIL_HEADER_LEFT_W + SP_2;
+		r.x += left + SP_2;
+		r.w -= left + SP_2;
 	}
 	return r;
 }
 
-/* The enabled button under (x, y), or HEADER_NONE. With one button only
- * `enabled[HEADER_LEFT]` counts. Scrolled under the tab bar, a button
- * answers only on the part still between the bars. */
+/* The enabled button under (x, y), or HEADER_NONE. With one download
+ * button only, `enabled[HEADER_RIGHT]` does not count. Scrolled under the
+ * tab bar, a button answers only on the part still between the bars. */
 static inline detail_header_slot detail_header_hit(int x, int y, bool two,
-                                                   int scroll,
+                                                   bool random, int scroll,
                                                    const bool enabled[HEADER_SLOTS])
 {
 	if (y < TAB_H || y >= SCREEN_H - BAR_H)
 		return HEADER_NONE;
-	for (int i = 0; i < (two ? HEADER_SLOTS : 1); i++)
-		if (enabled[i] &&
-		    ui_rect_contains(detail_header_rect(i, two, scroll), x, y))
+	for (int i = 0; i < HEADER_SLOTS; i++) {
+		if ((i == HEADER_RIGHT && !two) || (i == HEADER_RANDOM && !random) ||
+		    !enabled[i])
+			continue;
+		if (ui_rect_contains(detail_header_rect(i, two, random, scroll), x, y))
 			return (detail_header_slot)i;
+	}
 	return HEADER_NONE;
 }
 
 /* The D-pad between the list and the buttons over it: up from the first
- * row reaches the left button, or the right one when the left is disabled;
- * left and right move between the two; down goes back to the list, where
- * the focus was. `dx` and `dy` are -1, 0 or +1; `selected` is the focused
- * row. A disabled button (6.1) is never focused: with both at 0, a button
- * that has become disabled hands the focus to the other, or to the list.
- * Returns where the focus is after the move. */
+ * row reaches the first enabled one from the left; left and right move to
+ * the next enabled one; down goes back to the list, where the focus was.
+ * `dx` and `dy` are -1, 0 or +1; `selected` is the focused row. */
 static inline detail_header_slot detail_header_focus(detail_header_slot on,
                                                      int selected, int dx,
                                                      int dy,
                                                      const bool enabled[HEADER_SLOTS])
 {
-	if (on == HEADER_NONE) {
-		if (dy >= 0 || selected > 0)
-			return HEADER_NONE;
-		return enabled[HEADER_LEFT] ? HEADER_LEFT
-		     : enabled[HEADER_RIGHT] ? HEADER_RIGHT : HEADER_NONE;
-	}
+	detail_header_slot first = HEADER_NONE;
+	for (int i = HEADER_SLOTS - 1; i >= 0; i--)
+		if (enabled[i])
+			first = (detail_header_slot)i;
+	if (on == HEADER_NONE)
+		return selected == 0 && dy < 0 ? first : HEADER_NONE;
 	if (dy > 0)
 		return HEADER_NONE;
-	detail_header_slot other = on == HEADER_LEFT ? HEADER_RIGHT : HEADER_LEFT;
 	if (!enabled[on])
-		return enabled[other] ? other : HEADER_NONE;
-	if ((on == HEADER_LEFT && dx > 0) || (on == HEADER_RIGHT && dx < 0))
-		return enabled[other] ? other : on;
+		return first;
+	if (dx)
+		for (int i = (int)on + dx; i >= 0 && i < HEADER_SLOTS; i += dx)
+			if (enabled[i])
+				return (detail_header_slot)i;
 	return on;
 }
 

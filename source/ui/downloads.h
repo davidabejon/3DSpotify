@@ -38,14 +38,23 @@ void downloads_exit(void);
 /* With a session: what the worker needs to reach Spotify. Copied. */
 void downloads_start(const char *host, const char *token,
                      const char *username, downloads_ap_fn open_ap);
-/* Leaving the tabs (with the TLS abort on, before thumbs_wait): stops the
- * worker, waits for it and forgets the session. The queue stays. */
+/* The session's token was renewed: what starts from here on carries it. */
+void downloads_set_token(const char *token);
+/* The connection went: stops the worker and forgets the session without
+ * waiting. The request in flight ends by itself and downloads_poll reaps
+ * it; nothing else starts until then. The queue stays. */
 void downloads_stop(void);
+/* Leaving the tabs (with the TLS abort on, before thumbs_wait): the same,
+ * and waits for the worker. */
+void downloads_stop_wait(void);
 
 /* Once per frame, after the player: reaps a finished job, starts the next
  * one when it may. `player_busy` is dl_player_busy's. True when the index
  * changed. */
 bool downloads_poll(bool player_busy);
+/* Something the user must hear about the index (it could not be saved, or
+ * it was damaged), once; STR_COUNT when there is nothing. */
+str_id downloads_take_notice(void);
 /* A track is being downloaded: the player waits for it before preparing. */
 bool downloads_busy(void);
 /* The player asked for an audio key (`rc` 0, AP_KEY_REFUSED or -1 when it

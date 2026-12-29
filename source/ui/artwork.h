@@ -19,6 +19,8 @@
 
 #include "layout.h"
 
+#include "worker.h"
+
 #include <3ds/thread.h>
 
 /* 256 is enough: the cover is shown at about 212 px. */
@@ -28,8 +30,7 @@
 #define ARTWORK_KEEP 4
 
 typedef struct {
-	Thread thread;
-	volatile bool done;
+	worker task;          /* the fetch in flight */
 	char url[128];
 	/* Worker output: ARTWORK_TEX_SIZE^2 GPU_RGBA8 pixels, the image in the
 	 * top-left worker_width x worker_height corner. */

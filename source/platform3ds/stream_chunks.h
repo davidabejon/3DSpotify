@@ -20,6 +20,17 @@
 #define STREAM_CHUNK (16 * 1024)
 
 /* How many chunks a file of `len` bytes has. */
+/* Whether `duration_ms` of audio at `kbps` fits in `cap` bytes. The rate is
+ * nominal (Vorbis varies around it), so 3% is left over. An unknown
+ * duration fits: the reply headers still have the last word. */
+static inline bool stream_fits(int kbps, int duration_ms, size_t cap)
+{
+	if (duration_ms <= 0)
+		return true;
+	uint64_t bytes = (uint64_t)duration_ms * (uint64_t)kbps / 8;
+	return bytes + bytes * 3 / 100 <= cap;
+}
+
 static inline size_t stream_chunk_count(size_t len)
 {
 	return (len + STREAM_CHUNK - 1) / STREAM_CHUNK;

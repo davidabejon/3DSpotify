@@ -3,6 +3,7 @@
 #include "art_cache_logic.h"
 #include "artist_logic.h"
 #include "art_url.h"
+#include "audio_queue_logic.h"
 #include "detail_logic.h"
 #include "detail_nav.h"
 #include "downloads_logic.h"
@@ -28,6 +29,7 @@
 #include "queue_logic.h"
 #include "recent_logic.h"
 #include "results_logic.h"
+#include "resume_logic.h"
 #include "power_logic.h"
 #include "press_logic.h"
 #include "search_path.h"
@@ -37,6 +39,7 @@
 #include "status_logic.h"
 #include "stream_chunks.h"
 #include "sync_logic.h"
+#include "token_logic.h"
 #include "autosync_logic.h"
 #include "cfg_logic.h"
 #include "spotify_id.h"
@@ -338,7 +341,7 @@ static void test_meta_parse_album(void)
 	pb_init(&group, group_s, sizeof(group_s));
 	add_image(&group, 1, 0x01, 0);   /* only DEFAULT: both sizes use it */
 
-	/* Two discs, 20 + 10 tracks: more than SP_ALBUM_MAX_TRACKS. */
+	/* Two discs, 20 + 10 tracks: all of them are kept. */
 	int seed = 100;
 	for (int d = 0; d < 2; d++) {
 		pb_init(&disc[d], disc_s[d], sizeof(disc_s[d]));
@@ -370,11 +373,11 @@ static void test_meta_parse_album(void)
 	assert(a.year == 2004 && a.type == SP_ALBUM_EP);
 	assert(a.art_small[0] && strcmp(a.art_small, a.art_large) == 0);
 	assert(a.total_tracks == 30);
-	assert(a.track_count == SP_ALBUM_MAX_TRACKS);
+	assert(a.track_count == 30);
 	/* Disc order, numbered straight through: the 21st is disc 2's first. */
 	expect_uri(a.track_uris[0], SP_KIND_TRACK, 100);
 	expect_uri(a.track_uris[20], SP_KIND_TRACK, 120);
-	expect_uri(a.track_uris[23], SP_KIND_TRACK, 123);
+	expect_uri(a.track_uris[29], SP_KIND_TRACK, 129);
 
 	/* No gid: refused, and nothing left over from the last parse. */
 	pb_init(&album, album_s, sizeof(album_s));
@@ -1547,29 +1550,43 @@ static void test_detail_buttons(void)
 
 	/* One button at full width, or two: 8..208 and 216..312, e2 apart. */
 	ui_rect whole = list_lead_button_rect(0);
-	ui_rect one = detail_header_rect(HEADER_LEFT, false, 0);
+	ui_rect one = detail_header_rect(HEADER_LEFT, false, false, 0);
 	assert(one.x == whole.x && one.w == whole.w && one.y == whole.y);
-	ui_rect l = detail_header_rect(HEADER_LEFT, true, 0);
-	ui_rect r = detail_header_rect(HEADER_RIGHT, true, 0);
+	ui_rect l = detail_header_rect(HEADER_LEFT, true, false, 0);
+	ui_rect r = detail_header_rect(HEADER_RIGHT, true, false, 0);
 	assert(l.x == 8 && l.x + l.w == 208 && r.x == 216 && r.x + r.w == 312);
 	assert(l.y == whole.y && r.y == whole.y && l.h == TOUCH_MIN &&
 	       r.h == TOUCH_MIN);
-	assert(detail_header_hit(l.x + 1, l.y + 1, true, 0, both) == HEADER_LEFT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, both) ==
+	assert(detail_header_hit(l.x + 1, l.y + 1, true, false, 0, both) == HEADER_LEFT);
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, false, 0, both) ==
 	       HEADER_RIGHT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, true, 0, left) == HEADER_NONE);
-	assert(detail_header_hit(210, l.y + 1, true, 0, both) == HEADER_NONE);
-	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, left) ==
+	assert(detail_header_hit(r.x + 1, r.y + 1, true, false, 0, left) == HEADER_NONE);
+	assert(detail_header_hit(210, l.y + 1, true, false, 0, both) == HEADER_NONE);
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, false, 0, left) ==
 	       HEADER_LEFT);
-	assert(detail_header_hit(r.x + 1, r.y + 1, false, 0, right) ==
+	assert(detail_header_hit(r.x + 1, r.y + 1, false, false, 0, right) ==
 	       HEADER_NONE);
 	/* They scroll with the rows: 20 px down the list, 20..52, and only
 	 * the part below the tab bar answers; a row further, out of reach. */
-	ui_rect moved = detail_header_rect(HEADER_LEFT, true, 20);
+	ui_rect moved = detail_header_rect(HEADER_LEFT, true, false, 20);
 	assert(moved.y == l.y - 20);
-	assert(detail_header_hit(10, TAB_H + 1, true, 20, both) == HEADER_LEFT);
-	assert(detail_header_hit(10, TAB_H - 1, true, 20, both) == HEADER_NONE);
-	assert(detail_header_hit(10, 10, true, LIST_PITCH, both) == HEADER_NONE);
+	assert(detail_header_hit(10, TAB_H + 1, true, false, 20, both) == HEADER_LEFT);
+	assert(detail_header_hit(10, TAB_H - 1, true, false, 20, both) == HEADER_NONE);
+	assert(detail_header_hit(10, 10, true, false, LIST_PITCH, both) == HEADER_NONE);
+
+	/* A playlist's random button ends the row; delete keeps its width. */
+	const bool three[HEADER_SLOTS] = { true, true, true };
+	ui_rect rnd = detail_header_rect(HEADER_RANDOM, true, true, 0);
+	l = detail_header_rect(HEADER_LEFT, true, true, 0);
+	r = detail_header_rect(HEADER_RIGHT, true, true, 0);
+	assert(rnd.x == 280 && rnd.x + rnd.w == 312 && r.w == 96);
+	assert(l.x == 8 && l.x + l.w == 168 && r.x == 176 && r.x + r.w == 272);
+	one = detail_header_rect(HEADER_LEFT, false, true, 0);
+	assert(one.x == 8 && one.x + one.w == 272);
+	assert(detail_header_hit(rnd.x + 1, rnd.y + 1, false, true, 0, three) ==
+	       HEADER_RANDOM);
+	assert(detail_header_focus(HEADER_RIGHT, 0, 1, 0, three) == HEADER_RANDOM);
+	assert(detail_header_focus(HEADER_RANDOM, 0, -1, 0, three) == HEADER_RIGHT);
 }
 
 /* The list led by an album's or playlist's download buttons: they take
@@ -3629,7 +3646,8 @@ static void test_settings_model(void)
 			       (e[i].kind == SETTINGS_KIND_ACTION &&
 			        e[i].confirm > 0 && e[i].confirm < STR_COUNT));
 			settings_page where = SETTINGS_PAGE_COUNT;
-			assert(settings_find(e[i].id, &where) == &e[i] && where == p);
+			assert(settings_find(e[i].id, &where) == &e[i] &&
+			       where == (settings_page)p);
 			assert(settings_index_of((settings_page)p, e[i].id) == i);
 		}
 	}
@@ -4565,14 +4583,15 @@ static void test_top_mode(void)
 {
 	static const player_phase phases[] = {
 		PLAYER_PHASE_IDLE, PLAYER_PHASE_LOADING, PLAYER_PHASE_PLAYING,
-		PLAYER_PHASE_FINISHED, PLAYER_PHASE_FAILED
+		PLAYER_PHASE_FINISHED, PLAYER_PHASE_FAILED, PLAYER_PHASE_RESTORED
 	};
 	for (int tab = 0; tab < TAB_COUNT; tab++)
 		for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++) {
 			player_phase phase = phases[i];
 			bool music = phase == PLAYER_PHASE_LOADING ||
 			             phase == PLAYER_PHASE_PLAYING ||
-			             phase == PLAYER_PHASE_FINISHED;
+			             phase == PLAYER_PHASE_FINISHED ||
+			             phase == PLAYER_PHASE_RESTORED;
 			assert(top_music_on(phase) == music);
 			/* A detail on the tab takes the top screen, music or not. */
 			assert(top_mode_for((app_tab)tab, phase, true) == TOP_DETAIL);
@@ -7121,6 +7140,53 @@ static void test_cfg_entry_ok(void)
 	assert(!cfg_entry_ok(NULL, "v"));
 }
 
+static void write_text(const char *path, const char *text)
+{
+	FILE *f = fopen(path, "w");
+	assert(f);
+	fputs(text, f);
+	fclose(f);
+}
+
+static void test_cfg_recover(void)
+{
+	const char *path = "cfg_test.cfg", *tmp = "cfg_test.cfg.new";
+	char line[64];
+	remove(path);
+	remove(tmp);
+
+	/* Cut short: the old file stays. */
+	write_text(path, "refresh_token=old\n" CFG_END_LINE "\n");
+	write_text(tmp, "refresh_token=ne");
+	assert(!cfg_file_complete(tmp));
+	cfg_recover(path, tmp);
+	assert(cfg_file_complete(path));
+
+	/* Whole, with or without the old file: it takes its place. */
+	for (int with_old = 1; with_old >= 0; with_old--) {
+		if (!with_old)
+			remove(path);
+		write_text(tmp, "refresh_token=new\n" CFG_END_LINE "\n");
+		cfg_recover(path, tmp);
+		assert(!cfg_file_complete(tmp));
+		FILE *f = fopen(path, "r");
+		assert(f && fgets(line, sizeof(line), f));
+		fclose(f);
+		assert(strcmp(line, "refresh_token=new\n") == 0);
+	}
+	remove(path);
+}
+
+static void test_stream_fits(void)
+{
+	const size_t cap = 12 * 1024 * 1024;
+	assert(stream_fits(320, 0, cap));
+	assert(stream_fits(320, 4 * 60 * 1000, cap));
+	assert(!stream_fits(320, 6 * 60 * 1000, cap));
+	assert(stream_fits(160, 10 * 60 * 1000, cap));
+	assert(!stream_fits(160, 11 * 60 * 1000, cap));
+}
+
 static void test_results_swipe(void)
 {
 	results_swipe s;
@@ -7236,11 +7302,133 @@ static void test_list_fling(void)
 	assert(list_fling_step(&f) == -20);
 }
 
+static void test_token_renewal(void)
+{
+	time_t expires = 10000;
+	time_t margin = expires - TOKEN_RENEW_MARGIN_S;
+	assert(!token_renew_due(margin - 1, expires, false, 1000, 0));
+	assert(token_renew_due(margin, expires, false, 1000, 0));
+	assert(token_renew_due(expires + 3600, expires, false, 1000, 0));
+	/* A 401 does not wait for the expiry. */
+	assert(token_renew_due(0, expires, true, 1000, 0));
+	/* Nor does anything ask again before the retry time. */
+	assert(!token_renew_due(expires, expires, true, 999, 1000));
+	assert(token_renew_due(expires, expires, false, 1000, 1000));
+
+	assert(token_tag(NULL) == 0 && token_tag("") == 0);
+	assert(token_tag("abc") != 0);
+	assert(token_tag("abc") == token_tag("abc"));
+	assert(token_tag("abc") != token_tag("abd"));
+}
+
+/* "Previous", failed tracks and their skips. */
+static void test_player_everyday(void)
+{
+	assert(!player_prev_restarts(true, PLAYER_RESTART_AFTER_MS));
+	assert(player_prev_restarts(true, PLAYER_RESTART_AFTER_MS + 1));
+	/* Only once it can be seeked. */
+	assert(!player_prev_restarts(false, 60000));
+
+	assert(player_failure_skips(true, 1));
+	assert(player_failure_skips(true, 2));
+	assert(!player_failure_skips(true, 3));
+	assert(!player_failure_skips(false, 1));
+
+	for (int c = PLAYER_CONTROL_PREV; c <= PLAYER_CONTROL_NEXT;
+	     c += PLAYER_CONTROL_NEXT - PLAYER_CONTROL_PREV) {
+		ui_rect skip = player_failed_skip_rect(c);
+		ui_rect notice = player_notice_rect();
+		assert(skip.y >= notice.y + notice.h + SP_1);
+		assert(skip.y + skip.h <= player_hints_rect().y);
+	}
+
+	assert(player_links_enabled(PLAYER_PHASE_RESTORED));
+	assert(top_music_on(PLAYER_PHASE_RESTORED));
+	assert(!power_keep_awake(PLAYER_PHASE_RESTORED, false, true, true));
+}
+
+/* The queue on the card: what is written reads back, and a file that does
+ * not add up reads as none. */
+static void test_audio_queue(void)
+{
+	audio_queue q = {0};
+	audio_cmd got;
+	assert(!audio_queue_pop(&q, &got));
+
+	/* In order, and only the latest of a run of seeks or loops. */
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_START, 0 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_SEEK, 100 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_SEEK, 200 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_REWIND, 0 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_SEEK, 300 }));
+	assert(q.count == 4);
+	assert(audio_queue_pop(&q, &got) && got.kind == AUDIO_CMD_START);
+	assert(audio_queue_pop(&q, &got) && got.value == 200);
+	assert(audio_queue_pop(&q, &got) && got.kind == AUDIO_CMD_REWIND);
+	assert(audio_queue_pop(&q, &got) && got.value == 300);
+	assert(!audio_queue_pop(&q, &got));
+
+	/* Full, it takes no more, though the last one may still change. It
+	 * wraps around the ring. */
+	for (int i = 0; i < AUDIO_QUEUE_MAX - 1; i++)
+		assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_REWIND, i }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_LOOP, 0 }));
+	assert(!audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_STOP, 0 }));
+	assert(audio_queue_push(&q, (audio_cmd){ AUDIO_CMD_LOOP, 1 }));
+	for (int i = 0; i < AUDIO_QUEUE_MAX - 1; i++)
+		assert(audio_queue_pop(&q, &got) && got.value == i);
+	assert(audio_queue_pop(&q, &got) && got.kind == AUDIO_CMD_LOOP &&
+	       got.value == 1);
+}
+
+static void test_resume_file(void)
+{
+	assert(resume_needed(1000, 4000000) == 1000 + 200000 + 65536);
+	assert(resume_needed(3900000, 4000000) == 4000000);
+	assert(resume_needed(5000000, 4000000) == 4000000);
+
+	static sp_track tracks[3], read[3];
+	int order[3] = { 2, 0, 1 }, back[3];
+	resume_header h = { .count = 3, .pos = 1, .position_ms = 4321 }, got;
+	snprintf(h.username, sizeof(h.username), "someone");
+	for (int i = 0; i < 3; i++)
+		snprintf(tracks[i].uri, sizeof(tracks[i].uri), "spotify:track:%d", i);
+
+	FILE *f = tmpfile();
+	assert(f && resume_write(f, &h, order, tracks));
+	rewind(f);
+	assert(resume_read(f, &got, back, read, 3));
+	assert(got.count == 3 && got.pos == 1 && got.position_ms == 4321);
+	assert(strcmp(got.username, "someone") == 0);
+	assert(memcmp(order, back, sizeof(order)) == 0);
+	assert(strcmp(read[2].uri, "spotify:track:2") == 0);
+
+	/* Longer than the room there is. */
+	rewind(f);
+	assert(!resume_read(f, &got, back, read, 2));
+	fclose(f);
+
+	/* An order that names a track twice, and a file cut short. */
+	int twice[3] = { 0, 0, 1 };
+	f = tmpfile();
+	assert(f && resume_write(f, &h, twice, tracks));
+	rewind(f);
+	assert(!resume_read(f, &got, back, read, 3));
+	fclose(f);
+	f = tmpfile();
+	assert(f && fwrite(&h, sizeof(h), 1, f) == 1);
+	rewind(f);
+	assert(!resume_read(f, &got, back, read, 3));
+	fclose(f);
+}
+
 int main(void)
 {
 	test_list_fling();
 	test_results_swipe();
 	test_cfg_entry_ok();
+	test_cfg_recover();
+	test_stream_fits();
 	test_proto_length_bounds();
 	test_http_grow_size();
 	test_http_dechunk();
@@ -7366,5 +7554,9 @@ int main(void)
 	test_lyrics_layout();
 	test_lyrics_logic();
 	test_lyrics_cover();
+	test_token_renewal();
+	test_player_everyday();
+	test_resume_file();
+	test_audio_queue();
 	return 0;
 }

@@ -51,7 +51,9 @@ This repository contains:
 Audio preparation exchanges OAuth for reusable AP credentials, then
 authenticates a new AP connection before requesting the audio key, following
 librespot's login flow. These AP credentials stay in memory and are never logged
-or saved. A key refusal displays the server code; it does not by itself prove
+or saved. The library token they are traded for lasts about an hour: the app
+renews it in the background before it expires, or after the server refuses it
+(401), so a long session needs no reconnecting. A key refusal displays the server code; it does not by itself prove
 that the account lacks Premium.
 
 ## Installation
@@ -93,7 +95,8 @@ card, so later launches connect on their own.
 
 If the session can't start, the bottom screen explains why: **A** retries,
 **Y** pairs again with a new code and **START** exits. **SELECT** switches the
-language on any screen.
+language on any screen. Once signed in, **START** asks for a second press
+before it closes the app.
 
 ### Tabs
 
@@ -115,7 +118,7 @@ language on any screen.
 | Button | Home | Search | Playing | Lists (album, artist, playlist) |
 |---|---|---|---|---|
 | **A** | Open playlist | Play song / open result | Pause / resume | Play from that song |
-| **B** | — | Back | Back to Search | Back one level |
+| **B** | — | Back | Back to the tab you came from | Back one level |
 | **X** | — | Song detail | Show/hide lyrics | Song detail |
 | **Y** | Search | New search | Queue | Shuffle on/off |
 | **Circle Pad** | Move | Move | Scroll plain lyrics | Move |
@@ -124,12 +127,23 @@ language on any screen.
 On **Search**, you can also swipe sideways on the results to change the type.
 
 On the **Playing** tab, tap the title, artist or album to open its detail, and
-drag the progress bar to seek once the track is fully loaded. The buttons at
+drag the progress bar to seek once the track is fully loaded. From then on,
+**previous** starts the song over after its first 3 seconds. The buttons at
 either side of the controls switch shuffle and cycle repeat (off, queue, song).
 Tap "3 of 24", or press **Y**, to see the queue: play any song in it, or press
 **X** twice to remove one. A single song is
 followed by an endless radio of similar songs; an album or playlist plays its
 own list, in order or shuffled.
+
+The shuffle button beside a playlist's download one turns shuffle on and plays
+one of its songs at random. The song playing is marked in albums, playlists and search results. You can
+skip while a song loads or after it fails; online, a failed one is skipped on
+its own, stopping after three failures in a row. Unplugging the headphones
+pauses the music.
+
+Closing the app keeps the queue, the position in the song, the volume and the
+tab: the next start shows them, and **A** carries on from there, once the download gets to that point. **Settings →
+General → Tab on start** can open a fixed tab instead.
 
 ### Lyrics
 
@@ -159,7 +173,9 @@ can request, so a large playlist takes a while.
   downloaded them.
 
 Without Wi-Fi, or when Spotify can't be reached, the app starts offline and
-plays only what is downloaded. **Retry connection** (Home) or **Reconnect**
+plays only what is downloaded. It does the same if the Wi-Fi drops while it is
+open: downloaded music keeps playing, and a download in progress waits for the
+connection. **Retry connection** (Home) or **Reconnect**
 (Settings) brings it back online without stopping the music.
 
 ### Settings
@@ -167,7 +183,7 @@ plays only what is downloaded. **Retry connection** (Home) or **Reconnect**
 | Category | Options |
 |---|---|
 | **General** | Language, tab on start, status bar, what closing the lid does, clear recent searches. |
-| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps), lyrics, sleep timer. |
+| **Playback** | Stereo or mono, streaming quality (96/160/320 kbps; a track too long to fit, about 5 minutes at 320, uses a lower one), lyrics, sleep timer. |
 | **Downloads** | Download manager, sync playlists on start, download quality. |
 | **Account** | Reconnect, pair another account. |
 | **Updates** | Installed and latest version, check for updates, release notes, check on start. |
@@ -195,6 +211,10 @@ python -m unittest discover -s tests
 
 The C tests for search encoding, queue boundaries, and cancellation run when a
 host C compiler is available; otherwise unittest reports them as skipped.
+
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs these tests and the TLS
+tests (`tests/tls3ds_test.c`) on Linux and builds the `.3dsx`, on every pull
+request to `main`.
 
 The artifact is written to
 `source\dist\3ds\3DSpotify\3DSpotify.3dsx`. Copy it to

@@ -1,4 +1,5 @@
 #include "lyrics_feed.h"
+#include "worker.h"
 
 #include "worker_priority.h"
 
@@ -21,8 +22,6 @@ static lyrics_state state = LYRICS_IDLE;
 
 /* The lookup in flight: its own copy of what it sends. */
 static struct {
-	Thread thread;
-	volatile bool done;
 	char uri[sizeof(doc_uri)];
 	char name[sizeof(((sp_track *)0)->name)];
 	char artist[sizeof(((sp_track *)0)->artist)];
@@ -30,32 +29,22 @@ static struct {
 	long duration_ms;
 	lyrics_result result;
 } job;
+static worker task;
 
-static void worker(void *arg)
+static void fetch(void *arg)
 {
 	(void)arg;
 	char error[128];
 	job.result = lyrics_fetch(job.name, job.artist, job.album,
 	                          job.duration_ms, &doc, error, sizeof(error));
-	__sync_synchronize();
-	job.done = true;
-}
-
-static void join(void)
-{
-	threadJoin(job.thread, U64_MAX);
-	threadFree(job.thread);
-	job.thread = NULL;
 }
 
 /* Takes a finished lookup; another track's lyrics are kept, its miss is
  * not. */
 static void reap(void)
 {
-	if (!job.thread || !job.done)
+	if (!worker_poll(&task))
 		return;
-	__sync_synchronize();
-	join();
 	if (job.result == LYR_OK) {
 		snprintf(doc_uri, sizeof(doc_uri), "%s", job.uri);
 		serial++;
@@ -72,11 +61,8 @@ static void start(const sp_track *track)
 	snprintf(job.artist, sizeof(job.artist), "%s", track->artist);
 	snprintf(job.album, sizeof(job.album), "%s", track->album);
 	job.duration_ms = track->duration_ms;
-	job.done = false;
 	doc_uri[0] = '\0';
-	job.thread = threadCreate(worker, NULL, LYRICS_STACK,
-	                          background_priority(), -2, false);
-	state = job.thread ? LYRICS_SEARCHING : LYRICS_ERROR;
+	state = worker_start(&task, fetch, NULL, LYRICS_STACK) ? LYRICS_SEARCHING : LYRICS_ERROR;
 }
 
 void lyrics_feed_tick(const sp_track *track, bool may_ask)
@@ -91,13 +77,13 @@ void lyrics_feed_tick(const sp_track *track, bool may_ask)
 		snprintf(uri, sizeof(uri), "%s", track->uri);
 		if (doc_uri[0] && strcmp(doc_uri, uri) == 0)
 			state = LYRICS_READY;
-		else if (job.thread && strcmp(job.uri, uri) == 0)
+		else if (worker_running(&task) && strcmp(job.uri, uri) == 0)
 			state = LYRICS_SEARCHING;
 		else
 			state = LYRICS_WAITING;
 	}
 	/* One at a time: a skipped track's lookup ends before the next. */
-	if (state == LYRICS_WAITING && may_ask && !job.thread)
+	if (state == LYRICS_WAITING && may_ask && !worker_running(&task))
 		start(track);
 }
 
@@ -118,8 +104,7 @@ unsigned lyrics_feed_serial(void)
 
 void lyrics_feed_stop(void)
 {
-	if (job.thread)
-		join();
+	worker_join(&task);
 	uri[0] = '\0';
 	state = LYRICS_IDLE;
 }

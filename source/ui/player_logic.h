@@ -31,6 +31,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 typedef enum {
@@ -38,8 +39,30 @@ typedef enum {
 	PLAYER_PHASE_LOADING,   /* cover, audio key, connection */
 	PLAYER_PHASE_PLAYING,   /* playing or paused */
 	PLAYER_PHASE_FINISHED,
-	PLAYER_PHASE_FAILED
+	PLAYER_PHASE_FAILED,
+	/* The track the app was closed on: shown, nothing fetched yet. */
+	PLAYER_PHASE_RESTORED
 } player_phase;
+
+/* --- "Previous" and failed tracks ------------------------------------- */
+
+/* Past this, "previous" starts the track over. */
+#define PLAYER_RESTART_AFTER_MS 3000
+
+static inline bool player_prev_restarts(bool seekable, uint32_t position_ms)
+{
+	return seekable && position_ms > PLAYER_RESTART_AFTER_MS;
+}
+
+/* The queue leaves a failed track by itself, after showing why for
+ * PLAYER_FAIL_SHOW_MS. The PLAYER_FAILS_MAX'th failure in a row stays. */
+#define PLAYER_FAILS_MAX 3
+#define PLAYER_FAIL_SHOW_MS 2000
+
+static inline bool player_failure_skips(bool online, int fails_in_a_row)
+{
+	return online && fails_in_a_row < PLAYER_FAILS_MAX;
+}
 
 /* --- Layout of the Playing tab --------------------------------------- */
 
@@ -65,12 +88,12 @@ typedef enum {
 	PLAYER_LINK_COUNT
 } player_link;
 
-/* The links show a track: while it loads, plays and once finished, the
- * phases that draw its text. Idle and failed have none. */
+/* The links show a track: while it loads, plays, once finished and once
+ * restored, the phases that draw its text. Idle and failed have none. */
 static inline bool player_links_enabled(player_phase phase)
 {
 	return phase == PLAYER_PHASE_LOADING || phase == PLAYER_PHASE_PLAYING ||
-	       phase == PLAYER_PHASE_FINISHED;
+	       phase == PLAYER_PHASE_FINISHED || phase == PLAYER_PHASE_RESTORED;
 }
 
 /* The room of the queue position: "500 of 500" fits it. */
@@ -160,6 +183,14 @@ static inline player_control player_hit_test(int x, int y)
 		if (ui_rect_contains(player_control_rect(i), x, y))
 			return (player_control)i;
 	return PLAYER_CONTROL_NONE;
+}
+
+/* A failed track keeps previous and next, at the bottom, under its notice. */
+static inline ui_rect player_failed_skip_rect(int control)
+{
+	ui_rect r = player_control_rect(control);
+	r.y = SCREEN_H - BAR_H - SP_2 - BTN_SKIP;
+	return r;
 }
 
 /* The vertical centre of the elapsed and duration labels. */

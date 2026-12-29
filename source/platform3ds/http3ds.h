@@ -76,6 +76,12 @@ int http_get_url_stream(const char *url, size_t offset,
                         char *err, size_t errlen);
 void http_reply_free(http_reply *r);
 
+/* Notices a 401 to the one Bearer watched (the library token; NULL: none),
+ * on either kind of request above. http_take_rejected is true once per
+ * such answer. */
+void http_watch_bearer(const char *token);
+bool http_take_rejected(void);
+
 /* Keep-alive session: one TLS connection, many sequential requests to the
  * same host. Naming a 500-song list costs a full handshake per 50-track
  * chunk otherwise (~3 s each on this console); over a session only the

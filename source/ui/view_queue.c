@@ -95,6 +95,7 @@ bool view_queue_init(void)
 		view_queue_exit();
 		return false;
 	}
+	list.is_queue = true;
 	track_list_set_frame(&list, list_queue_frame());
 	return true;
 }

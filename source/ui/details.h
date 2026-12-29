@@ -35,7 +35,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* A list's worth: SEARCH_LIMIT, THUMBS_MAX and SP_ALBUM_MAX_TRACKS. */
+/* A list's worth: SEARCH_LIMIT and THUMBS_MAX. */
 #define DETAIL_MAX_TRACKS 24
 /* A playlist loads page after page (SP_PLAYLIST_PAGE) as its list nears
  * the end, up to this many tracks, in a buffer of its own (~1 KB each)
@@ -121,7 +121,11 @@ typedef struct {
 	bool from_card;
 	sp_track inline_tracks[DETAIL_MAX_TRACKS];
 	sp_track *owned;
-	/* DETAIL_PLAYLIST paging: the first item not read yet; whether items
+	/* DETAIL_ALBUM longer than a page: its track URIs, which the album's
+	 * metadata brings all at once, for the pages to name. */
+	char (*album_uris)[SP_URI_MAX];
+	int  album_uri_count;
+	/* DETAIL_PLAYLIST and DETAIL_ALBUM paging: the first item not read yet; whether items
 	 * are left and fit; a page asked for or on its way; after a page
 	 * failed, not again before this osGetTime(). */
 	int  next_from;
@@ -185,7 +189,7 @@ void details_open_offline_collection(app_tab tab, const char *uri);
 /* Pops one level of `tab`; a load for it is asked to stop. False when the
  * stack was already empty, so B does what the tab's own view does. */
 bool details_back(app_tab tab);
-/* Asks for the next page of the playlist on top of `tab` when its list
+/* Asks for the next page of the playlist or album on top of `tab` when its list
  * (selected and first, as the view wrote them) nears the end of what is
  * loaded. Once per frame while the detail shows; details_poll runs it. */
 void details_follow(app_tab tab);

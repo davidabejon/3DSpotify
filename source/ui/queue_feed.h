@@ -1,5 +1,5 @@
-/* The queue's background loads: the pages of a playing playlist that its
- * detail had not loaded yet, and a radio's batches of recommendations.
+/* The queue's background loads: the pages of a playing playlist or album
+ * that its detail had not loaded yet, and a radio's batches of recommendations.
  *
  * It owns no queue. main.c decides what to load and when, and appends what
  * comes back; each load carries the caller's `tag` (the queue it was asked
@@ -33,8 +33,8 @@ typedef struct {
 bool queue_feed_idle(void);
 
 /* The page of playlist `uri` from item `from` (SP_PLAYLIST_PAGE items),
- * named. SP_LIKED_URI reads Liked Songs, whose whole list comes with the
- * first load of each tag and is kept for the next pages. False when it did
+ * named. SP_LIKED_URI reads Liked Songs and an album's URI that album,
+ * whose whole list comes with the first load of each tag and is kept for the next pages. False when it did
  * not start: not idle, or no thread. */
 bool queue_feed_playlist(const char *host, const char *token,
                          const char *username, const char *uri, int from,

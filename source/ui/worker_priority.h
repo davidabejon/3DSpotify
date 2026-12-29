@@ -4,13 +4,13 @@
 #include <3ds.h>
 
 /* A priority just below the calling thread (higher number = lower priority),
- * for every worker that may run while audio plays.
+ * for every background worker.
  *
- * Workers share core 0 with the Vorbis decoder on the main thread. Above it,
- * their TLS handshakes, AES-CTR and image decoding starved the decoder: the
- * DSP ran out of queued audio and the track crackled or stopped until the
- * worker finished. Below it, a worker only gets the time the decoder leaves
- * when every wave buffer is full and the main thread waits for VBlank. */
+ * Workers share core 0 with the interface, and with the audio thread above
+ * it (audio.c). Above the interface, their TLS handshakes, AES-CTR and
+ * image decoding froze the screens until they finished. Below it, a worker
+ * only gets the time the others leave, mostly while the main thread waits
+ * for VBlank. */
 static inline s32 background_priority(void)
 {
 	s32 priority = 0x30;

@@ -17,6 +17,13 @@
 #define PARSE_AHEAD    2
 #define SCRATCH_GLYPHS UI_FIELD_SIZE
 
+static char playing_uri[SP_URI_MAX];
+
+void track_list_set_playing(const char *uri)
+{
+	snprintf(playing_uri, sizeof(playing_uri), "%s", uri);
+}
+
 void track_list_thumbs_frame(track_list *l)
 {
 	if (l->style == TRACK_LIST_THUMBS)
@@ -225,6 +232,20 @@ static const track_row *row_of(const track_list *l, int index)
 {
 	return l->rows && index >= 0 && index < l->count ? &l->rows[index]
 	                                                  : NULL;
+}
+
+/* The first track row holding the playing URI, -1 none. */
+static int playing_row(const track_list *l)
+{
+	if (!playing_uri[0])
+		return -1;
+	for (int i = 0; i < l->count; i++) {
+		const track_row *r = row_of(l, i);
+		if ((!r || r->kind == TRACK_ROW_TRACK) &&
+		    strcmp(track_at(l, i)->uri, playing_uri) == 0)
+			return i;
+	}
+	return -1;
 }
 
 static bool is_header(const track_row *r)
@@ -454,6 +475,8 @@ bool track_list_same_look(const track_list_look *a, const track_list_look *b)
 
 void track_list_tick(track_list *l)
 {
+	if (!l->is_queue)
+		track_list_set_current(l, playing_row(l));
 	press_tick(&l->press);
 	if (!press_down(&l->press))
 		l->press_index = -1;
@@ -785,8 +808,12 @@ static void draw_row(const track_list *l, ui_rect row, int index,
 		title_ink = meta_ink = COL_TEXTO_OFF;
 	/* 7.16: at rest, the playing title in `lima`, and the ones already
 	 * played in the second colour. */
-	if (!focused && !pressed && index <= look->current)
-		title_ink = playing ? COL_LIMA : meta_ink;
+	if (!focused && !pressed) {
+		if (playing)
+			title_ink = COL_LIMA;
+		else if (l->is_queue && index < look->current)
+			title_ink = meta_ink;
+	}
 
 	/* Rows on screen are always inside the window (list_window_base). */
 	int w = index % TRACK_LIST_WINDOW;

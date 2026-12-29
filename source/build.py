@@ -56,7 +56,8 @@ BANNER_FADE_SECONDS = 0.4
 #          extra single sources relative to this script)
 APPS = {
     "3dspotify": (["ui", "lang", "platform3ds"], [], "release",
-                   ["main.c", "deps/stb_vorbis.c", "deps/qrcodegen.c"]),
+                   ["main.c", "audio.c", "player.c", "queue.c", "session.c",
+                    "search.c", "deps/stb_vorbis.c", "deps/qrcodegen.c"]),
     "probe_tls": (["probe_tls", "platform3ds"], ["-DPROBE_BUILD"], "probe", []),
     "probe_pair": (["probe_pair", "platform3ds"], ["-DPROBE_BUILD"], "probe", []),
     "probe_ap": (["probe_ap", "platform3ds"], ["-DPROBE_BUILD"], "probe", []),
@@ -231,12 +232,24 @@ def banner_audio(source: Path, dest: Path) -> Path:
     return dest
 
 
-def make_smdh(bannertool: Path, out: Path) -> Path:
+def smdh_command(tools: Path, smdh: Path) -> list[str]:
+    """bannertool, or devkitPro's smdhtool where it is missing, as in the
+    devkitpro/devkitarm image the CI builds with."""
+    suffix = ".exe" if os.name == "nt" else ""
+    icon = str(ASSETS / "icon.png")
+    bannertool = tools / ("bannertool" + suffix)
+    if bannertool.is_file():
+        return [str(bannertool), "makesmdh",
+                "-s", APP_TITLE, "-l", APP_DESCRIPTION,
+                "-p", APP_PUBLISHER, "-i", icon, "-o", str(smdh)]
+    return [str(require_tool(tools, "smdhtool")), "--create",
+            APP_TITLE, APP_DESCRIPTION, APP_PUBLISHER, icon, str(smdh)]
+
+
+def make_smdh(tools: Path, out: Path) -> Path:
     smdh = out / "icon.smdh"
-    subprocess.run([str(bannertool), "makesmdh",
-                    "-s", APP_TITLE, "-l", APP_DESCRIPTION,
-                    "-p", APP_PUBLISHER, "-i", str(ASSETS / "icon.png"),
-                    "-o", str(smdh)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(smdh_command(tools, smdh), check=True,
+                   stdout=subprocess.DEVNULL)
     return smdh
 
 
@@ -420,8 +433,11 @@ def main():
     dest.parent.mkdir(parents=True, exist_ok=True)
     bannertool = smdh = None
     if app == "3dspotify":
-        bannertool = require_tool(sdk / "tools" / "bin", "bannertool")
-        smdh = make_smdh(bannertool, out)
+        # Only the .cia's banner has no substitute for bannertool: checked
+        # here, before anything is packed.
+        if args.cia:
+            bannertool = require_tool(sdk / "tools" / "bin", "bannertool")
+        smdh = make_smdh(sdk / "tools" / "bin", out)
     subprocess.run(pack_command(packer, elf, dest, smdh, romfs), check=True)
     print(f"\nBuilt {dest}  ({dest.stat().st_size:,} bytes)")
     if args.cia:

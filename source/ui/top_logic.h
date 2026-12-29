@@ -46,14 +46,14 @@ typedef enum {
 	TOP_SETTINGS_UPDATES
 } top_settings_level;
 
-/* Music counts as playing while loading, playing (paused too) and once
- * finished, which keeps the last cover and a full bar (7.6). Idle and
- * failed show the logo. */
+/* Music counts as playing while loading, playing (paused too), once
+ * finished, which keeps the last cover and a full bar (7.6), and once
+ * restored, stopped where it was left. Idle and failed show the logo. */
 static inline bool top_music_on(player_phase phase)
 {
 	return phase == PLAYER_PHASE_LOADING ||
 	       phase == PLAYER_PHASE_PLAYING ||
-	       phase == PLAYER_PHASE_FINISHED;
+	       phase == PLAYER_PHASE_FINISHED || phase == PLAYER_PHASE_RESTORED;
 }
 
 /* `detail_on`: the active tab shows a detail, which takes the top screen

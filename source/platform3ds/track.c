@@ -143,6 +143,26 @@ int track_fetch(const char *sp_host, const char *token, ap_session *ap,
 	return 0;
 }
 
+/* The file to stream or keep: `prefer`, or the next quality down while the
+ * whole track would not fit in the buffer (320 kbps only holds about five
+ * minutes). */
+static const sp_file *pick_fitting(const sp_track *meta, int prefer)
+{
+	static const int KBPS[] = {
+		[SP_FMT_OGG_96] = 96, [SP_FMT_OGG_160] = 160, [SP_FMT_OGG_320] = 320,
+	};
+	const sp_file *file = sp_pick_file_pref(meta, prefer);
+	while (file && file->format > SP_FMT_OGG_96 &&
+	       !stream_fits(KBPS[file->format], meta->duration_ms,
+	                    TRACK_STREAM_MAX)) {
+		const sp_file *lower = sp_pick_file_pref(meta, file->format - 1);
+		if (!lower || lower->format >= file->format)
+			break;
+		file = lower;
+	}
+	return file;
+}
+
 static int track_stream_begin_internal(const char *sp_host, const char *token,
                                        ap_session *ap, const char *track_uri,
                                        const sp_track *metadata,
@@ -171,7 +191,7 @@ static int track_stream_begin_internal(const char *sp_host, const char *token,
 		snprintf(err, errlen, "metadata carried no track id");
 		return -1;
 	}
-	const sp_file *file = sp_pick_file_pref(&out->meta, prefer);
+	const sp_file *file = pick_fitting(&out->meta, prefer);
 	if (!file) {
 		snprintf(err, errlen, "no Vorbis file this console can play");
 		return -1;

@@ -23,9 +23,16 @@
 /* Creates downloads/ and its folders when missing. */
 bool dl_store_init(void);
 
-/* Reads the index into `out`. No index yet is an empty one, and returns 0.
- * Returns -1 when there is one this build cannot read (another version, or
- * unreadable): the caller must then leave it alone, not save over it. */
+/* Reads the index into `out`. Returns DL_LOAD_OK when it was read whole;
+ * DL_LOAD_MISSING when there is none (an empty one); DL_LOAD_DAMAGED when it
+ * is cut short or damaged (what could be read is kept). Only after
+ * DL_LOAD_OK does the index name every file on the card: dl_store_sweep must
+ * not run otherwise. Returns -1 when there is one this build cannot read
+ * (another version): the caller must then leave it alone, not save over
+ * it. */
+#define DL_LOAD_OK      0
+#define DL_LOAD_MISSING 1
+#define DL_LOAD_DAMAGED 2
 int  dl_store_load(dl_index *out, char *err, size_t errlen);
 
 /* Writes the index whole: to index.dat.tmp, then in place of index.dat. A
